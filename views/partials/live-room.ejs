@@ -2783,9 +2783,62 @@
     const cerrarTx = $('txCerrar');
     if (cerrarTx) cerrarTx.addEventListener('click', async () => {
       window.Transmision.dejarDeEmitir();
-      await post(BASE + '/transmision/cerrar');
+      const r = await post(BASE + '/transmision/cerrar');
       repintarTodo();
+      // ¿Cómo anduvo? (specs/transmision-encuesta.spec.md). El servidor decide si se pregunta.
+      try { const d = await r.json(); if (d && d.encuesta) mostrarEncuesta(d.encuesta); } catch (e) { /* RN-4 */ }
     });
+
+    // ── La encuesta (D1). Todo con textContent; se arma y se tira. ──
+    function mostrarEncuesta(enc) {
+      if (document.getElementById('txEncuesta')) return;
+      const PALABRA = ['', 'Muy mala', 'Mala', 'Regular', 'Buena', 'Excelente'];
+      const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+      if (!document.getElementById('txEncEstilo')) {
+        const st = mk('style'); st.id = 'txEncEstilo';
+        st.textContent = '.txe-velo{position:fixed;inset:0;z-index:3000;background:rgba(32,33,36,.5);display:flex;align-items:center;justify-content:center}'
+          + '.txe{background:var(--surface,#fff);color:var(--text,#202124);border-radius:16px;width:min(420px,calc(100vw - 24px));padding:22px 24px;box-shadow:0 8px 30px rgba(0,0,0,.3);font-size:14px;max-height:90vh;overflow:auto}'
+          + '.txe h3{margin:0 0 4px;font-size:18px;font-weight:500}.txe-sub{color:var(--text-secondary,#5f6368);font-size:13px;margin-bottom:12px}'
+          + '.txe-est{display:flex;gap:4px;justify-content:center}.txe-est button{background:none;border:0;cursor:pointer;font-size:38px;line-height:1;color:#dadce0;padding:2px}.txe-est button.on{color:#fbbc04}'
+          + '.txe-lbl{text-align:center;color:var(--text-secondary,#5f6368);font-size:13px;min-height:18px;margin:2px 0 12px}'
+          + '.txe-q{font-size:13px;color:var(--text-secondary,#5f6368);margin-bottom:6px}.txe-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}'
+          + '.txe-chips button{font:inherit;font-size:13px;border:1px solid var(--border,#dadce0);border-radius:16px;padding:5px 11px;background:var(--surface,#fff);color:inherit;cursor:pointer}'
+          + '.txe-chips button.on{background:#e8f0fe;border-color:#1a73e8;color:#1967d2}'
+          + '.txe textarea{width:100%;box-sizing:border-box;border:1px solid var(--border,#dadce0);border-radius:8px;padding:8px;font:inherit;height:60px;background:var(--surface,#fff);color:inherit;resize:vertical}'
+          + '.txe-acc{display:flex;justify-content:space-between;align-items:center;margin-top:14px}.txe-acc .no{background:none;border:0;color:var(--text-secondary,#5f6368);cursor:pointer;font:inherit;font-size:13px}'
+          + '@media (max-width:600px){.txe-velo{align-items:flex-end}.txe{width:100%;border-radius:16px 16px 0 0;padding:18px}}';
+        document.head.appendChild(st);
+      }
+      const velo = mk('div', 'txe-velo'); velo.id = 'txEncuesta';
+      const caja = mk('div', 'txe'); caja.setAttribute('role', 'dialog'); caja.setAttribute('aria-modal', 'true');
+      caja.appendChild(mk('h3', '', enc.soloVoz ? '¿Cómo anduvo la voz?' : '¿Cómo anduvo la transmisión?'));
+      caja.appendChild(mk('div', 'txe-sub', [enc.materia, enc.minutos + ' min', enc.alumnos ? enc.alumnos + ' alumnos' : ''].filter(Boolean).join(' · ') + '. Tu respuesta nos ayuda a mejorarla.'));
+      let estrellas = 0; const fallas = new Set();
+      const est = mk('div', 'txe-est'); const lbl = mk('div', 'txe-lbl', 'Tocá las estrellas');
+      const pintarEst = () => { [...est.children].forEach((b, i) => b.classList.toggle('on', i < estrellas)); lbl.textContent = estrellas ? PALABRA[estrellas] : 'Tocá las estrellas'; bloque.style.display = estrellas && estrellas <= 3 ? '' : 'none'; enviar.disabled = !estrellas; };
+      for (let i = 1; i <= 5; i++) { const b = mk('button', '', '★'); b.type = 'button'; b.setAttribute('aria-label', i + ' estrella' + (i > 1 ? 's' : '') + ': ' + PALABRA[i]); b.addEventListener('click', () => { estrellas = i; pintarEst(); }); est.appendChild(b); }
+      caja.appendChild(est); caja.appendChild(lbl);
+      // "¿Algo falló?" se despliega con 1 a 3 estrellas; con 4 o 5 queda plegado (D1).
+      const bloque = mk('div'); bloque.style.display = 'none';
+      bloque.appendChild(mk('div', 'txe-q', '¿Algo falló? (opcional)'));
+      const chips = mk('div', 'txe-chips');
+      Object.entries(enc.fallas || {}).forEach(([id, texto]) => { const b = mk('button', '', texto); b.type = 'button'; b.addEventListener('click', () => { if (fallas.has(id)) fallas.delete(id); else fallas.add(id); b.classList.toggle('on', fallas.has(id)); }); chips.appendChild(b); });
+      bloque.appendChild(chips); caja.appendChild(bloque);
+      const com = mk('textarea'); com.maxLength = 300; com.placeholder = 'Contanos algo más (opcional)'; caja.appendChild(com);
+      const acc = mk('div', 'txe-acc'); const no = mk('button', 'no', 'Ahora no'); no.type = 'button';
+      const enviar = mk('button', 'btn btn-primary', 'Enviar'); enviar.type = 'button'; enviar.disabled = true;
+      acc.appendChild(no); acc.appendChild(enviar); caja.appendChild(acc);
+      velo.appendChild(caja); document.body.appendChild(velo);
+      const cerrar = () => velo.remove();
+      no.addEventListener('click', cerrar);
+      velo.addEventListener('click', (e) => { if (e.target === velo) cerrar(); });
+      enviar.addEventListener('click', async () => {
+        enviar.disabled = true;
+        try { await post(BASE + '/transmision/valorar', { id: enc.id, estrellas, fallas: [...fallas], comentario: com.value }); } catch (e) { /* RN-4 */ }
+        caja.textContent = ''; caja.appendChild(mk('h3', '', '¡Gracias!')); caja.appendChild(mk('div', 'txe-sub', 'Con esto vamos mejorando las transmisiones.'));
+        setTimeout(cerrar, 1400);
+      });
+    }
 
     $('txVer').addEventListener('click', async () => {
       try { await window.Transmision.empezarAMirar(); pintarTransmision(SALA.transmision); }

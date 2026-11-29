@@ -51,6 +51,8 @@
     .vl-graf svg { width:100%; height:170px; display:block; }
     .vl-tip { position:absolute; pointer-events:none; background:#202124; color:#fff; font-size:12px; padding:5px 8px; border-radius:6px; white-space:nowrap; display:none; }
     .vl-reg { font-size:12.5px; max-height:220px; overflow:auto; margin:8px 0 0; padding:0; list-style:none; }
+    .vl-est { color:#f9ab00; letter-spacing:1px; white-space:nowrap; }
+    .vl-com { padding:7px 0; border-bottom:1px solid var(--border); font-size:13px; }
     .vl-reg li { padding:4px 0; border-bottom:1px solid var(--border); }
   </style>
 </head>
@@ -95,6 +97,14 @@
       <section class="vl-caja"><h4>Cómo terminaron</h4><div id="vlMotivos"></div><p class="vl-m" id="vlFallas" style="font-size:13px;margin:10px 0 0"></p></section>
       <section class="vl-caja"><h4>Desde qué equipo</h4><div id="vlEquipos"></div><p class="vl-m" id="vlNaveg" style="font-size:13px;margin:10px 0 0"></p><div id="vlAviso"></div></section>
     </div>
+    <%# Encuesta al terminar (specs/transmision-encuesta.spec.md, D4). %>
+    <section class="vl-caja">
+      <h4>Satisfacción de los docentes</h4>
+      <div class="vl-dos" style="gap:24px">
+        <div><div id="vlSatNum"></div><div id="vlSatDist"></div><p class="vl-m" id="vlSatFallas" style="font-size:13px;margin:8px 0 0"></p></div>
+        <div class="vl-scroll" style="max-height:260px" id="vlSatCom"></div>
+      </div>
+    </section>
     <div class="vl-dos">
       <section class="vl-caja"><h4>Docentes que más transmiten</h4><div class="vl-scroll"><table class="vl-tabla" id="vlRanking"></table></div></section>
       <section class="vl-caja">
@@ -220,6 +230,7 @@
 
       // ── D4 · Período ──
       let dias = 7, filtro = 'todas', ultimo = null;
+      const estrellasTxt = (n) => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
       const MOTIVOS = [['docente', 'La terminó el docente', '#1a73e8'], ['cierre-sala', 'Se cerró la sala', '#5f6368'], ['desconexion', 'Perdió la conexión', '#f9ab00'],
         ['error', 'Falló al arrancar', '#d93025'], ['caida', 'Se reinició el servidor', '#9aa0a6'], ['enCurso', 'En curso', '#34a853']];
       const ERR = { NotAllowedError: 'sin permiso de cámara/micrófono', NotFoundError: 'sin cámara/micrófono', NotReadableError: 'cámara ocupada', AbortError: 'cámara ocupada',
@@ -235,9 +246,9 @@
       }
       function pintarLista() {
         const t = $('vlLista'); t.textContent = '';
-        const h = el('tr'); ['Cuándo', 'Docente · materia', 'Duró', 'Cómo terminó'].forEach(x => h.appendChild(el('th', '', x))); t.appendChild(h);
+        const h = el('tr'); ['Cuándo', 'Docente · materia', 'Duró', 'Cómo terminó', 'Valoración'].forEach(x => h.appendChild(el('th', '', x))); t.appendChild(h);
         const filas = ultimo.lista.filter(f => filtro === 'todas' || f.problema);
-        if (!filas.length) { const tr = el('tr'); const td = el('td', 'vl-nada', filtro === 'todas' ? 'No hubo transmisiones en este período.' : 'Ninguna tuvo problemas en este período.'); td.colSpan = 4; tr.appendChild(td); t.appendChild(tr); return; }
+        if (!filas.length) { const tr = el('tr'); const td = el('td', 'vl-nada', filtro === 'todas' ? 'No hubo transmisiones en este período.' : 'Ninguna tuvo problemas en este período.'); td.colSpan = 5; tr.appendChild(td); t.appendChild(tr); return; }
         filas.forEach(f => {
           const tr = el('tr'); if (f.enlace) { tr.dataset.enlace = f.enlace; tr.title = 'Abrir la clase'; }
           tr.appendChild(el('td', '', fecha(f.iniciadaAt)));
@@ -247,7 +258,9 @@
           const cls = f.motivo === 'error' ? 'bad' : f.motivo === 'desconexion' ? 'warn' : f.motivo === 'caida' ? 'gris' : f.enCurso ? 'ok' : '';
           if (cls) td.appendChild(el('span', 'vl-chip ' + cls, f.como)); else td.appendChild(document.createTextNode(f.como));
           if (f.equipo) td.appendChild(el('span', 'vl-m', ' ' + f.equipo));
-          tr.appendChild(td); t.appendChild(tr);
+          tr.appendChild(td);
+          tr.appendChild(f.estrellas ? el('td', 'vl-est', estrellasTxt(f.estrellas)) : el('td', 'vl-m', '—'));
+          t.appendChild(tr);
         });
       }
       async function pintarPeriodo() {
@@ -270,13 +283,32 @@
         $('vlNaveg').textContent = Object.entries(r.navegadores).sort((a, b) => b[1] - a[1]).map(([n, v]) => n + ' ' + v).join(' · ');
         const av = $('vlAviso'); av.textContent = ''; if (r.aviso) av.appendChild(el('div', 'vl-espera', '⚠ ' + r.aviso));
         const rk = $('vlRanking'); rk.textContent = '';
-        const h = el('tr'); ['Docente', 'Veces', 'Tiempo', 'Pico de alumnos', 'Problemas'].forEach((x, i) => h.appendChild(el('th', i && i < 4 ? 'n' : '', x))); rk.appendChild(h);
-        if (!r.ranking.length) { const tr = el('tr'); const td = el('td', 'vl-nada', 'Sin transmisiones en este período.'); td.colSpan = 5; tr.appendChild(td); rk.appendChild(tr); }
+        const h = el('tr'); ['Docente', 'Veces', 'Tiempo', 'Pico de alumnos', 'Valoración', 'Problemas'].forEach((x, i) => h.appendChild(el('th', i && i < 4 ? 'n' : '', x))); rk.appendChild(h);
+        if (!r.ranking.length) { const tr = el('tr'); const td = el('td', 'vl-nada', 'Sin transmisiones en este período.'); td.colSpan = 6; tr.appendChild(td); rk.appendChild(tr); }
         r.ranking.forEach(d => {
           const tr = el('tr'); tr.appendChild(el('td', '', d.nombre)); tr.appendChild(el('td', 'n', String(d.veces))); tr.appendChild(el('td', 'n', horas(d.segundos))); tr.appendChild(el('td', 'n', String(d.pico)));
+          tr.appendChild(d.estrellas ? el('td', 'vl-est', String(d.estrellas).replace('.', ',') + ' ★') : el('td', 'vl-m', '—'));
           const td = el('td'); if (d.problemas) td.appendChild(el('span', 'vl-chip warn', d.problemas + (d.problemas === 1 ? ' problema' : ' problemas'))); else td.textContent = '—';
           tr.appendChild(td); rk.appendChild(tr);
         });
+        // Satisfacción (D4 de transmision-encuesta).
+        const s = x.satisfaccion || {}; const sn = $('vlSatNum'); sn.textContent = '';
+        if (!s.respuestas) {
+          sn.appendChild(el('div', 'vl-nada', s.preguntables ? 'Todavía nadie respondió la encuesta en este período.' : 'Sin transmisiones de 2 minutos o más en este período.'));
+        } else {
+          const n = el('div'); n.appendChild(el('span', '', String(s.promedio).replace('.', ','))); n.firstChild.style.cssText = 'font-size:30px;font-weight:600';
+          n.appendChild(el('span', 'vl-m', ' de 5 · ' + s.respuestas + (s.respuestas === 1 ? ' respuesta' : ' respuestas') + ' de ' + s.preguntables + ' transmisiones de 2 min o más'));
+          sn.appendChild(n);
+        }
+        barras($('vlSatDist'), s.respuestas ? [5, 4, 3, 2, 1].map(k => [k + ' ★', s.distribucion[k], '#fbbc04']) : []);
+        $('vlSatFallas').textContent = (s.fallas || []).length ? 'Lo que más falló: ' + s.fallas.map(f => f.texto.toLowerCase() + ' ' + f.n).join(' · ') : '';
+        const sc = $('vlSatCom'); sc.textContent = '';
+        (s.comentarios || []).forEach(c => {
+          const d = el('div', 'vl-com'); d.appendChild(el('span', 'vl-est', '★'.repeat(c.estrellas)));
+          d.appendChild(el('span', '', ' ' + c.docente + (c.materia ? ' · ' + c.materia : '') + (c.equipo ? ' · ' + c.equipo : '') + ' — "' + c.comentario + '"'));
+          sc.appendChild(d);
+        });
+        if (s.respuestas && !(s.comentarios || []).length) sc.appendChild(el('div', 'vl-nada', 'Sin comentarios escritos.'));
         pintarLista();
       }
       $('vlTabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-dias]'); if (!b) return; dias = Number(b.dataset.dias); $('vlTabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); pintarPeriodo(); });

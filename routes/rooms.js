@@ -1464,6 +1464,46 @@ router.post('/:id/sala/transmision/cupo/salir', async (req, res, next) => {
 });
 
 // POST /courses/:id/sala/transmision/cerrar
+// ── Encuesta al terminar (specs/transmision-encuesta.spec.md) ───────────────────────────
+const encuestaTx = require('../services/transmisionEncuesta');
+
+// Solo al docente que la dio, si duró 2 min o más, una vez por día. Marcarla como preguntada va
+// ACÁ (al mostrarla) y no al responder: "Ahora no" también cuenta (RN-3).
+async function encuestaPara(req, registro, cerradaPor) {
+  if (!registro || !req.esGestor || cerradaPor !== 'docente') return null;
+  if (String(registro.docente) !== String(req.userId)) return null;
+  const segundos = Math.round((new Date(registro.terminadaAt) - new Date(registro.iniciadaAt)) / 1000);
+  const yo = await User.findById(req.userId).select('encuestaTxAt').lean();
+  if (!encuestaTx.hayQuePreguntar({ segundos, ultimaVez: yo && yo.encuestaTxAt })) return null;
+  await User.updateOne({ _id: req.userId }, { $set: { encuestaTxAt: new Date() } });
+  return {
+    id: String(registro._id),
+    materia: [req.course.name, req.course.division && req.course.division.name].filter(Boolean).join(' · '),
+    minutos: Math.max(1, Math.round(segundos / 60)),
+    alumnos: registro.picoEspectadores || 0,
+    soloVoz: !!registro.soloVoz,
+    fallas: encuestaTx.FALLAS,
+  };
+}
+
+// POST /courses/:id/sala/transmision/valorar — la respuesta. RN-1: solo el docente que la dio,
+// una sola vez.
+router.post('/:id/sala/transmision/valorar', async (req, res, next) => {
+  try {
+    if (!req.esGestor) return res.status(403).json({ error: 'Solo el docente puede valorarla.' });
+    const id = String(req.body?.id || '');
+    if (!mongoose.isValidObjectId(id)) return res.status(400).json({ error: 'Transmisión inválida.' });
+    const v = encuestaTx.validar(req.body);
+    if (!v.ok) return res.status(400).json({ error: v.error });
+    const t = await Transmision.findOne({ _id: id, course: req.course._id }).select('docente valoracion').lean();
+    if (!t) return res.status(404).json({ error: 'No se encontró la transmisión.' });
+    if (String(t.docente) !== String(req.userId)) return res.status(403).json({ error: 'Solo el docente que la dio puede valorarla.' });
+    const r = await Transmision.updateOne({ _id: id, 'valoracion.estrellas': null }, { $set: { valoracion: v.valoracion } });
+    if (!r.matchedCount) return res.status(409).json({ error: 'Ya la valoraste.' });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
 // POST /courses/:id/sala/transmision/retomar — el docente al que se le cortó (o que recargó la
 // página) vuelve a emitir en SU transmisión, sin pedir cupo: el lugar es suyo (RN-2 y RN-3 de
 // specs/transmision-reconexion.spec.md). Devuelve el modo con el que estaba.
@@ -1495,7 +1535,7 @@ router.post('/:id/sala/transmision/cerrar', async (req, res, next) => {
     const datos = await medios.datosDeSala(session._id);
     // ¿La cortó el docente o falló al arrancar? (specs/transmision-como-termino.spec.md, D1)
     const motivo = tx.motivoDeCierre(req.body, { iniciadaAt: session.transmision.iniciadaAt });
-    await tx.cerrar(session, {
+    const registro = await tx.cerrar(session, {
       ...motivo,
       metricas:   tx.metricasDeMedios(datos),
     });
@@ -1507,7 +1547,13 @@ router.post('/:id/sala/transmision/cerrar', async (req, res, next) => {
       [{ type: 'course', id: req.course._id, name: req.course.name }],
       { sessionId: String(session._id), cerradaPor: motivo.cerradaPor, ...(motivo.error ? { error: motivo.error.nombre } : {}) });
 
-    res.json({ ok: true });
+    // ¿Le preguntamos cómo anduvo? (specs/transmision-encuesta.spec.md, D2). Mejor esfuerzo:
+    // si algo falla acá, la transmisión ya se cerró igual (RN-4).
+    let encuesta = null;
+    try {
+      encuesta = await encuestaPara(req, registro, motivo.cerradaPor);
+    } catch (e) { encuesta = null; }
+    res.json({ ok: true, ...(encuesta ? { encuesta } : {}) });
   } catch (err) { next(err); }
 });
 

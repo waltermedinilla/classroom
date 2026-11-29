@@ -1016,12 +1016,13 @@ router.get('/videollamadas/periodo', async (req, res) => {
     const desde = new Date(hoy0 - (dias - 1) * 86400000);
     const lista = await Transmision.find({ iniciadaAt: { $gte: desde } })
       .sort({ iniciadaAt: -1 }).limit(2000)
-      .select('session iniciadaAt terminadaAt cerradaPor error equipo soloVoz docente docenteNombre course picoEspectadores')
+      .select('session iniciadaAt terminadaAt cerradaPor error equipo soloVoz docente docenteNombre course picoEspectadores valoracion')
       .populate({ path: 'course', select: 'name division', populate: { path: 'division', select: 'name' } })
       .lean();
     const ahora = new Date();
     const r = resumenPeriodo(lista, { ahora });
-    res.json({ dias, desde, resumen: { ...r, ranking: r.ranking.slice(0, 15) }, lista: lista.slice(0, 200).map(t => filaDe(t, { ahora })) });
+    const satisfaccion = require('../services/transmisionEncuesta').resumenValoraciones(lista);
+    res.json({ dias, desde, satisfaccion, resumen: { ...r, ranking: r.ranking.slice(0, 15) }, lista: lista.slice(0, 200).map(t => filaDe(t, { ahora })) });
   } catch (err) {
     logDeRuta(err, res);
     res.status(500).json({ error: 'No se pudo leer' });

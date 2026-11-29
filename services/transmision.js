@@ -362,10 +362,12 @@ async function cerrar(session, { cerradaPor = 'docente', metricas = {}, error = 
 
   // Se cierra la ÚLTIMA abierta de esta sesión. Si no hay ninguna —porque el proceso de medios
   // se cayó y ya la cerró— no pasa nada: cerrar es idempotente.
-  await Transmision.findOneAndUpdate(
+  // Devuelve el registro ya cerrado (o null si no había ninguno abierto): la ruta de "Terminar"
+  // lo usa para decidir si pregunta cómo anduvo (specs/transmision-encuesta.spec.md).
+  return Transmision.findOneAndUpdate(
     { session: session._id, terminadaAt: null },
     { $set: { terminadaAt: new Date(), cerradaPor, ...(error ? { error } : {}), ...metricas } },
-    { sort: { iniciadaAt: -1 } },
+    { sort: { iniciadaAt: -1 }, new: true },
   );
 }
 

@@ -37,12 +37,15 @@ function resumenPeriodo(lista = [], { ahora = new Date() } = {}) {
     if (t.equipo && t.equipo.navegador) r.navegadores[t.equipo.navegador] = (r.navegadores[t.equipo.navegador] || 0) + 1;
 
     const id = String(t.docente || t.docenteNombre || '');
-    const d = porDocente.get(id) || { nombre: t.docenteNombre || '—', veces: 0, segundos: 0, pico: 0, problemas: 0 };
+    const d = porDocente.get(id) || { nombre: t.docenteNombre || '—', veces: 0, segundos: 0, pico: 0, problemas: 0, sumaEstrellas: 0, valoradas: 0 };
     d.veces++; d.segundos += seg; d.pico = Math.max(d.pico, t.picoEspectadores || 0); if (prob) d.problemas++;
+    if (t.valoracion && t.valoracion.estrellas) { d.sumaEstrellas += t.valoracion.estrellas; d.valoradas++; }
     porDocente.set(id, d);
   }
   r.docentes = porDocente.size;
-  r.ranking = [...porDocente.values()].sort((a, b) => b.segundos - a.segundos || b.veces - a.veces);
+  r.ranking = [...porDocente.values()]
+    .map(({ sumaEstrellas, valoradas, ...d }) => ({ ...d, estrellas: valoradas ? Math.round(sumaEstrellas / valoradas * 10) / 10 : null }))
+    .sort((a, b) => b.segundos - a.segundos || b.veces - a.veces);
   // MV-03: un tipo de equipo que concentra más de la mitad de los problemas (con al menos 3).
   if (r.problemas >= 3) {
     for (const [tipo, nombre] of [['celular', 'El celular'], ['computadora', 'La computadora']]) {
@@ -61,6 +64,7 @@ function filaDe(t, { ahora = new Date() } = {}) {
     como: t.terminadaAt ? comoTermino(t) : 'en curso', problema: esProblema(t), motivo: t.cerradaPor || '',
     equipo: t.equipo && t.equipo.tipo ? `${t.equipo.tipo} (${t.equipo.navegador})` : '',
     pico: t.picoEspectadores || 0,
+    estrellas: (t.valoracion && t.valoracion.estrellas) || null,
     enlace: c._id && t.session ? `/courses/${c._id}/sala/clases/${t.session}` : '',
   };
 }

@@ -40,6 +40,14 @@ const transmisionSchema = new mongoose.Schema({
     nombre:  { type: String, default: '' },
     mensaje: { type: String, default: '' },
   },
+  // Cómo le anduvo al docente (specs/transmision-encuesta.spec.md): lo contesta al terminar.
+  // Sin responder: estrellas null.
+  valoracion: {
+    estrellas:  { type: Number, min: 1, max: 5, default: null },
+    fallas:     { type: [String], default: undefined },
+    comentario: { type: String, default: '' },
+    at:         { type: Date, default: null },
+  },
   // Desde qué equipo se transmitió (D3): 'celular' | 'computadora' y el navegador. Solo eso.
   equipo: {
     tipo:      { type: String, default: '' },

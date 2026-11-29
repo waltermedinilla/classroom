@@ -138,6 +138,10 @@ const userSchema = new mongoose.Schema({
     default: null,
   },
 
+  // Última vez que se le mostró la encuesta de la transmisión (specs/transmision-encuesta.spec.md,
+  // D2): como mucho una por día. Cuenta aunque haya tocado "Ahora no" (RN-3).
+  encuestaTxAt: { type: Date, default: null },
+
   // ── Novedades guiadas vistas (specs/recorrido-novedades.spec.md) ───────────
   // Una entrada por novedad de config/novedades.js: cuándo la vio y cómo la cerró. "Volver a
   // ver las novedades" (Mi perfil) NO borra la entrada: le pone `repetidaEn`, así la cuenta de
