@@ -58,7 +58,14 @@ const CUPO_ACTIVO = process.env.TX_CUPO !== '0';
 // D2. La SUBIDA real del VPS, medida con medir-capacidad.sh (Mbit/s). Mientras no esté medida
 // (null), el presupuesto sigue siendo PRESUPUESTO_MBPS. Con el dato, el video usa el 70 % y el
 // resto queda para las páginas, las entregas y todo lo demás.
-const CAPACIDAD_MBPS = Number(process.env.TX_CAPACIDAD_MBPS) > 0 ? Number(process.env.TX_CAPACIDAD_MBPS) : null;
+//
+// Medida el 2026-11-28 (medir-capacidad.sh, speedtest desde el VPS): subida 195,6 Mbit/s,
+// bajada 262 Mbit/s, ping 62 ms; 4 núcleos Broadwell y 5,9 GB de RAM. Se toma 195. El 70 % para
+// el video da un tope de ~137 Mbit/s: MÁS BAJO que los 160 que se usaban sin medir, que eran
+// el 82 % de la subida real y no dejaban margen para el resto de la plataforma.
+// TX_CAPACIDAD_MBPS en el .env la reemplaza sin deploy (por ejemplo, tras una nueva medición).
+const CAPACIDAD_MEDIDA_MBPS = 195;
+const CAPACIDAD_MBPS = Number(process.env.TX_CAPACIDAD_MBPS) > 0 ? Number(process.env.TX_CAPACIDAD_MBPS) : CAPACIDAD_MEDIDA_MBPS;
 const PARTE_VIDEO = 0.70;
 const presupuestoConfigurado = () => (CAPACIDAD_MBPS ? CAPACIDAD_MBPS * PARTE_VIDEO : PRESUPUESTO_MBPS);
 
