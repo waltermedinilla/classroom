@@ -149,6 +149,18 @@ const schoolSchema = new Schema({
       // ESTA escuela al guardar (routes/superadmin.js): sin eso, un request armado a mano
       // podría meter el id de cualquiera.
       personas: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+
+      // Qué pueden hacer los ALUMNOS de esta escuela en las videollamadas
+      // (specs/videollamadas-permisos.spec.md). Los defaults son lo que había antes: hablar y
+      // cámara con la palabra, sí; la grilla tipo Meet, no (no existe todavía).
+      alumnos: {
+        hablar:     { type: Boolean, default: true },
+        camara:     { type: Boolean, default: true },
+        grilla:     { type: Boolean, default: false },
+        // Alumnos puntuales que no pueden levantar la mano, hablar ni prender la cámara en
+        // ninguna clase de la escuela. Siguen pudiendo mirar: es su clase.
+        bloqueados: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+      },
     },
 
     // Hablar: la voz sola, sin pantalla ni cámara (specs/sala-hablar.spec.md). Los mismos dos

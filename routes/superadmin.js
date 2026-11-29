@@ -1029,6 +1029,81 @@ router.get('/videollamadas/periodo', async (req, res) => {
   }
 });
 
+// ── Permisos de videollamadas por escuela (specs/videollamadas-permisos.spec.md) ─────────
+
+// La lista de escuelas con su resumen: video, Hablar y alumnos.
+router.get('/videollamadas/escuelas', async (req, res) => {
+  try {
+    const { alumnosEnVideollamadas } = require('../config/modulos');
+    const escuelas = await School.find({}).select('name modules').sort({ name: 1 }).lean();
+    res.json({ escuelas: escuelas.map(e => {
+      const m = e.modules || {};
+      const eje = (x) => ({ enabled: !!(x && x.enabled), alcance: (x && x.alcance) === 'todos' ? 'todos' : 'lista', cuantos: ((x && x.personas) || []).length });
+      const a = alumnosEnVideollamadas(e);
+      return { id: String(e._id), nombre: e.name, video: eje(m.transmision), voz: eje(m.hablar),
+        alumnos: { hablar: a.hablar, camara: a.camara, grilla: a.grilla, bloqueados: a.bloqueados.length } };
+    }) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo leer' }); }
+});
+
+// El detalle de una escuela: sus docentes (para las dos listas) y los alumnos bloqueados.
+router.get('/videollamadas/escuelas/:id', async (req, res) => {
+  if (idMalo(req, res, 'Escuela no encontrada')) return;
+  try {
+    const { alumnosEnVideollamadas } = require('../config/modulos');
+    const e = await School.findById(req.params.id).select('name modules').lean();
+    if (!e) return res.status(404).json({ error: 'Escuela no encontrada' });
+    const a = alumnosEnVideollamadas(e);
+    const [docentes, bloqueados] = await Promise.all([
+      User.find({ school: e._id, role: 'teacher' }).select('name').sort({ name: 1 }).lean(),
+      a.bloqueados.length ? User.find({ _id: { $in: a.bloqueados } }).select('name').lean() : [],
+    ]);
+    const m = e.modules || {};
+    const eje = (x) => ({ enabled: !!(x && x.enabled), alcance: (x && x.alcance) === 'todos' ? 'todos' : 'lista', personas: ((x && x.personas) || []).map(String) });
+    res.json({
+      id: String(e._id), nombre: e.name, video: eje(m.transmision), voz: eje(m.hablar),
+      alumnos: { hablar: a.hablar, camara: a.camara, grilla: a.grilla, bloqueados: bloqueados.map(u => ({ id: String(u._id), nombre: u.name })) },
+      docentes: docentes.map(u => ({ id: String(u._id), nombre: u.name })),
+    });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo leer' }); }
+});
+
+// Buscar alumnos de la escuela para bloquear (mínimo 3 letras, hasta 15).
+router.get('/videollamadas/escuelas/:id/buscar-alumnos', async (req, res) => {
+  if (idMalo(req, res, 'Escuela no encontrada')) return;
+  const q = String(req.query.q || '').trim();
+  if (q.length < 3) return res.json({ alumnos: [] });
+  const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  const alumnos = await User.find({ school: req.params.id, role: 'student', name: rx }).select('name').sort({ name: 1 }).limit(15).lean();
+  res.json({ alumnos: alumnos.map(u => ({ id: String(u._id), nombre: u.name })) });
+});
+
+// Guardar lo de los alumnos. Los bloqueados se VALIDAN contra los alumnos de ESTA escuela
+// (como las personas de los módulos). La grilla tipo Meet no se prende desde acá todavía: la
+// función no existe hasta medir la capacidad (RN-3), así que se guarda siempre en false.
+router.post('/videollamadas/escuelas/:id/alumnos', async (req, res) => {
+  if (idMalo(req, res, 'Escuela no encontrada')) return;
+  try {
+    const b = req.body || {};
+    const pedidos = (Array.isArray(b.bloqueados) ? b.bloqueados : []).filter(id => mongoose.isValidObjectId(id));
+    const validos = pedidos.length
+      ? await User.find({ _id: { $in: pedidos }, school: req.params.id, role: 'student' }).select('_id name').lean()
+      : [];
+    const school = await School.findByIdAndUpdate(req.params.id, { $set: {
+      'modules.transmision.alumnos.hablar': b.hablar !== false,
+      'modules.transmision.alumnos.camara': b.camara !== false,
+      'modules.transmision.alumnos.grilla': false,
+      'modules.transmision.alumnos.bloqueados': validos.map(u => u._id),
+    } }, { new: true }).select('name').lean();
+    if (!school) return res.status(404).json({ error: 'Escuela no encontrada' });
+    invalidateSchool(req.params.id);
+    logAudit(req, 'school.edit', [{ type: 'school', id: school._id, name: school.name }],
+      { videollamadasAlumnos: { hablar: b.hablar !== false, camara: b.camara !== false, bloqueados: validos.map(u => u.name) } },
+      { schoolId: school._id });
+    res.json({ ok: true, bloqueados: validos.map(u => ({ id: String(u._id), nombre: u.name })) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'Error del servidor' }); }
+});
+
 router.get('/monitor/stats', async (req, res) => {
   try {
     // "Ahora" (2 min) es más ajustado que "activos" (15 min, métrica histórica que ya

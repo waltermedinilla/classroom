@@ -52,7 +52,7 @@ const tx    = require('../services/transmision');
 const medios = require('../services/mediaClient');
 const aforo  = require('../media/aforo');
 const Transmision = require('../models/Transmision');
-const { moduloActivo, moduloActivoPara } = require('../config/modulos');
+const { moduloActivo, moduloActivoPara, alumnosEnVideollamadas } = require('../config/modulos');
 const { TICKET_TTL_S, CUPO_ACTIVO } = require('../config/transmision');
 const cupoTx = require('../services/transmisionCupo');
 
@@ -270,6 +270,8 @@ const ctxTx = (req) => ({
   ...ctxSala(req),
   esPersonal: !req.esAlumno && !req.esGestor,
   habilitado: puedeVoz(req),
+  // Lo que la escuela permite a sus alumnos (specs/videollamadas-permisos.spec.md).
+  alumnos:    alumnosEnVideollamadas(req.res.locals.school),
 });
 
 // ¿Esta escuela tiene alguno de los dos módulos? Se usa para no pintar ni contestar nada donde
@@ -1722,7 +1724,11 @@ router.post('/:id/sala/transmision/palabra/:uid', async (req, res, next) => {
     const motivo = tx.porQueNoLaPalabra(session, alumno._id);
     if (motivo) return fallar(req, res, 409, motivo);
 
-    const camara = req.body?.camara === true;
+    // Permisos de la escuela (specs/videollamadas-permisos.spec.md).
+    const permisos = alumnosEnVideollamadas(res.locals.school);
+    if (!permisos.hablar) return fallar(req, res, 403, 'En esta escuela los alumnos no pueden hablar en las videollamadas.');
+    if (permisos.bloqueados.includes(String(alumno._id))) return fallar(req, res, 403, 'La escuela no le permite a este alumno hablar en las videollamadas.');
+    const camara = req.body?.camara === true && permisos.camara;
     await tx.darLaPalabra(session._id, alumno._id, { camara });
     await live.systemMessage(session,
       `${usuario(req).name} le dio la palabra a ${alumno.name}.`);

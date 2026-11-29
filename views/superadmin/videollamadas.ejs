@@ -53,6 +53,22 @@
     .vl-reg { font-size:12.5px; max-height:220px; overflow:auto; margin:8px 0 0; padding:0; list-style:none; }
     .vl-est { color:#f9ab00; letter-spacing:1px; white-space:nowrap; }
     .vl-com { padding:7px 0; border-bottom:1px solid var(--border); font-size:13px; }
+    .vl-sw { display:flex; align-items:center; gap:8px; font-size:13.5px; margin:6px 0; cursor:pointer; }
+    .vl-sw input { width:16px; height:16px; }
+    .vl-sw.off { color:var(--text-secondary); cursor:default; }
+    .vl-ejes { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px; margin-top:12px; }
+    .vl-eje { border:1px solid var(--border); border-radius:10px; padding:12px; min-width:0; }
+    .vl-eje h5 { margin:0 0 8px; font-size:14px; display:flex; align-items:center; gap:6px; }
+    .vl-eje input[type=search] { width:100%; box-sizing:border-box; font:inherit; font-size:13px; padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); margin:6px 0; }
+    .vl-chk { max-height:220px; overflow:auto; border-top:1px solid var(--border); }
+    .vl-chk label { display:flex; gap:8px; align-items:center; font-size:13px; padding:4px 2px; border-bottom:1px solid var(--border); cursor:pointer; }
+    .vl-chk.apagado { opacity:.45; pointer-events:none; }
+    .vl-guardar { display:flex; align-items:center; gap:10px; margin-top:12px; font-size:13px; color:var(--text-secondary); }
+    .vl-bloq { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+    .vl-bloq span { background:#fce8e6; color:#b3261e; border-radius:14px; padding:3px 6px 3px 10px; font-size:12.5px; display:inline-flex; align-items:center; gap:4px; }
+    .vl-bloq button { border:0; background:none; color:inherit; cursor:pointer; font-size:14px; line-height:1; padding:0 2px; }
+    .vl-res button { display:block; width:100%; text-align:left; font:inherit; font-size:13px; background:none; border:0; border-bottom:1px solid var(--border); padding:5px 2px; cursor:pointer; color:inherit; }
+    .vl-res button:hover { background:var(--bg); }
     .vl-reg li { padding:4px 0; border-bottom:1px solid var(--border); }
   </style>
 </head>
@@ -117,6 +133,12 @@
         <div class="vl-scroll"><table class="vl-tabla" id="vlLista"></table></div>
       </section>
     </div>
+    <!-- Permisos por escuela (specs/videollamadas-permisos.spec.md) -->
+    <section class="vl-caja" id="vlPermisos">
+      <h4><span class="material-symbols-outlined" style="font-size:20px">admin_panel_settings</span> Quién puede usar las videollamadas</h4>
+      <div class="vl-scroll" style="max-height:none"><table class="vl-tabla" id="vlEscuelas"><tr><td class="vl-nada">Cargando…</td></tr></table></div>
+      <div id="vlEscuela"></div>
+    </section>
   </main>
 
   <script>
@@ -315,7 +337,108 @@
       $('vlFiltro').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (!b || !ultimo) return; filtro = b.dataset.f; $('vlFiltro').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); pintarLista(); });
       $('vlLista').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-enlace]'); if (tr) window.location.href = tr.dataset.enlace; });
 
-      pintarAhora(); pintarHoy(); pintarPeriodo();
+      // ── Permisos por escuela (specs/videollamadas-permisos.spec.md) ──
+      const postJ = (url, cuerpo) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(cuerpo) });
+      const chipEje = (e) => !e.enabled ? ['Apagado', 'gris'] : e.alcance === 'todos' ? ['Todos los docentes', 'ok'] : [e.cuantos + (e.cuantos === 1 ? ' docente' : ' docentes'), e.cuantos ? 'ok' : 'warn'];
+      async function pintarEscuelas() {
+        let x; try { x = await (await fetch('/superadmin/videollamadas/escuelas', { cache: 'no-store' })).json(); } catch (e) { return; }
+        const t = $('vlEscuelas'); t.textContent = '';
+        const h = el('tr'); ['Escuela', 'Transmitir video', 'Hablar (solo voz)', 'Alumnos', ''].forEach(c => h.appendChild(el('th', '', c))); t.appendChild(h);
+        (x.escuelas || []).forEach(e => {
+          const tr = el('tr'); tr.appendChild(el('td', '', e.nombre));
+          for (const eje of [e.video, e.voz]) { const td = el('td'); const [txt, cls] = chipEje(eje); td.appendChild(el('span', 'vl-chip ' + cls, txt)); tr.appendChild(td); }
+          const ta = el('td'); const a = e.alumnos;
+          ta.appendChild(el('span', 'vl-chip ' + (a.hablar ? 'ok' : 'gris'), a.hablar ? 'Hablan' : 'No hablan'));
+          ta.appendChild(el('span', 'vl-chip ' + (a.camara ? 'ok' : 'gris'), a.camara ? 'Cámara' : 'Sin cámara'));
+          if (a.bloqueados) ta.appendChild(el('span', 'vl-chip bad', a.bloqueados + (a.bloqueados === 1 ? ' bloqueado' : ' bloqueados')));
+          tr.appendChild(ta);
+          const tb = el('td'); const b = el('button', 'btn btn-outline', 'Configurar'); b.type = 'button'; b.style.cssText = 'padding:4px 12px;font-size:13px';
+          b.addEventListener('click', () => abrirEscuela(e.id)); tb.appendChild(b); tr.appendChild(tb);
+          t.appendChild(tr);
+        });
+      }
+
+      function ejeDocentes(titulo, icono, eje, docentes) {
+        const caja = el('div', 'vl-eje');
+        const h = el('h5'); h.appendChild(el('span', 'material-symbols-outlined', icono)); h.appendChild(document.createTextNode(titulo)); caja.appendChild(h);
+        const sw = el('label', 'vl-sw'); const on = el('input'); on.type = 'checkbox'; on.checked = eje.enabled; sw.appendChild(on); sw.appendChild(document.createTextNode('Prendido en la escuela')); caja.appendChild(sw);
+        const nombre = 'alc' + Math.random().toString(36).slice(2);
+        const radio = (valor, texto) => { const l = el('label', 'vl-sw'); const r = el('input'); r.type = 'radio'; r.name = nombre; r.value = valor; r.checked = eje.alcance === valor; l.appendChild(r); l.appendChild(document.createTextNode(texto)); caja.appendChild(l); return r; };
+        const rTodos = radio('todos', 'Todos los docentes'); radio('lista', 'Solo los docentes marcados');
+        const cuenta = el('div', 'vl-m'); cuenta.style.fontSize = '12.5px';
+        const buscar = el('input'); buscar.type = 'search'; buscar.placeholder = 'Buscar docente…';
+        const lista = el('div', 'vl-chk');
+        const marcados = new Set(eje.personas);
+        docentes.forEach(d => {
+          const l = el('label'); const c = el('input'); c.type = 'checkbox'; c.checked = marcados.has(d.id);
+          c.addEventListener('change', () => { if (c.checked) marcados.add(d.id); else marcados.delete(d.id); pintar(); });
+          l.appendChild(c); l.appendChild(document.createTextNode(d.nombre)); l.dataset.n = d.nombre.toLowerCase(); lista.appendChild(l);
+        });
+        buscar.addEventListener('input', () => { const q = buscar.value.toLowerCase().trim(); [...lista.children].forEach(l => { l.style.display = !q || l.dataset.n.includes(q) ? '' : 'none'; }); });
+        const pintar = () => {
+          const todos = rTodos.checked;
+          lista.classList.toggle('apagado', !on.checked || todos); buscar.disabled = !on.checked || todos;
+          cuenta.textContent = !on.checked ? 'Apagado: nadie de esta escuela puede.' : todos ? 'Pueden los ' + docentes.length + ' docentes de la escuela.' : marcados.size + ' de ' + docentes.length + ' docentes marcados.';
+        };
+        caja.addEventListener('change', pintar);
+        caja.appendChild(cuenta); caja.appendChild(buscar); caja.appendChild(lista); pintar();
+        return { caja, valor: () => ({ enabled: on.checked, alcance: rTodos.checked ? 'todos' : 'lista', personas: [...marcados] }) };
+      }
+
+      async function abrirEscuela(id) {
+        const zona = $('vlEscuela'); zona.textContent = ''; zona.appendChild(el('p', 'vl-nada', 'Cargando…'));
+        let x; try { x = await (await fetch('/superadmin/videollamadas/escuelas/' + id, { cache: 'no-store' })).json(); } catch (e) { return; }
+        zona.textContent = '';
+        const tit = el('h4'); tit.style.marginTop = '18px'; tit.textContent = x.nombre; zona.appendChild(tit);
+        // Docentes: los dos permisos de siempre, por separado.
+        const ejes = el('div', 'vl-ejes');
+        const video = ejeDocentes('Transmitir video', 'cast', x.video, x.docentes);
+        const voz = ejeDocentes('Hablar (solo voz)', 'mic', x.voz, x.docentes);
+        ejes.appendChild(video.caja); ejes.appendChild(voz.caja);
+        // Alumnos.
+        const al = el('div', 'vl-eje');
+        const h = el('h5'); h.appendChild(el('span', 'material-symbols-outlined', 'school')); h.appendChild(document.createTextNode('Alumnos')); al.appendChild(h);
+        const sw = (texto, val, deshab) => { const l = el('label', 'vl-sw' + (deshab ? ' off' : '')); const c = el('input'); c.type = 'checkbox'; c.checked = val; c.disabled = !!deshab; l.appendChild(c); l.appendChild(document.createTextNode(texto)); al.appendChild(l); return c; };
+        const cHablar = sw('Pueden levantar la mano y hablar cuando el docente les da la palabra', x.alumnos.hablar);
+        const cCamara = sw('Pueden prender la cámara con la palabra (si el docente se la da)', x.alumnos.camara);
+        sw('Cámaras de todos a la vez, tipo Meet', false, true);
+        al.appendChild(el('div', 'vl-m', 'La grilla tipo Meet se habilita cuando se mida la capacidad real del servidor.')).style.cssText = 'font-size:12px;margin:-2px 0 8px 24px';
+        al.appendChild(el('div', '', 'Alumnos bloqueados en toda la escuela')).style.cssText = 'font-size:13px;font-weight:500;margin-top:10px';
+        al.appendChild(el('div', 'vl-m', 'No pueden levantar la mano, hablar ni prender la cámara. Siguen pudiendo mirar la clase.')).style.fontSize = '12px';
+        const bloq = new Map(x.alumnos.bloqueados.map(b => [b.id, b.nombre]));
+        const chips = el('div', 'vl-bloq');
+        const pintarBloq = () => { chips.textContent = ''; if (!bloq.size) chips.appendChild(el('span', 'vl-m', 'Ninguno')).style.cssText = 'background:none;color:var(--text-secondary);padding:0';
+          bloq.forEach((n, i) => { const c = el('span', '', n); const x2 = el('button', '', '×'); x2.type = 'button'; x2.title = 'Desbloquear'; x2.addEventListener('click', () => { bloq.delete(i); pintarBloq(); }); c.appendChild(x2); chips.appendChild(c); }); };
+        pintarBloq(); al.appendChild(chips);
+        const buscar = el('input'); buscar.type = 'search'; buscar.placeholder = 'Buscar alumno para bloquear (3 letras)…'; al.appendChild(buscar);
+        const res = el('div', 'vl-res'); al.appendChild(res);
+        let reloj = null;
+        buscar.addEventListener('input', () => { clearTimeout(reloj); reloj = setTimeout(async () => {
+          res.textContent = ''; const q = buscar.value.trim(); if (q.length < 3) return;
+          const r = await (await fetch('/superadmin/videollamadas/escuelas/' + id + '/buscar-alumnos?q=' + encodeURIComponent(q))).json();
+          (r.alumnos || []).filter(a => !bloq.has(a.id)).forEach(a => { const b = el('button', '', a.nombre); b.type = 'button'; b.addEventListener('click', () => { bloq.set(a.id, a.nombre); pintarBloq(); res.textContent = ''; buscar.value = ''; }); res.appendChild(b); });
+          if (!res.children.length) res.appendChild(el('div', 'vl-nada', 'Sin resultados.'));
+        }, 300); });
+        ejes.appendChild(al);
+        zona.appendChild(ejes);
+        // Un solo botón para todo lo de la escuela.
+        const g = el('div', 'vl-guardar'); const bot = el('button', 'btn btn-primary', 'Guardar cambios'); bot.type = 'button';
+        const estado = el('span', '', 'Los cambios llegan a todos en menos de un minuto.'); g.appendChild(bot); g.appendChild(estado); zona.appendChild(g);
+        bot.addEventListener('click', async () => {
+          bot.disabled = true; estado.textContent = 'Guardando…';
+          try {
+            const r1 = await postJ('/superadmin/schools/' + id + '/edit', { modules: { transmision: video.valor(), hablar: voz.valor() } });
+            const r2 = await postJ('/superadmin/videollamadas/escuelas/' + id + '/alumnos', { hablar: cHablar.checked, camara: cCamara.checked, bloqueados: [...bloq.keys()] });
+            if (!r1.ok || !r2.ok) throw new Error();
+            estado.textContent = 'Guardado. Los cambios llegan a todos en menos de un minuto.'; estado.style.color = '#137333';
+            pintarEscuelas();
+          } catch (e) { estado.textContent = 'No se pudo guardar. Probá de nuevo.'; estado.style.color = '#b3261e'; }
+          bot.disabled = false;
+        });
+        zona.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      pintarAhora(); pintarHoy(); pintarPeriodo(); pintarEscuelas();
       setInterval(pintarAhora, 5000);
       setInterval(pintarHoy, 60000);
       let reloj = null; window.addEventListener('resize', () => { clearTimeout(reloj); reloj = setTimeout(pintarHoy, 300); });

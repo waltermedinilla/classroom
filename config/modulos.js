@@ -153,7 +153,20 @@ function moduloActivoPara(school, user, id) {
   return (cfg.personas || []).some(p => String(p) === String(user._id));
 }
 
+// Qué pueden hacer los alumnos de esta escuela en las videollamadas
+// (specs/videollamadas-permisos.spec.md). Sin el campo, lo de antes: hablar y cámara con la
+// palabra sí, grilla no, nadie bloqueado.
+function alumnosEnVideollamadas(school) {
+  const a = (school && school.modules && school.modules.transmision && school.modules.transmision.alumnos) || {};
+  return {
+    hablar: a.hablar !== false,
+    camara: a.camara !== false,
+    grilla: a.grilla === true,
+    bloqueados: (a.bloqueados || []).map(String),
+  };
+}
+
 // Los ids de los módulos prendidos, para pintar el resumen de la escuela.
 const modulosActivos = (school) => MODULOS.filter(m => moduloActivo(school, m.id)).map(m => m.id);
 
-module.exports = { MODULOS, MODULOS_BY_ID, moduloActivo, moduloActivoPara, modulosActivos };
+module.exports = { MODULOS, MODULOS_BY_ID, moduloActivo, moduloActivoPara, modulosActivos, alumnosEnVideollamadas };

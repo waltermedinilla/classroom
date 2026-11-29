@@ -38,6 +38,7 @@ const tx = (session) => (session && session.transmision) || APAGADA;
 function puedeEmitir(session, ctx) {
   if (!session) return false;
   if (ctx.esGestor) return !!ctx.habilitado;
+  if (alumnoSinVoz(ctx)) return false;
 
   const t = tx(session);
   if (!t.activa || !t.palabra) return false;
@@ -57,9 +58,18 @@ function puedeVer(session, ctx) {
 // ¿Puede este alumno pedir la palabra?
 // Silenciado en el chat = silenciado entero. Es la misma regla que ya rige para las imágenes en
 // live.puedeCompartirImagen: silenciar a alguien no puede dejarle abierto el micrófono.
+// Permisos de la escuela para sus alumnos (specs/videollamadas-permisos.spec.md): con "hablar"
+// apagado, o el alumno bloqueado, no levanta la mano, no habla y no emite. Mirar, sí.
+// `ctx.alumnos` lo arma la ruta; sin él (tests viejos, otros llamadores) rige lo de antes.
+function alumnoSinVoz(ctx) {
+  if (!ctx.esAlumno || !ctx.alumnos) return false;
+  return ctx.alumnos.hablar === false || ctx.alumnos.bloqueados.includes(String(ctx.userId));
+}
+
 function puedeLevantarMano(session, ctx) {
   if (!session || !tx(session).activa) return false;
   if (!ctx.esAlumno) return false;
+  if (alumnoSinVoz(ctx)) return false;
   return !estaSilenciado(session, ctx.userId);
 }
 
@@ -83,6 +93,7 @@ function puedeHablar(session, ctx) {
   if (!t.activa) return false;
   if (ctx.esGestor) return !!ctx.habilitado;
   if (!ctx.esAlumno) return false;
+  if (alumnoSinVoz(ctx)) return false;
   if (t.vozAbierta !== true) return false;
   return !estaSilenciado(session, ctx.userId);
 }
@@ -107,7 +118,9 @@ function datosDelTicket(session, ctx) {
     return { emitir: true, video: t.soloVoz !== true };
   }
   if (puedeEmitir(session, ctx)) {
-    return { emitir: true, video: t.palabraCamara === true };
+    // La cámara del alumno con la palabra, solo si la escuela la permite.
+    const camaraOk = !ctx.alumnos || ctx.alumnos.camara !== false;
+    return { emitir: true, video: t.palabraCamara === true && camaraOk };
   }
   if (puedeHablar(session, ctx)) return { emitir: 'audio', video: false };
   return NADA;
@@ -182,6 +195,8 @@ function estadoParaCliente(session, ctx, extra = {}) {
     // por lo mismo que `puedoEscribir` en la sala: es el MISMO cálculo que autoriza el POST,
     // así que el botón no puede quedar prometiendo algo que el servidor va a rechazar.
     puedoVer:    puedeVer(session, ctx),
+    // Para el docente: ¿puede darle la palabra con cámara? (specs/videollamadas-permisos.spec.md)
+    alumnosCamara: !ctx.alumnos || ctx.alumnos.camara !== false,
     puedoEmitir: puedeEmitir(session, ctx),
 
     // Hablar. Mismo criterio que `puedoEmitir`: calculado con la MISMA función que decide el
@@ -455,7 +470,7 @@ module.exports = {
   puedeEmitir, puedeVer, puedeLevantarMano, estaSilenciado, puedeHablar, datosDelTicket,
   levantarMano, bajarMano, siguienteEnLaCola, tieneLaMano,
   porQueNoLaPalabra, palabraVencida, estadoParaCliente, metricasDeMedios, APAGADA,
-  equipoDe, motivoDeCierre, comoTermino, ERRORES_CONOCIDOS, TEXTO_ERROR,
+  alumnoSinVoz, equipoDe, motivoDeCierre, comoTermino, ERRORES_CONOCIDOS, TEXTO_ERROR,
   // mongo
   abrir, cerrar, cambiarModo, cambiarVoz, aplicarCapa, guardarManos,
   darLaPalabra, quitarLaPalabra,
