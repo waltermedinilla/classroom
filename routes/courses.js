@@ -703,7 +703,7 @@ router.get('/:id', requireAuth, async (req, res) => {
       // owner puede venir null (docente eliminado, referencia colgada): en ese caso no hay
       // nadie "tomado" y todos los docentes de la escuela quedan disponibles para asignar.
       const taken = new Set([...(course.owner ? [course.owner._id.toString()] : []), ...course.coTeachers.map(t => t._id.toString())]);
-      schoolTeachers = (await User.find({ role: 'teacher', active: { $ne: false }, ...(course.school ? { school: course.school } : {}) })
+      schoolTeachers = (await User.find({ ...require('../services/roles').conRol('teacher'), active: { $ne: false }, ...(course.school ? { school: course.school } : {}) })
         .sort({ name: 1 }).select('_id name email').lean())
         .filter(t => !taken.has(t._id.toString()));
     }

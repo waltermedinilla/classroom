@@ -6,6 +6,7 @@ const XLSX     = require('xlsx');
 const path     = require('path');
 const fs       = require('fs');
 const User     = require('../models/User');
+const rolesSvc = require('../services/roles');
 const Course   = require('../models/Course');
 const Subject  = require('../models/Subject');
 const Division = require('../models/Division');
@@ -154,7 +155,7 @@ router.get('/', async (req, res) => {
   const [userCount, courseCount, teacherCount, studentCount, subjectCount, divisionCount] = await Promise.all([
     User.countDocuments(sf),
     Course.countDocuments(sf),
-    User.countDocuments({ ...sf, role: 'teacher' }),
+    User.countDocuments({ ...sf, ...rolesSvc.conRol('teacher') }),
     User.countDocuments({ ...sf, role: 'student' }),
     Subject.countDocuments(sf),
     Division.countDocuments(sf),
@@ -170,7 +171,8 @@ router.get('/users', async (req, res) => {
   const page  = Math.max(1, parseInt(req.query.page) || 1);
 
   const filter = school ? { school } : {};
-  if (role)   filter.role = role;
+  // Con varios roles, el filtro encuentra a la persona por cualquiera de los suyos.
+  if (role)   filter.$and = [rolesSvc.conRol(String(role))];
   if (search) filter.$or  = [
     { name:  { $regex: search, $options: 'i' } },
     { email: { $regex: search, $options: 'i' } },
@@ -387,6 +389,8 @@ router.get('/users/:id', async (req, res) => {
     schoolDivisions,
     assignedDivisionIds: (target.assignedDivisions || []).map(d => d.toString()),
     schoolCourses, cuentasGemelas,
+    // Roles múltiples (specs/roles-multiples.spec.md, D6).
+    rolesTarget: rolesSvc.rolesDe(target), rolesCatalogo: rolesSvc.CATALOGO,
   });
 });
 
@@ -405,7 +409,7 @@ router.post('/users/:id/divisions', async (req, res) => {
     if (school && target.school?.toString() !== school.toString()) {
       return res.status(403).json({ error: 'Sin acceso' });
     }
-    if (!User.ROLES_CON_CURSOS_A_CARGO.includes(target.role)) {
+    if (!rolesSvc.rolesDe(target).some(r => User.ROLES_CON_CURSOS_A_CARGO.includes(r))) {
       return res.status(400).json({ error: 'Solo los preceptores y las secretarias tienen cursos a cargo' });
     }
 
@@ -459,7 +463,7 @@ router.post('/users/:id/courses', async (req, res) => {
     if (school && target.school?.toString() !== school.toString()) {
       return res.status(403).json({ error: 'Sin acceso' });
     }
-    if (target.role !== 'teacher') {
+    if (!rolesSvc.tieneRol(target, 'teacher')) {
       return res.status(400).json({ error: 'Solo los docentes pueden tener materias a cargo' });
     }
     if (target.active === false) {
@@ -541,7 +545,7 @@ router.post('/users/:id/role', async (req, res) => {
     if (!User.getRoles().includes(req.body.role))
       return res.status(400).json({ error: 'Rol no válido' });
     const oldRole = target.role;
-    const user = await User.findByIdAndUpdate(req.params.id, { role: req.body.role }, { new: true, runValidators: true });
+    const user = await User.findByIdAndUpdate(req.params.id, { role: req.body.role, roles: [] }, { new: true, runValidators: true });
     invalidateUser(req.params.id);
 
     logAudit(req, 'user.role_change',
@@ -551,6 +555,44 @@ router.post('/users/:id/role', async (req, res) => {
     );
 
     res.json({ user });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).json({ error: 'Error del servidor' });
+  }
+});
+
+// POST /users/:id/roles — todos los roles de la persona en la escuela (specs/roles-multiples.spec.md,
+// D6). Body: { roles: String[] }. El admin solo en su escuela; el superadmin, en cualquiera.
+// Si se le saca el rol con el que está trabajando, queda en el de más alcance que le quede.
+router.post('/users/:id/roles', async (req, res) => {
+  if (idMalo(req, res, 'Usuario no encontrado')) return;
+  try {
+    const school = res.locals.user.school;
+    const target = await User.findById(req.params.id);
+    if (!target) return res.status(404).json({ error: 'Usuario no encontrado' });
+    if (target.email === PROTECTED_ADMIN_EMAIL || target.role === 'superadmin') {
+      return res.status(400).json({ error: 'No se puede modificar este usuario' });
+    }
+    if (school && target.school?.toString() !== school.toString()) {
+      return res.status(403).json({ error: 'Sin acceso' });
+    }
+    const v = rolesSvc.validarRoles(req.body && req.body.roles, { quien: res.locals.user.role === 'superadmin' ? 'superadmin' : 'admin' });
+    if (!v.ok) return res.status(400).json({ error: v.error });
+    // Igual que en el cambio de un solo rol: el admin no se saca a sí mismo el de admin.
+    if (req.params.id === req.userId && !v.roles.includes('admin') && res.locals.user.role !== 'superadmin') {
+      return res.status(400).json({ error: 'No podés sacarte tu propio rol de administrador' });
+    }
+    const antes = rolesSvc.rolesDe(target);
+    const cambios = rolesSvc.cambiosAlAsignar(target, v.roles);
+    const user = await User.findByIdAndUpdate(req.params.id, { $set: cambios }, { new: true, runValidators: true });
+    invalidateUser(req.params.id);
+
+    logAudit(req, 'user.roles_change',
+      [{ type: 'user', id: user._id, name: user.name }],
+      { de: antes, a: rolesSvc.rolesDe(user), activo: user.role },
+      { schoolId: target.school || null },
+    );
+    res.json({ ok: true, roles: rolesSvc.rolesDe(user), activo: user.role });
   } catch (err) {
     logDeRuta(err, res);
     res.status(500).json({ error: 'Error del servidor' });
@@ -756,10 +798,10 @@ async function resolveCourseTeacher(teacherId, schoolId) {
   if (!teacherId) return { error: 'Falta el docente' };
   if (!mongoose.Types.ObjectId.isValid(teacherId)) return { error: 'Docente no válido' };
 
-  const teacher = await User.findById(teacherId).select('_id name email role school active');
+  const teacher = await User.findById(teacherId).select('_id name email role roles school active');
   if (!teacher) return { error: 'Docente no válido' };
 
-  if (teacher.role !== 'teacher') {
+  if (!rolesSvc.tieneRol(teacher, 'teacher')) {
     return { error: `${teacher.name} tiene el rol ${ROLE_LABEL[teacher.role] || teacher.role}: solo un Docente puede estar a cargo de una materia.` };
   }
   if (schoolId && teacher.school?.toString() !== schoolId.toString()) {
@@ -795,7 +837,7 @@ router.get('/courses', async (req, res) => {
     Division.find(sf).sort({ name: 1 }),
     // active: los deshabilitados no se ofrecen — resolveCourseTeacher los rechaza, así que
     // listarlos solo servía para que el admin eligiera y se comiera un error.
-    User.find({ ...sf, role: 'teacher', active: { $ne: false } }).sort({ name: 1 }).select('_id name email'),
+    User.find({ ...sf, ...rolesSvc.conRol('teacher'), active: { $ne: false } }).sort({ name: 1 }).select('_id name email'),
   ]);
 
   const totalPages  = Math.ceil(total / LIMIT);
@@ -810,7 +852,7 @@ router.get('/courses/create', async (req, res) => {
     Division.find(sf).sort({ name: 1 }),
     // active: los deshabilitados no se ofrecen — resolveCourseTeacher los rechaza, así que
     // listarlos solo servía para que el admin eligiera y se comiera un error.
-    User.find({ ...sf, role: 'teacher', active: { $ne: false } }).sort({ name: 1 }).select('_id name email'),
+    User.find({ ...sf, ...rolesSvc.conRol('teacher'), active: { $ne: false } }).sort({ name: 1 }).select('_id name email'),
     Subject.find(sf).sort({ name: 1 }).select('name'),
   ]);
   res.render('admin/course-form', { course: null, divisions, teachers, subjects });
@@ -859,7 +901,7 @@ router.get('/courses/:id/edit', async (req, res) => {
     Division.find(sf).sort({ name: 1 }),
     // active: los deshabilitados no se ofrecen — resolveCourseTeacher los rechaza, así que
     // listarlos solo servía para que el admin eligiera y se comiera un error.
-    User.find({ ...sf, role: 'teacher', active: { $ne: false } }).sort({ name: 1 }).select('_id name email'),
+    User.find({ ...sf, ...rolesSvc.conRol('teacher'), active: { $ne: false } }).sort({ name: 1 }).select('_id name email'),
     Subject.find(sf).sort({ name: 1 }).select('name'),
   ]);
   res.render('admin/course-form', { course, divisions, teachers, subjects });
@@ -1308,7 +1350,7 @@ router.get('/import', async (req, res) => {
   const school = res.locals.user.school;
   const sf = school ? { school } : {};
   const [teachers, subjects] = await Promise.all([
-    User.find({ ...sf, role: 'teacher' }).sort({ name: 1 }).select('_id name email role'),
+    User.find({ ...sf, ...rolesSvc.conRol('teacher') }).sort({ name: 1 }).select('_id name email role'),
     Subject.find(sf).sort({ name: 1 }).select('_id name color'),
   ]);
   res.render('admin/import', { teachers, subjects });

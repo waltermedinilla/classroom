@@ -263,7 +263,8 @@ const _activeTheme = (function() {
           <span class="inbox-badge" id="inboxBadge"><%= _sinLeer > 9 ? '9+' : _sinLeer %></span>
         <% } %>
       </div>
-      <span class="user-role role-badge role-<%= user.role %>"><%= roleNames[user.role] || user.role %></span>
+      <%# El rol activo, con color, y el cambio de rol (specs/roles-multiples.spec.md). %>
+      <%- include('rol-activo') %>
       <button class="icon-btn" onclick="toggleUserMenu()" title="Menú de usuario">
         <% if (user.avatar) { %>
           <div class="avatar avatar-img"><img src="<%= user.avatar %>" alt="<%= user.name %>"></div>
@@ -300,6 +301,7 @@ const _activeTheme = (function() {
     <% } %>
   </div>
 </header>
+<% if (typeof rolesUi !== 'undefined' && rolesUi) { %><div class="rol-franja" style="background:<%= rolesUi.activo.color %>" aria-hidden="true"></div><% } %>
 
 <nav class="drawer" id="drawer">
   <div class="drawer-overlay" onclick="toggleDrawer()"></div>

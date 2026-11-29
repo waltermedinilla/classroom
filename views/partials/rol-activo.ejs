@@ -1,0 +1,113 @@
+<%# El rol activo, siempre a la vista (specs/roles-multiples.spec.md, D3 y D4).
+    Reemplaza a la etiqueta chica del rol que había al lado del avatar. Con un solo rol es un
+    rótulo; con varios, un botón que abre el menú para cambiar. Los textos salen del catálogo
+    de services/roles.js (fijos) y el nombre de la escuela va escapado. %>
+<% if (typeof rolesUi !== 'undefined' && rolesUi) { const _ra = rolesUi.activo; const _esc = (typeof school !== 'undefined' && school && school.name) ? school.name : ''; %>
+<div class="rol-wrap" id="rolWrap">
+  <button type="button" class="rol-chip<%= rolesUi.varios ? ' rol-chip-varios' : '' %>" id="rolChip"
+    style="--rc:<%= _ra.color %>"
+    <%= rolesUi.varios ? '' : 'disabled' %>
+    aria-haspopup="<%= rolesUi.varios ? 'menu' : 'false' %>" aria-expanded="false"
+    title="<%= rolesUi.varios ? 'Estás como ' + _ra.nombre + '. Tocá para cambiar de rol.' : 'Tu rol: ' + _ra.nombre %>">
+    <span class="material-symbols-outlined rol-chip-ico"><%= _ra.icono %></span>
+    <span class="rol-chip-txt"><b><%= _ra.nombre %></b><% if (_esc) { %><small><%= _esc %></small><% } %></span>
+    <% if (rolesUi.varios) { %><span class="material-symbols-outlined rol-chip-flecha">expand_more</span><% } %>
+  </button>
+  <% if (rolesUi.varios) { %>
+  <div class="rol-menu" id="rolMenu" role="menu" hidden>
+    <div class="rol-menu-tit">Estás como <b><%= _ra.nombre %></b>. ¿Cambiar de rol?</div>
+    <% rolesUi.roles.forEach(r => { %>
+      <button type="button" class="rol-op<%= r.id === _ra.id ? ' on' : '' %>" role="menuitem" data-rol="<%= r.id %>" data-nombre="<%= r.nombre %>">
+        <span class="rol-op-ico" style="background:<%= r.color %>"><span class="material-symbols-outlined"><%= r.icono %></span></span>
+        <span class="rol-op-txt"><b><%= r.nombre %></b><small><%= r.ve %></small></span>
+        <% if (r.id === _ra.id) { %><span class="material-symbols-outlined rol-op-check">check_circle</span><% } %>
+      </button>
+    <% }) %>
+    <div class="rol-menu-pie">Tenés <%= rolesUi.roles.length %> roles<%= _esc ? ' en ' + _esc : '' %>. Al cambiar vas a la pantalla de ese rol, sin volver a entrar.</div>
+  </div>
+  <% } %>
+  <div class="rol-aviso" id="rolAviso" hidden></div>
+</div>
+<style>
+  .rol-wrap { position:relative; display:flex; align-items:center; margin-right:4px; }
+  .rol-chip { display:flex; align-items:center; gap:7px; border:2px solid var(--rc); color:var(--rc);
+    background:color-mix(in srgb, var(--rc) 9%, var(--surface)); border-radius:22px; padding:3px 10px; font:inherit; cursor:default; max-width:240px; }
+  .rol-chip:disabled { opacity:1; }
+  .rol-chip-varios { cursor:pointer; }
+  .rol-chip-varios:hover { background:color-mix(in srgb, var(--rc) 16%, var(--surface)); }
+  .rol-chip .material-symbols-outlined { font-size:20px; }
+  .rol-chip-txt { display:flex; flex-direction:column; line-height:1.15; text-align:left; min-width:0; }
+  .rol-chip-txt b { font-size:13.5px; white-space:nowrap; }
+  .rol-chip-txt small { font-size:11px; color:var(--text-secondary); font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:170px; }
+  [data-theme="dark"] .rol-chip { color:color-mix(in srgb, var(--rc) 55%, #fff); }
+  .rol-franja { position:fixed; top:64px; left:0; right:0; height:4px; z-index:99; pointer-events:none; }
+  .rol-menu { position:absolute; right:0; top:calc(100% + 8px); width:360px; max-width:calc(100vw - 16px); background:var(--surface); color:var(--text);
+    border-radius:14px; box-shadow:0 8px 28px rgba(0,0,0,.22); z-index:2100; padding:8px 0; }
+  .rol-menu-tit { font-size:13px; color:var(--text-secondary); padding:6px 16px 8px; }
+  .rol-op { display:flex; gap:12px; align-items:center; width:100%; padding:10px 16px; border:0; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+  .rol-op:hover, .rol-op:focus-visible { background:var(--bg); outline:none; }
+  .rol-op.on { background:color-mix(in srgb, #1a73e8 10%, var(--surface)); }
+  .rol-op-ico { width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; flex:0 0 auto; }
+  .rol-op-txt b { display:block; font-size:14px; } .rol-op-txt small { color:var(--text-secondary); font-size:12.5px; }
+  .rol-op-check { margin-left:auto; color:#1a73e8; }
+  .rol-menu-pie { border-top:1px solid var(--border); margin-top:6px; padding:10px 16px 4px; font-size:12px; color:var(--text-secondary); }
+  .rol-aviso { position:absolute; right:0; top:calc(100% + 10px); width:300px; max-width:calc(100vw - 16px); background:#202124; color:#fff; font-size:13px;
+    border-radius:10px; padding:10px 12px; box-shadow:0 6px 18px rgba(0,0,0,.3); z-index:2050; line-height:1.4; }
+  .rol-aviso::before { content:''; position:absolute; top:-6px; right:28px; border:6px solid transparent; border-top:0; border-bottom-color:#202124; }
+  @media (max-width: 600px) {
+    /* En el teléfono el botón no queda pegado al borde (está el avatar): el menú y el aviso se
+       anclan a la pantalla, no al botón, para no salirse por la derecha. */
+    .rol-menu, .rol-aviso { position:fixed; left:8px; right:8px; top:72px; width:auto; max-width:none; }
+    .rol-aviso::before { display:none; }
+  }
+  @media (max-width: 900px) {
+    .rol-chip-txt small { display:none; }
+    .rol-chip { padding:3px 8px; gap:4px; }
+    .rol-chip-txt b { font-size:12.5px; }
+  }
+  @media (max-width: 420px) {
+    /* En un teléfono chico el nombre de la plataforma cede su lugar al rol: el rol es lo que
+       hay que poder leer siempre (D3). La hora queda. */
+    .header-school-name { display:none; }
+  }
+</style>
+<script>
+  (function () {
+    var chip = document.getElementById('rolChip'), menu = document.getElementById('rolMenu'), aviso = document.getElementById('rolAviso');
+    function mostrarAviso(texto) {
+      if (!aviso) return;
+      aviso.textContent = texto; aviso.hidden = false;
+      setTimeout(function () { aviso.hidden = true; }, 7000);
+      aviso.addEventListener('click', function () { aviso.hidden = true; });
+    }
+    // El aviso de una vez: al entrar con varios roles (cookie que pone el login) o después de
+    // cambiar (sessionStorage que deja el menú). D4 y D5.
+    try {
+      var cambiado = sessionStorage.getItem('rolCambiado');
+      if (cambiado) { sessionStorage.removeItem('rolCambiado'); mostrarAviso('Cambiaste a ' + cambiado + '. Para volver a otro rol, tocá acá arriba.'); }
+      else if (/(?:^|; )avisoRol=/.test(document.cookie)) {
+        document.cookie = 'avisoRol=; Max-Age=0; path=/';
+        if (chip && menu) mostrarAviso('Entraste como <%= rolesUi.activo.nombre %>. Para cambiar de rol, tocá acá arriba.');
+      }
+    } catch (e) { /* sin almacenamiento: sin aviso */ }
+    if (!chip || !menu) return;
+    function abrir(si) { menu.hidden = !si; chip.setAttribute('aria-expanded', si ? 'true' : 'false'); if (si && aviso) aviso.hidden = true; }
+    chip.addEventListener('click', function (e) { e.stopPropagation(); abrir(menu.hidden); });
+    document.addEventListener('click', function (e) { if (!menu.hidden && !menu.contains(e.target)) abrir(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') abrir(false); });
+    menu.addEventListener('click', async function (e) {
+      var b = e.target.closest('[data-rol]');
+      if (!b) return;
+      if (b.classList.contains('on')) { abrir(false); return; }
+      b.disabled = true;
+      try {
+        var r = await fetch('/cambiar-rol', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ rol: b.dataset.rol }) });
+        var d = await r.json().catch(function () { return {}; });
+        if (!r.ok) { alert(d.error || 'No se pudo cambiar de rol.'); b.disabled = false; return; }
+        try { sessionStorage.setItem('rolCambiado', b.dataset.nombre); } catch (x) {}
+        window.location.href = d.destino || '/';
+      } catch (x) { alert('No se pudo cambiar de rol. Revisá la conexión.'); b.disabled = false; }
+    });
+  })();
+</script>
+<% } %>

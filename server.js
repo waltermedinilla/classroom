@@ -404,6 +404,15 @@ app.use(cookieParser());
 // En TODAS las rutas: verifica el token JWT y pone el usuario en res.locals.user
 app.use('*', checkUser);
 
+// Roles múltiples (specs/roles-multiples.spec.md, D3): lo que pinta el botón del rol en el
+// encabezado. Puro y sin consultas: sale del usuario que checkUser ya dejó.
+app.use((req, res, next) => {
+  res.locals.rolesUi = res.locals.user ? require('./services/roles').paraEncabezado(res.locals.user) : null;
+  // Viendo como otra persona no se cambia de rol: cambiaría el rol real de esa persona.
+  if (res.locals.rolesUi && res.locals.impersonating) res.locals.rolesUi.varios = false;
+  next();
+});
+
 // En TODAS las rutas: inyecta res.locals.school con el doc de la escuela del usuario
 // Cache TTL 5 min (ver middleware/cache.js): evita un findById por request en toda la app.
 // Las rutas que editan una escuela (nombre, color, temas) invalidan la entrada por su _id.

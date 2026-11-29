@@ -46,6 +46,14 @@ const userSchema = new mongoose.Schema({
     enum: ROLES,        // Solo acepta valores del array ROLES
     default: 'student',
   },
+  // Todos los roles de la persona en su escuela (specs/roles-multiples.spec.md). `role` de arriba
+  // es el ACTIVO, uno de estos. Vacío = tiene un solo rol, el de `role` (casi todos, y todos
+  // los que existían antes de esta feature: no hace falta migrar). Lo escriben solo las rutas
+  // de asignar roles de admin y superadmin; el cambio de rol escribe `role`. Ver services/roles.js.
+  roles: {
+    type: [{ type: String, enum: ROLES }],
+    default: undefined,
+  },
   school: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'School',

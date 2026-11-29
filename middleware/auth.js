@@ -68,6 +68,22 @@ const checkUser = async (req, res, next) => {
     // Busca el usuario (cache TTL 5 min primero, luego BD); excluye el password por seguridad
     res.locals.user = await getCachedUser(decoded.userId);
 
+    // Roles múltiples (specs/roles-multiples.spec.md): el token dice con qué rol se firmó. Si el
+    // usuario cacheado tiene otro, es que cambió de rol y este worker de PM2 todavía tiene el
+    // viejo: se lo vuelve a leer de la base. Si la base también dice otro (un admin le cambió
+    // los roles), manda la base.
+    if (res.locals.user && decoded.rol && res.locals.user.role !== decoded.rol) {
+      userCache.delete(String(decoded.userId));
+      res.locals.user = await getCachedUser(decoded.userId);
+      // Sigue sin coincidir: lo cambió un admin. Se firma de nuevo con el rol de la base, para
+      // no volver a leerla en cada pedido.
+      if (res.locals.user && res.locals.user.role !== decoded.rol) {
+        res.cookie('token', jwt.sign({ userId: decoded.userId, rol: res.locals.user.role }, process.env.JWT_SECRET, { expiresIn: '7d' }), {
+          httpOnly: true, maxAge: 7 * 24 * 60 * 60 * 1000, sameSite: 'lax', secure: process.env.NODE_ENV === 'production',
+        });
+      }
+    }
+
     // El token es válido pero el usuario YA NO ESTÁ en la base: cuenta borrada mientras la
     // cookie seguía viva (duran 7 días, ver cookieOpts en routes/auth.js). Se limpia la
     // sesión y se marca el flag que lee requireAuth, igual que con la cuenta deshabilitada.

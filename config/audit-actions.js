@@ -158,6 +158,9 @@ const ACTIONS = {
   // Matrícula del docente en varias materias desde su perfil (POST /admin/users/:id/courses)
   'user.assign_courses':  { label: 'asignó materias a',         icon: 'library_add',          color: '#1a73e8', category: 'user' },
   'user.role_change':     { label: 'cambió el rol de',         icon: 'admin_panel_settings', color: '#9334e6', category: 'user' },
+  // Roles múltiples (specs/roles-multiples.spec.md)
+  'user.roles_change': { label: 'cambió los roles de',               icon: 'manage_accounts', color: '#1a73e8', category: 'user' },
+  'user.role_switch':  { label: 'pasó a trabajar con otro rol',       icon: 'swap_horiz',      color: '#8430ce', category: 'user' },
   'user.toggle_active':   { label: 'cambió el estado de',      icon: 'toggle_on',            color: '#ea8600', category: 'user' },
   'user.reset_password':  { label: 'reseteó la contraseña de', icon: 'lock_reset',           color: '#ea8600', category: 'user' },
   'user.password_change': { label: 'cambió su contraseña',     icon: 'password',             color: '#5f6368', category: 'user' },

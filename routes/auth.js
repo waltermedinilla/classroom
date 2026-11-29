@@ -20,6 +20,9 @@ const {
 // (ver specs/mantenimiento-ventana.spec.md).
 const { getPendingState, SYSTEM_OWNER_EMAIL } = require('../config/maintenance');
 const { logDeRuta } = require('../middleware/route-log');
+const rolesSvc = require('../services/roles');
+const { invalidateUser } = require('../middleware/cache');
+const { logAudit } = require('../middleware/audit');
 
 const router = express.Router();
 
@@ -55,8 +58,11 @@ const cookieOpts = {
 
 // Crea un JWT firmado con el secreto del .env; expiración en 7 días
 // Retorna el token string que se setea como cookie httpOnly
-const createToken = (userId) => {
-  return jwt.sign({ userId }, process.env.JWT_SECRET, { expiresIn: '7d' });
+// `rol` (opcional) es el rol activo al momento de firmar (specs/roles-multiples.spec.md): checkUser
+// lo compara con el usuario cacheado y, si no coincide, lo vuelve a leer de la base. Es lo que
+// evita que el OTRO worker de PM2 siga mostrando el rol anterior hasta 45 s después de cambiar.
+const createToken = (userId, rol = null) => {
+  return jwt.sign(rol ? { userId, rol } : { userId }, process.env.JWT_SECRET, { expiresIn: '7d' });
 };
 
 // GET /login — muestra el formulario de login
@@ -203,9 +209,40 @@ router.post('/login', async (req, res) => {
       return res.status(403).json({ error: textoLoginDeshabilitada(conservada) });
     }
 
-    const token = createToken(user._id);
+    const token = createToken(user._id, user.role);
     res.cookie('token', token, cookieOpts);
+    // Con varios roles entra con el último que usó (el que quedó en `role`) y se le avisa una vez
+    // con cuál entró (specs/roles-multiples.spec.md, D5). La cookie la lee y la borra el
+    // encabezado; no es de sesión ni lleva nada sensible.
+    if (rolesSvc.tieneVariosRoles(user)) res.cookie('avisoRol', 'entraste', { maxAge: 5 * 60 * 1000, sameSite: 'lax' });
     res.json({ user });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).json({ error: 'Error del servidor' });
+  }
+});
+
+// POST /cambiar-rol — la persona pasa a trabajar con otro de SUS roles (specs/roles-multiples.spec.md,
+// D4). RN-2: solo uno propio. Se lee el usuario de la base (no del caché) para decidir con lo
+// último que asignó el admin. Mientras se ve como otra persona, no: cambiaría el rol real de esa
+// persona.
+router.post('/cambiar-rol', async (req, res) => {
+  try {
+    if (!res.locals.user) return res.status(401).json({ error: 'Iniciá sesión.' });
+    if (req.cookies.adminToken) return res.status(403).json({ error: 'No se puede cambiar de rol mientras ves la plataforma como otra persona.' });
+    const yo = await User.findById(res.locals.user._id).select('role roles active name school');
+    if (!yo || yo.active === false) return res.status(401).json({ error: 'Iniciá sesión.' });
+    const rol = String((req.body && req.body.rol) || '');
+    if (!rolesSvc.rolesDe(yo).includes(rol) || rol === 'superadmin') return res.status(403).json({ error: 'Ese rol no es tuyo.' });
+    const antes = yo.role;
+    if (rol !== antes) {
+      await User.updateOne({ _id: yo._id, role: antes }, { $set: { role: rol } });
+      invalidateUser(yo._id);
+      res.locals.user = { ...res.locals.user, role: rol };
+      logAudit(req, 'user.role_switch', [{ type: 'user', id: yo._id, name: yo.name }], { de: antes, a: rol }, { schoolId: yo.school || null });
+    }
+    res.cookie('token', createToken(yo._id, rol), cookieOpts);
+    res.json({ ok: true, rol, destino: '/' });
   } catch (err) {
     logDeRuta(err, res);
     res.status(500).json({ error: 'Error del servidor' });

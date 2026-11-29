@@ -182,7 +182,7 @@ router.get('/schools/:id/edit', async (req, res) => {
   // Se consulta solo si hace falta: una instalación sin módulos de dos ejes no paga la query.
   const necesitaPersonas = MODULOS.some(m => m.alcance === 'escuela+persona');
   const docentes = necesitaPersonas
-    ? await User.find({ school: school._id, role: 'teacher' })
+    ? await User.find({ school: school._id, ...require('../services/roles').conRol('teacher') })
         .select('name email').sort({ name: 1 }).lean()
     : [];
 
@@ -378,7 +378,8 @@ router.get('/users', async (req, res) => {
     const { role, search, schoolId, active, page = '1', limit: limitQ = '25' } = req.query;
     const filter = {};
 
-    if (role)             filter.role   = role;
+    // Con varios roles, el filtro encuentra a la persona por cualquiera de los suyos.
+    if (role)             filter.$and   = [require('../services/roles').conRol(String(role))];
     // schoolId="none" significa "sin escuela asignada"; pasarlo como string a Mongo causaría un cast error
     if (schoolId === 'none') filter.school = null;
     else if (schoolId)   filter.school   = schoolId;
@@ -492,7 +493,7 @@ router.post('/users/bulk-role', async (req, res) => {
     const filtered = userIds.filter(id => id !== req.userId);
     if (!filtered.length) return res.status(400).json({ error: 'No podés cambiar tu propio rol en lote' });
 
-    await User.updateMany({ _id: { $in: filtered } }, { role });
+    await User.updateMany({ _id: { $in: filtered } }, { role, roles: [] });
     filtered.forEach(invalidateUser);
 
     logAudit(req, 'user.bulk_role', [],
@@ -565,7 +566,7 @@ router.post('/users/:id/role', async (req, res) => {
     if (!User.getRoles().includes(role))
       return res.status(400).json({ error: 'Rol no válido' });
     const oldRole = target.role;
-    const user = await User.findByIdAndUpdate(req.params.id, { role }, { new: true, runValidators: true });
+    const user = await User.findByIdAndUpdate(req.params.id, { role, roles: [] }, { new: true, runValidators: true });
     invalidateUser(req.params.id);
 
     logAudit(req, 'user.role_change',
@@ -1055,7 +1056,7 @@ router.get('/videollamadas/escuelas/:id', async (req, res) => {
     if (!e) return res.status(404).json({ error: 'Escuela no encontrada' });
     const a = alumnosEnVideollamadas(e);
     const [docentes, bloqueados] = await Promise.all([
-      User.find({ school: e._id, role: 'teacher' }).select('name').sort({ name: 1 }).lean(),
+      User.find({ school: e._id, ...require('../services/roles').conRol('teacher') }).select('name').sort({ name: 1 }).lean(),
       a.bloqueados.length ? User.find({ _id: { $in: a.bloqueados } }).select('name').lean() : [],
     ]);
     const m = e.modules || {};
@@ -1384,7 +1385,7 @@ router.get('/novedades', async (req, res) => {
     const roles = [...new Set(NOVEDADES.flatMap(n => n.roles))];
     const filtro = { role: { $in: roles }, active: { $ne: false } };
     if (escuela) filtro.school = escuela;
-    const usuarios = await User.find(filtro).select('name role school active novedadesVistas').lean();
+    const usuarios = await User.find(filtro).select('name role roles school active novedadesVistas').lean();
     const escuelas = new Map(escuelasLista.map(e => [String(e._id), e]));
     const filas = NOVEDADES.slice().sort((a, b) => (a.desde < b.desde ? 1 : -1))
       .map(n => cuentasDeNovedad(n, { usuarios, escuelas }));

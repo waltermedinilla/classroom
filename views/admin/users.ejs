@@ -117,7 +117,7 @@
                     <%- include("../partials/chip-verificado", { person: u, canal: "email", soloVerificado: true }) %>
                   <% } %>
                 </td>
-                <td><span class="role-badge role-<%= u.role %>"><%= roleNames[u.role] || u.role %></span></td>
+                <td><span class="role-badge role-<%= u.role %>"><%= roleNames[u.role] || u.role %></span><% if (Array.isArray(u.roles) && u.roles.length > 1) { %> <span class="role-badge" title="<%= u.roles.map(r => roleNames[r] || r).join(', ') %>" style="font-size:11px">+<%= u.roles.length - 1 %></span><% } %></td>
                 <%
                   /* Curso: solo tiene sentido para el alumno. El resto de los roles no se
                      matricula (el preceptor tiene cursos A CARGO, que es otra cosa y se ve

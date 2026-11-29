@@ -52,7 +52,7 @@ router.get('/', async (req, res) => {
       connectedNow, newLastMonth,
     ] = await Promise.all([
       User.countDocuments({ school, role: 'student' }),
-      User.countDocuments({ school, role: 'teacher' }),
+      User.countDocuments({ school, ...require('../services/roles').conRol('teacher') }),
       Course.countDocuments({ school }),
       Division.countDocuments({ school }),
       User.countDocuments({ school, lastSeen: { $gte: fifteenMinAgo } }),

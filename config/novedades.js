@@ -48,6 +48,25 @@ const NOVEDADES = [
       },
     ],
   },
+  {
+    // Roles múltiples (specs/roles-multiples.spec.md, D8): solo a quien tiene más de un rol.
+    id: 'cambiar-rol',
+    desde: '2026-11-29',
+    hasta: null,
+    titulo: 'Cambiá de rol sin volver a entrar',
+    para: 'Personas con más de un rol en la escuela',
+    roles: ['admin', 'directivo', 'jefetaller', 'teacher', 'preceptor', 'jefe', 'soe', 'secretaria'],
+    soloSi: (user) => require('../services/roles').tieneVariosRoles(user),
+    pantalla: /^\/(courses|directivo|secretaria|admin|preceptor|jefatura|soe|taller)\/?$/,
+    pasos: [
+      {
+        donde: '#rolChip',
+        titulo: 'Tu rol, siempre a la vista',
+        texto: 'Acá ves **con qué rol estás trabajando**: el color de la franja de arriba es el del rol. '
+             + 'Tocalo para **cambiar a otro de tus roles** sin volver a entrar: cada rol tiene su pantalla.',
+      },
+    ],
+  },
 ];
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -82,6 +101,7 @@ const POR_ID = Object.fromEntries(NOVEDADES.map(n => [n.id, n]));
 function corresponde(nov, { user, school, hoy }) {
   if (!nov || !user) return false;
   if (!nov.roles.includes(user.role)) return false;
+  if (typeof nov.soloSi === 'function' && !nov.soloSi(user)) return false;
   if (hoy && (hoy < nov.desde || (nov.hasta && hoy > nov.hasta))) return false;
   if (nov.modulo && !moduloActivoPara(school, user, nov.modulo)) return false;
   return true;

@@ -154,11 +154,17 @@
                         <option value="<%= s._id %>" <%= u.school && u.school._id.toString()===s._id.toString()?'selected':'' %>><%= s.name %></option>
                       <% }) %>
                     </select>
+                    <%# Con varios roles (specs/roles-multiples.spec.md) el desplegable de UN rol los
+                        pisaría: se muestran y se editan en la ficha. %>
+                    <% if (Array.isArray(u.roles) && u.roles.length > 1) { %>
+                      <a href="/admin/users/<%= u._id %>" class="role-badge" title="<%= u.roles.map(r => roleNames[r] || r).join(', ') %>" style="font-size:12px;text-decoration:none"><%= u.roles.length %> roles · editar</a>
+                    <% } else { %>
                     <select class="select-input" style="font-size:12px;padding:4px 8px;width:auto" onchange="changeRole('<%= u._id %>', this.value)">
                       <% ['superadmin','admin','directivo','jefetaller','teacher','preceptor','jefe','soe','secretaria','student'].forEach(r => { %>
                         <option value="<%= r %>" <%= u.role===r?'selected':'' %>><%= roleNames[r]||r %></option>
                       <% }) %>
                     </select>
+                    <% } %>
                     <%
                       /* Apunta a /admin/users/:id y no a una vista propia del superadmin: esa
                          pantalla ya existe y es la única que tiene "Ver como este usuario",
