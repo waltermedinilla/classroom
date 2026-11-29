@@ -1311,7 +1311,14 @@ router.post('/:id/sala/silenciar/:uid', async (req, res, next) => {
       // Silenciado = silenciado entero, también la voz (RN-5 de la transmisión). Se le corta en
       // el acto: el ticket se verifica al conectar, no en cada paquete. Mejor esfuerzo: con el
       // proceso de medios caído no hay voz que cortar.
-      if (session.transmision?.activa) await medios.cerrarVoces(session._id, alumno._id);
+      if (session.transmision?.activa) {
+        await medios.cerrarVoces(session._id, alumno._id);
+        // Si tenía la palabra, también se la quita (silenciado = silenciado entero).
+        if (String(session.transmision.palabra || '') === String(alumno._id)) {
+          await tx.quitarLaPalabra(session._id);
+          await medios.palabra(session._id, null);
+        }
+      }
     } else {
       await RoomSession.updateOne({ _id: session._id }, { $pull: { mutedStudents: alumno._id } });
     }
@@ -1691,6 +1698,7 @@ router.post('/:id/sala/transmision/mano', async (req, res, next) => {
     // de vista del alumno ("ya está, terminé").
     if (!levantar && String(session.transmision.palabra || '') === String(req.userId)) {
       await tx.quitarLaPalabra(session._id);
+      await medios.palabra(session._id, null);   // se le corta en el acto (sala-palabra-alumno)
     }
 
     res.json({ ok: true, manos: manos.length });
@@ -1711,6 +1719,7 @@ router.post('/:id/sala/transmision/palabra/:uid', async (req, res, next) => {
     // `dar=false` quita la palabra a quien la tenga.
     if (req.body?.dar === false) {
       await tx.quitarLaPalabra(session._id);
+      await medios.palabra(session._id, null);   // se le corta en el acto (sala-palabra-alumno)
       logAudit(req, 'tx.revoke_mic',
         [{ type: 'course', id: req.course._id, name: req.course.name },
          { type: 'user',   id: req.params.uid, name: '' }],
@@ -1730,6 +1739,7 @@ router.post('/:id/sala/transmision/palabra/:uid', async (req, res, next) => {
     if (permisos.bloqueados.includes(String(alumno._id))) return fallar(req, res, 403, 'La escuela no le permite a este alumno hablar en las videollamadas.');
     const camara = req.body?.camara === true && permisos.camara;
     await tx.darLaPalabra(session._id, alumno._id, { camara });
+    await medios.palabra(session._id, alumno._id);   // al que la tenía antes, se le corta
     await live.systemMessage(session,
       `${usuario(req).name} le dio la palabra a ${alumno.name}.`);
 

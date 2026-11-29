@@ -21,10 +21,14 @@
     const lista = Array.isArray(pistas) ? pistas.filter(Boolean) : [];
     const pantalla = lista.find(p => p.fuente === 'pantalla') || null;
     const camara   = lista.find(p => p.fuente === 'camara')   || null;
-    const otra     = lista.find(p => p.fuente !== 'pantalla' && p.fuente !== 'camara') || null;
+    // La cámara del alumno con la palabra (specs/sala-palabra-alumno.spec.md): va en el cuadro
+    // chico, que le gana a la cámara del docente; sola, va grande.
+    const alumno   = lista.find(p => p.fuente === 'alumno-camara') || null;
+    const otra     = lista.find(p => p.fuente !== 'pantalla' && p.fuente !== 'camara' && p.fuente !== 'alumno-camara') || null;
 
-    if (pantalla) return { grande: pantalla, chica: camara };
-    if (camara)   return { grande: camara,   chica: null };
+    if (pantalla) return { grande: pantalla, chica: alumno || camara };
+    if (camara)   return { grande: camara,   chica: alumno };
+    if (alumno)   return { grande: alumno,   chica: null };
     return { grande: otra, chica: null };
   }
 

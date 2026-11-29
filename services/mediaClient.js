@@ -103,6 +103,16 @@ async function cerrarVoces(sessionId, uid = null) {
   });
 }
 
+// La palabra (specs/sala-palabra-alumno.spec.md): quién la tiene ahora (null = nadie). El proceso
+// de medios le corta en el acto lo publicado a cualquier otro alumno. Mejor esfuerzo.
+async function palabra(sessionId, uid = null) {
+  return pedir('/palabra', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId: String(sessionId), uid: uid ? String(uid) : null }),
+  });
+}
+
 // Lo que el proceso de medios sabe de UNA sala (para el registro histórico al cerrar). Sin
 // cache: se llama una vez, al cerrar, y tiene que ser el dato de ese momento.
 async function datosDeSala(sessionId) {
@@ -124,7 +134,7 @@ const estadoDelCupo = () => pedir('/cupo/estado');
 const olvidar = () => { cache = { at: 0, datos: SIN_MEDIOS }; };
 
 module.exports = {
-  estado, espectadoresTotales, espectadoresDeSala, cerrarSala, cerrarVoces, datosDeSala, olvidar,
+  estado, espectadoresTotales, espectadoresDeSala, cerrarSala, cerrarVoces, datosDeSala, olvidar, palabra,
   pedirLugar, salirDeLaLista, estadoDelCupo,
   SIN_MEDIOS, CACHE_MS,
 };

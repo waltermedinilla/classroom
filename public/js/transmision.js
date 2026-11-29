@@ -187,6 +187,9 @@
       return undefined;
     }
 
+    // La palabra: el docente se la quitó (o se la dio a otro). Se suelta en el acto.
+    if (m.t === 'palabraQuitada') { soltarLaPalabra(); return undefined; }
+
     // Transmisión fantasma (D1): el docente se desconectó; los alumnos esperan sin cortar.
     if (m.t === 'emisorPausa') { aviso('Se cortó la conexión del profe. Esperando que vuelva…', 'atencion'); return undefined; }
     if (m.t === 'emisorVolvio') { aviso('', ''); return undefined; }
@@ -518,7 +521,10 @@
         .map(([id, track]) => ({ fuente: S.fuentes.get(id) || '', track, local: false }));
     }
     if (S.emitiendo) {
-      return [...S.locales.entries()].map(([fuente, track]) => ({ fuente, track, local: true }));
+      // El docente ve lo suyo y, en chico, la cámara del alumno con la palabra.
+      const alumno = [...S.pistas.entries()].filter(([id, t]) => t.kind === 'video' && S.fuentes.get(id) === 'alumno-camara')
+        .map(([, track]) => ({ fuente: 'alumno-camara', track, local: false }));
+      return [...S.locales.entries()].map(([fuente, track]) => ({ fuente, track, local: true })).concat(alumno);
     }
     return [];
   }
@@ -561,6 +567,50 @@
     S.pistas.delete(producerId);
     S.fuentes.delete(producerId);
     repintarVideos();
+    pintar();
+  }
+
+  // ── La palabra (alumno) — specs/sala-palabra-alumno.spec.md ─────────────────
+  //
+  // Cuando el docente le da la palabra, el alumno habla con el micrófono abierto (no pulsando) y,
+  // si se la dio con cámara, también se lo ve en chico. Lo dispara el partial al ver en el poll
+  // que la palabra es suya; se suelta cuando deja de serlo o cuando el servidor avisa
+  // 'palabraQuitada'. La cámara del alumno va chica y liviana: 320x180, 150 kbps.
+  function tomarLaPalabra({ camara = false } = {}) {
+    if (S.palabra) return Promise.resolve();
+    if (S.tomando) return S.tomando;
+    S.tomando = (async () => {
+      if (!S.mirando) await empezarAMirar();
+      const { ticket } = await pedirTicket();
+      const r = await pedir('hola', { ticket }, 'permisos');
+      S.permiso = r.emitir;
+      if (r.emitir !== true) throw new Error('todavía no tenés la palabra');
+      const t = await transporteDeEnvio();
+      const micro = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      const pistaVoz = micro.getAudioTracks()[0];
+      const voz = await t.produce({ track: pistaVoz, codecOptions: OPUS_VOZ, appData: { fuente: 'alumno-voz' } });
+      S.palabra = { voz, camara: null, pistas: [pistaVoz] };
+      if (camara && r.video === true) {
+        try {
+          const cam = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 320 }, height: { ideal: 180 }, frameRate: { ideal: 15 } } });
+          const pistaCam = cam.getVideoTracks()[0];
+          S.palabra.camara = await t.produce({ track: pistaCam, encodings: [{ maxBitrate: 150000 }], appData: { fuente: 'alumno-camara' } });
+          S.palabra.pistas.push(pistaCam);
+        } catch (e) { aviso('No se pudo prender tu cámara. Seguís hablando con el micrófono.', 'atencion'); }
+      }
+      pintar();
+    })();
+    return S.tomando.finally(() => { S.tomando = null; });
+  }
+
+  function soltarLaPalabra() {
+    const p = S.palabra;
+    if (!p) return;
+    S.palabra = null;
+    for (const x of [p.voz, p.camara]) { if (x) { try { x.close(); } catch (e) {} } }
+    for (const t of p.pistas) { try { t.stop(); } catch (e) {} }
     pintar();
   }
 
@@ -681,6 +731,7 @@
 
   function limpiar(cerrarWs = true) {
     soltarMicrofono();
+    soltarLaPalabra();
     for (const p of S.productores.values()) {
       try { p.track?.stop(); } catch (e) {}
       try { p.close(); } catch (e) {}
@@ -781,6 +832,8 @@
     estoyMirando:   () => S.mirando,
     estoyEmitiendo: () => S.emitiendo,
     estoyHablando:  () => S.hablando,
+    tomarLaPalabra, soltarLaPalabra,
+    tengoLaPalabra: () => !!S.palabra || !!S.tomando,
     tengoMicrofono: () => !!S.voz,
     tieneProductor: (c) => S.productores.has(c),
     // Para el modo dibujo (DB3): la captura original de la pantalla, y cambiar lo que viaja

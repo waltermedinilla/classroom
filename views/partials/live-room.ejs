@@ -2429,6 +2429,7 @@
   // clase", sin el botón. Si el navegador no deja sonar (no hubo un toque en la página), aparece
   // "Tocá para escuchar" sobre el video.
   let cortoAMano = false, conectandoSolo = false;
+  let palabraFallo = false;   // la palabra: el micrófono no se pudo prender (no reintentar)
   function mirarSolo(tx, puedeMirar, mirando) {
     if (!tx.activa) { cortoAMano = false; $('txSonido').style.display = 'none'; }
     if (disenoActual !== 'mixto' || !puedeMirar || mirando || cortoAMano || conectandoSolo) return;
@@ -2540,9 +2541,26 @@
     if (tx.palabra) {
       hab.style.display = '';
       $('txHablandoTexto').textContent = tx.palabra.mia
-        ? 'Tenés la palabra: te escuchan.'
+        ? (palabraFallo ? 'Tenés la palabra, pero no pudimos usar tu micrófono.' : 'Tenés la palabra: te escuchan.')
         : tx.palabra.nombre + ' tiene la palabra';
     } else { hab.style.display = 'none'; }
+
+    // El alumno con la palabra habla (specs/sala-palabra-alumno.spec.md): al verla suya en el
+    // poll, su navegador prende el micrófono (y la cámara, si se la dieron); al perderla, la
+    // suelta. Si falla (sin permiso del micrófono), no se reintenta en cada vuelta del poll.
+    const T = window.Transmision;
+    if (T && T.tomarLaPalabra && !GESTOR) {
+      const mia = !!(tx.activa && tx.palabra && tx.palabra.mia);
+      if (mia && !T.tengoLaPalabra() && !palabraFallo) {
+        T.tomarLaPalabra({ camara: !!tx.palabra.camara }).catch((e) => {
+          palabraFallo = true;
+          alert(e && e.name === 'NotAllowedError'
+            ? 'Tenés la palabra, pero no diste permiso para usar el micrófono. Tocá el candado de la barra de direcciones, permitilo y volvé a levantar la mano.'
+            : 'Tenés la palabra, pero no pudimos prender tu micrófono.');
+        });
+      }
+      if (!mia) { palabraFallo = false; if (T.tengoLaPalabra()) T.soltarLaPalabra(); }
+    }
 
     // La cola de manos, EN ORDEN DE LLEGADA. Es el dato que Meet no da.
     const caja = $('txManos');
@@ -2552,6 +2570,11 @@
         const boton = (GESTOR && tx.puedoEmitir)
           ? '<button class="btn btn-outline" data-palabra="' + m.uid + '" '
             + 'style="padding:3px 10px;font-size:12px">Darle la palabra</button>'
+            // Con cámara: solo si la escuela lo permite y la transmisión es de video
+            // (specs/videollamadas-permisos.spec.md y sala-palabra-alumno.spec.md).
+            + ((tx.alumnosCamara && !tx.soloVoz)
+              ? '<button class="btn btn-outline" data-palabra="' + m.uid + '" data-camara="1" '
+                + 'style="padding:3px 10px;font-size:12px">Con cámara</button>' : '')
           : '';
         return '<div class="tx-mano">'
              + '<span class="tx-mano-n">' + (i + 1) + '</span>'
@@ -2909,7 +2932,7 @@
       const b = e.target.closest('[data-palabra]');
       if (!b) return;
       b.disabled = true;
-      const r = await post(BASE + '/transmision/palabra/' + b.dataset.palabra, { camara: false });
+      const r = await post(BASE + '/transmision/palabra/' + b.dataset.palabra, { camara: b.dataset.camara === '1' });
       if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'No se pudo dar la palabra'); }
       b.disabled = false;
       pollear();

@@ -90,6 +90,19 @@ const api = http.createServer((req, res) => {
   // Hablar: volver a "Solo yo hablo" corta a los alumnos EN EL ACTO (H8 de
   // specs/sala-hablar.spec.md). El ticket se verifica al conectar y no en cada paquete, así que
   // sin esto un alumno que ya estaba hablando seguiría hablando hasta que se le venza.
+  if (req.method === 'POST' && req.url === '/palabra') {
+    let cuerpo = '';
+    req.on('data', (c) => { cuerpo += c; if (cuerpo.length > 4096) req.destroy(); });
+    req.on('end', () => {
+      let sessionId, uid;
+      try { ({ sessionId, uid } = JSON.parse(cuerpo || '{}')); }
+      catch (e) { return responder(400, { error: 'cuerpo inválido' }); }
+      const sala = sfu.salas.get(String(sessionId));
+      return responder(200, { ok: true, cortadas: sala ? cambioDePalabra(sala, uid || null) : 0 });
+    });
+    return undefined;
+  }
+
   if (req.method === 'POST' && req.url === '/cerrar-voces') {
     let cuerpo = '';
     req.on('data', (c) => { cuerpo += c; if (cuerpo.length > 4096) req.destroy(); });
@@ -187,6 +200,28 @@ function quitarVoz(cx) {
 // "Solo yo hablo": cierra las voces de TODOS los alumnos de la sala. El docente sigue. Esas
 // conexiones pierden el permiso de producir: para volver a hablar necesitan un ticket nuevo,
 // que es donde Express vuelve a decidir (D4).
+// La palabra (specs/sala-palabra-alumno.spec.md). Cierra lo que publicó el alumno con la
+// palabra y le avisa, para que su navegador suelte el micrófono y la cámara en el acto.
+function cortarPalabra(cx) {
+  for (const p of cx.palabraProd || []) { try { p.close(); } catch (e) {} }
+  if (cx.palabraProd) cx.palabraProd.clear();
+  cx.conPalabra = false;
+  enviar(cx.ws, 'palabraQuitada', {});
+}
+
+// Express avisa cada vez que cambia quién tiene la palabra: se le corta a todo alumno con la
+// palabra que no sea `uid` (null = a todos).
+function cambioDePalabra(sala, uid = null) {
+  let cortadas = 0;
+  for (const ws of sala.espectadores) {
+    const cx = conexiones.get(ws);
+    if (!cx || !cx.conPalabra) continue;
+    if (uid && String(cx.ticket?.uid) === String(uid)) continue;
+    cortarPalabra(cx); cortadas++;
+  }
+  return cortadas;
+}
+
 function cerrarVoces(sala, uid = null) {
   const esDeEl = (cx) => !uid || String(cx.ticket?.uid) === String(uid);
   const motivo = uid ? 'silenciado' : 'voz-cerrada';
@@ -500,11 +535,20 @@ wss.on('connection', (ws) => {
           }
           cx.ticket     = dat;
           cx.emiteAudio = dat.emitir === 'audio';
+          // La palabra (specs/sala-palabra-alumno.spec.md): un alumno con la palabra renueva su
+          // ticket con emitir:true. Si el ticket nuevo ya no la trae, se le corta lo publicado.
+          const conPalabra = dat.emitir === true && dat.rol === 'student';
+          if (cx.conPalabra && !conPalabra) cortarPalabra(cx);
+          cx.conPalabra = conPalabra;
           return enviar(ws, 'permisos', { emitir: dat.emitir, video: dat.video === true });
         }
 
         cx.ticket     = dat;
-        cx.esEmisor   = dat.emitir === true;
+        // ⭐ Un ALUMNO con emitir:true es el alumno con la palabra: publica su voz (y su cámara,
+        // si el ticket la trae) pero NO es el emisor de la sala. Si lo fuera, reemplazaría al
+        // docente en `sala.emisor` (specs/sala-palabra-alumno.spec.md).
+        cx.esEmisor   = dat.emitir === true && dat.rol !== 'student';
+        cx.conPalabra = dat.emitir === true && dat.rol === 'student';
         cx.emiteAudio = dat.emitir === 'audio';
         cx.sala       = await sfu.salaDe(dat.sid);
 
@@ -528,7 +572,7 @@ wss.on('connection', (ws) => {
 
         return enviar(ws, 'bienvenido', {
           rtpCapabilities: cx.sala.router.rtpCapabilities,
-          emitir: dat.emitir === 'audio' ? 'audio' : cx.esEmisor,
+          emitir: dat.emitir === 'audio' ? 'audio' : (cx.esEmisor || cx.conPalabra),
           video:  dat.video === true,
           capa:   cx.sala.capaVigente || d.capa || '180p',
           // Los productores que YA están al aire, para que un alumno que llega tarde vea la
@@ -565,7 +609,7 @@ wss.on('connection', (ws) => {
         // ⭐ Acá se apoya toda la seguridad de la feature. El navegador puede pedir lo que
         // quiera; lo que decide es el ticket que firmó Express, y un alumno sin la palabra
         // simplemente no tiene uno con `emitir`.
-        if (!cx.esEmisor && !cx.emiteAudio) {
+        if (!cx.esEmisor && !cx.emiteAudio && !cx.conPalabra) {
           return enviar(ws, 'error', { error: 'no tenés permiso para transmitir' });
         }
         // La voz del alumno es SOLO voz, diga lo que diga el ticket sobre el video.
@@ -592,6 +636,7 @@ wss.on('connection', (ws) => {
           paused: cx.emiteAudio,
         });
         cx.sala.productores.set(p.id, p);
+        if (cx.conPalabra) (cx.palabraProd = cx.palabraProd || new Set()).add(p);
         if (cx.emiteAudio) {
           cx.voz = p;
           cx.sala.vocesAlumnos.set(ws, cx);
