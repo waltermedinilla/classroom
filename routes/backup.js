@@ -276,6 +276,7 @@ const EXCLUIDAS_DEL_BACKUP = {
   // nombre, ni un id de alumno, ni el contenido de un mensaje. Restaurar telemetría vieja
   // dibujaría un gráfico de un día que ya pasó.
   salasamples: 'telemetría de la sala en vivo; se regenera sola y se purga a los 30 días',
+  txmuestras: 'telemetría del servidor de video (solapa Videollamadas); se regenera sola y se purga a los 30 días',
 
   // Códigos y enlaces de verificación de contacto a medio usar. Son secretos hasheados con TTL
   // de 24 horas como máximo, y restaurar un backup de la semana pasada los resucitaría vencidos:

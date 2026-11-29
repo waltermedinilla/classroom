@@ -399,7 +399,11 @@
     </div>
 
     <!-- ── Transmisiones: el cupo automático (specs/transmision-cupo-automatico.spec.md, D6) ── -->
-    <div class="section-title">Transmisiones</div>
+    <div class="section-title" style="display:flex;align-items:center;gap:10px">Transmisiones
+      <%# El detalle —qué hay al aire, el gráfico del día, la historia— está en su propia solapa
+          (specs/monitor-videollamadas.spec.md). Acá queda el resumen del cupo. %>
+      <a href="/superadmin/videollamadas" style="margin-left:auto;font-size:13px;font-weight:500;text-transform:none;letter-spacing:0;color:#1a73e8;text-decoration:none">Ver todo en Videollamadas →</a>
+    </div>
     <div class="monitor-grid">
       <div class="metric-card" style="grid-column: 1 / -1" id="m-tx-card">
         <div class="tx-mon-fila" id="m-tx-resumen"><span style="color:var(--text-hint);font-size:13px">Cargando…</span></div>
@@ -412,15 +416,6 @@
             <div class="metric-label" style="margin-bottom:6px">Lista de espera</div>
             <div id="m-tx-espera" class="tx-mon-lista"></div>
           </div>
-        </div>
-        <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border-light, #f1f3f4)">
-          <div class="metric-label" style="margin-bottom:6px">Cómo terminaron · últimos 7 días</div>
-          <div id="m-tx-semana" class="tx-mon-fila"><span style="color:var(--text-hint);font-size:13px">Cargando…</span></div>
-          <div id="m-tx-semana-det" style="font-size:12.5px;color:var(--text-secondary);margin-top:6px"></div>
-          <details style="margin-top:8px">
-            <summary style="cursor:pointer;font-size:13px;color:var(--text-secondary)">Ver las transmisiones</summary>
-            <div id="m-tx-semana-lista" class="tx-mon-lista" style="margin-top:8px;max-height:320px;overflow:auto"></div>
-          </details>
         </div>
         <details style="margin-top:12px">
           <summary style="cursor:pointer;font-size:13px;color:var(--text-secondary)">Registro de hoy</summary>
@@ -762,41 +757,6 @@
       pintar();
       setInterval(pintar, 5000);
 
-      // Cómo terminaron (specs/transmision-como-termino.spec.md, D4). Cada minuto alcanza.
-      const ERR = { NotAllowedError: 'sin permiso', NotFoundError: 'sin cámara/micrófono', NotReadableError: 'cámara ocupada',
-        AbortError: 'cámara ocupada', OverconstrainedError: 'cámara incompatible', conexion: 'sin conexión al video', otro: 'otra falla' };
-      async function pintarSemana() {
-        let x;
-        try { x = await (await fetch('/superadmin/monitor/transmisiones/semana')).json(); } catch (e) { return; }
-        if (!x || !x.resumen) return;
-        const r = x.resumen, s = $('m-tx-semana'); s.textContent = '';
-        s.appendChild(dato(String(r.total), 'transmisiones'));
-        s.appendChild(dato(String(r.cortas), 'duraron menos de 30 s'));
-        s.appendChild(dato(String(r.porMotivo.docente), 'las terminó el docente'));
-        s.appendChild(dato(String(r.porMotivo.error), 'fallaron al arrancar'));
-        s.appendChild(dato(String(r.porMotivo.desconexion || 0), 'el docente perdió la conexión'));
-        s.appendChild(dato(String(r.porMotivo['cierre-sala'] + r.porMotivo.caida), 'por cierre de sala o reinicio'));
-        const fallas = Object.entries(r.errores).map(([k, n]) => (ERR[k] || k) + ': ' + n).join(' · ');
-        const eq = r.porEquipo;
-        $('m-tx-semana-det').textContent = (fallas ? 'Fallas: ' + fallas + '. ' : '')
-          + 'Desde celular: ' + eq.celular.total + ' (' + eq.celular.cortas + ' cortas, ' + eq.celular.error + ' fallas) · desde computadora: '
-          + eq.computadora.total + ' (' + eq.computadora.cortas + ' cortas, ' + eq.computadora.error + ' fallas)'
-          + (eq[''].total ? ' · sin dato de equipo (anteriores al cambio): ' + eq[''].total : '') + '.';
-        const l = $('m-tx-semana-lista'); l.textContent = '';
-        if (!x.lista.length) l.appendChild(el('div', '', 'No hubo transmisiones en los últimos 7 días.'));
-        x.lista.forEach(t => {
-          const it = el('div', 'it');
-          const d = new Date(t.iniciadaAt);
-          it.appendChild(el('b', '', String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + hora(t.iniciadaAt)));
-          it.appendChild(el('span', '', t.docente + (t.materia ? ' · ' + t.materia : '') + (t.soloVoz ? ' (voz)' : '')));
-          if (t.falla) it.appendChild(el('span', 'tx-chip baja', 'falla'));
-          const dur = t.segundos == null ? 'en curso' : (t.segundos < 60 ? t.segundos + ' s' : Math.round(t.segundos / 60) + ' min');
-          it.appendChild(el('small', '', dur + (t.como ? ' · ' + t.como : '') + (t.equipo ? ' · ' + t.equipo : '')));
-          l.appendChild(it);
-        });
-      }
-      pintarSemana();
-      setInterval(pintarSemana, 60000);
     })();
   </script>
   <script src="/js/ratelimit-chart.js"></script>

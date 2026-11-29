@@ -999,6 +999,7 @@ connectDB().then(() => {
     const loop = monitorEventLoopDelay({ resolution: 20 });
     loop.enable();
 
+    let ultimaTxMuestra = null;
     const muestreoSala = setInterval(async () => {
       try {
         const desde = new Date(Date.now() - ONLINE_WINDOW_MS);
@@ -1030,6 +1031,29 @@ connectDB().then(() => {
           loopP99Ms,
         });
       } catch { /* telemetría: si Mongo no contesta, este minuto queda sin contexto y listo */ }
+
+      // Videollamadas (specs/monitor-videollamadas.spec.md, D3): una muestra del servidor de
+      // video por minuto, para el gráfico del día. Solo si el proceso de video contesta, y sin
+      // llenar la base de ceros cuando no hay nada al aire (RN-5).
+      try {
+        const medios = require('./services/mediaClient');
+        const cupo = await medios.estadoDelCupo();
+        if (cupo) {
+          medios.olvidar();
+          const video = await medios.estado();
+          const m = cupo.medicion || {};
+          const muestra = {
+            t: new Date(), salidaMbps: m.salidaMbps ?? null, cpu: m.cpu ?? null, perdida: m.perdida ?? null,
+            alAire: video.arriba ? Object.values(video.salas || {}).filter(s => s.emisor).length : 0,
+            mirando: video.arriba ? (video.espectadores || 0) + (video.oyentesVoz || 0) : 0,
+            espera: (cupo.espera || []).length, presupuesto: cupo.presupuesto ?? null,
+          };
+          if (require('./services/videollamadas').hayQueGuardar(muestra, ultimaTxMuestra)) {
+            await require('./models/TxMuestra').create(muestra);
+          }
+          ultimaTxMuestra = muestra;
+        }
+      } catch { /* telemetría: un minuto sin muestra no rompe nada */ }
     }, 60 * 1000);
     if (typeof muestreoSala.unref === 'function') muestreoSala.unref();
   }

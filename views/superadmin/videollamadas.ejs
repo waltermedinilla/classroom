@@ -1,0 +1,295 @@
+<%# Solapa "Videollamadas" del superadmin (specs/monitor-videollamadas.spec.md): lo que está al
+    aire ahora, el gráfico del día y la historia por período. Todo se pinta con textContent
+    (RN-4): los nombres vienen de la base. %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Videollamadas - Superadmin</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .vl-caja { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; min-width:0; }
+    .vl-caja h4 { margin:0 0 12px; font-size:15px; display:flex; align-items:center; gap:8px; }
+    .vl-vivo { width:9px; height:9px; border-radius:50%; background:#d93025; box-shadow:0 0 0 4px rgba(217,48,37,.15); display:inline-block; }
+    .vl-kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:14px; }
+    .vl-k { background:var(--bg); border-radius:10px; padding:10px 12px; }
+    .vl-k .n { font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; }
+    .vl-k .n small { font-size:13px; font-weight:500; }
+    .vl-k .l { font-size:12px; color:var(--text-secondary); }
+    .vl-borde .vl-k { background:var(--surface); border:1px solid var(--border); }
+    .vl-bar { height:6px; background:var(--border); border-radius:3px; margin-top:6px; overflow:hidden; }
+    .vl-bar i { display:block; height:100%; background:#1e8e3e; }
+    .vl-bar i.amar { background:#f9ab00; } .vl-bar i.rojo { background:#d93025; }
+    .vl-clases { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px; }
+    .vl-cl { border:1px solid var(--border); border-radius:10px; padding:10px 12px; font-size:13px; color:inherit; text-decoration:none; display:block; }
+    .vl-cl:hover { background:var(--bg); }
+    .vl-cl.reco { border-color:#f9ab00; }
+    .vl-cl b { font-size:14px; }
+    .vl-m { color:var(--text-secondary); }
+    .vl-chip { font-size:11px; font-weight:600; border-radius:8px; padding:1px 7px; margin:3px 4px 3px 0; display:inline-block; white-space:nowrap; }
+    .vl-chip.ok { background:#e6f4ea; color:#137333; } .vl-chip.warn { background:#fef7e0; color:#8a5300; }
+    .vl-chip.bad { background:#fce8e6; color:#b3261e; } .vl-chip.gris { background:var(--bg); color:var(--text-secondary); }
+    .vl-nada { color:var(--text-secondary); font-size:13px; }
+    .vl-espera { font-size:13px; background:#fef7e0; color:#5f4300; border-radius:8px; padding:8px 10px; margin-top:10px; }
+    .vl-tabs { display:flex; gap:6px; margin:4px 0 14px; flex-wrap:wrap; }
+    .vl-tabs button { font:inherit; font-size:13px; padding:6px 14px; border-radius:16px; border:1px solid var(--border); background:var(--surface); color:var(--text); cursor:pointer; }
+    .vl-tabs button.on { background:#1a73e8; border-color:#1a73e8; color:#fff; }
+    .vl-dos { display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:16px; }
+    .vl-hb { display:grid; grid-template-columns:170px 1fr; align-items:center; gap:8px; font-size:13px; margin:6px 0; }
+    .vl-hb div { display:flex; align-items:center; gap:8px; }
+    .vl-hb i { display:block; height:12px; border-radius:3px; min-width:2px; }
+    .vl-tabla { width:100%; border-collapse:collapse; font-size:13px; }
+    .vl-tabla th, .vl-tabla td { padding:7px 6px; border-bottom:1px solid var(--border); text-align:left; vertical-align:top; }
+    .vl-tabla th { font-size:12px; color:var(--text-secondary); font-weight:500; }
+    .vl-tabla td.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .vl-tabla tr[data-enlace] { cursor:pointer; } .vl-tabla tr[data-enlace]:hover td { background:var(--bg); }
+    .vl-scroll { max-height:440px; overflow:auto; }
+    .vl-graf { position:relative; }
+    .vl-graf svg { width:100%; height:170px; display:block; }
+    .vl-tip { position:absolute; pointer-events:none; background:#202124; color:#fff; font-size:12px; padding:5px 8px; border-radius:6px; white-space:nowrap; display:none; }
+    .vl-reg { font-size:12.5px; max-height:220px; overflow:auto; margin:8px 0 0; padding:0; list-style:none; }
+    .vl-reg li { padding:4px 0; border-bottom:1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <%- include('../partials/header') %>
+  <main class="main-content main-content-ancho">
+    <%- include('../partials/superadmin-nav') %>
+
+    <div class="section-header" style="margin-bottom:4px;display:flex;align-items:center;gap:12px">
+      <span class="material-symbols-outlined section-icon">videocam</span>
+      <h3 style="margin:0">Videollamadas</h3>
+    </div>
+    <p class="vl-m" style="margin:0 0 14px;font-size:13px">Transmisiones y "Hablar" de todas las escuelas. "Ahora" se actualiza solo cada 5 segundos.</p>
+
+    <!-- D2 · Ahora -->
+    <section class="vl-caja">
+      <h4><span class="vl-vivo"></span> Ahora</h4>
+      <div class="vl-kpis" id="vlKpis"><span class="vl-nada">Cargando…</span></div>
+      <div class="vl-clases" id="vlClases"></div>
+      <div id="vlEspera"></div>
+      <details style="margin-top:12px">
+        <summary style="cursor:pointer;font-size:13px;color:var(--text-secondary)">Registro del cupo (últimos eventos)</summary>
+        <ul class="vl-reg" id="vlRegistro"></ul>
+      </details>
+    </section>
+
+    <!-- D3 · Hoy -->
+    <section class="vl-caja">
+      <h4>Hoy</h4>
+      <div class="vl-graf" id="vlGraf"><span class="vl-nada">Cargando…</span></div>
+      <p class="vl-m" id="vlGrafPie" style="font-size:13px;margin:6px 0 0"></p>
+    </section>
+
+    <!-- D4 · Período -->
+    <div class="vl-tabs" id="vlTabs">
+      <button type="button" data-dias="1">Hoy</button>
+      <button type="button" data-dias="7" class="on">Últimos 7 días</button>
+      <button type="button" data-dias="30">Últimos 30 días</button>
+    </div>
+    <div class="vl-kpis vl-borde" id="vlPerKpis"></div>
+    <div class="vl-dos">
+      <section class="vl-caja"><h4>Cómo terminaron</h4><div id="vlMotivos"></div><p class="vl-m" id="vlFallas" style="font-size:13px;margin:10px 0 0"></p></section>
+      <section class="vl-caja"><h4>Desde qué equipo</h4><div id="vlEquipos"></div><p class="vl-m" id="vlNaveg" style="font-size:13px;margin:10px 0 0"></p><div id="vlAviso"></div></section>
+    </div>
+    <div class="vl-dos">
+      <section class="vl-caja"><h4>Docentes que más transmiten</h4><div class="vl-scroll"><table class="vl-tabla" id="vlRanking"></table></div></section>
+      <section class="vl-caja">
+        <h4 style="flex-wrap:wrap">Cada transmisión
+          <span style="margin-left:auto" class="vl-tabs" id="vlFiltro">
+            <button type="button" data-f="todas" class="on">Todas</button>
+            <button type="button" data-f="problemas">Solo problemas</button>
+          </span>
+        </h4>
+        <div class="vl-scroll"><table class="vl-tabla" id="vlLista"></table></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const $ = (id) => document.getElementById(id);
+      const el = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto != null) e.textContent = texto; return e; };
+      const dos = (n) => String(n).padStart(2, '0');
+      const hora = (t) => { const d = new Date(t); return dos(d.getHours()) + ':' + dos(d.getMinutes()); };
+      const fecha = (t) => { const d = new Date(t); return dos(d.getDate()) + '/' + dos(d.getMonth() + 1) + ' ' + hora(t); };
+      const dur = (s) => s < 60 ? s + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + (Math.round((s % 3600) / 60) ? Math.round((s % 3600) / 60) + ' min' : '');
+      const horas = (s) => s < 3600 ? Math.round(s / 60) + ' min' : (Math.round(s / 360) / 10).toString().replace('.', ',') + ' h';
+      function kpi(n, l, extra) {
+        const d = el('div', 'vl-k'); const nn = el('div', 'n', n);
+        if (extra && extra.unidad) { nn.appendChild(document.createTextNode(' ')); nn.appendChild(el('small', '', extra.unidad)); }
+        d.appendChild(nn); d.appendChild(el('div', 'l', l));
+        if (extra && extra.pct != null) {
+          const b = el('div', 'vl-bar'), i = el('i', extra.pct >= 75 ? 'rojo' : extra.pct >= 60 ? 'amar' : '');
+          i.style.width = Math.min(100, Math.max(0, extra.pct)) + '%'; b.appendChild(i); d.appendChild(b);
+        }
+        return d;
+      }
+      const CAPA = { '360p': ['Calidad media', 'ok'], '180p': ['Calidad baja', 'warn'], audio: ['Solo audio', 'bad'], voz: ['Hablar (solo voz)', 'gris'], arrancando: ['Arrancando', 'gris'] };
+      const EVENTO = { entro: 'empezó a transmitir', espera: 'quedó esperando', reserva: 'recibió lugar reservado', 'reserva-vencida': 'no usó su reserva',
+        termino: 'terminó', reconectando: 'perdió la conexión', volvio: 'volvió después de un corte', bajo: 'bajó de calidad', subio: 'subió de calidad', 'presupuesto-achicado': 'presupuesto achicado por pérdida' };
+
+      // ── D2 · Ahora ──
+      async function pintarAhora() {
+        let x; try { x = await (await fetch('/superadmin/videollamadas/ahora', { cache: 'no-store' })).json(); } catch (e) { return; }
+        if (!x || x.error) return;
+        const k = $('vlKpis'); k.textContent = '';
+        const m = x.medicion || {};
+        k.appendChild(kpi(String(x.clases.length), x.clases.length === 1 ? 'clase al aire' : 'clases al aire'));
+        k.appendChild(kpi(String(x.mirando), 'alumnos mirando o escuchando'));
+        k.appendChild(kpi(String(x.espera.length), 'en lista de espera'));
+        if (x.sinMedios) {
+          k.appendChild(kpi('—', 'el servidor de video no contesta'));
+        } else {
+          const pct = m.salidaMbps != null && x.presupuesto ? Math.round(m.salidaMbps / x.presupuesto * 100) : null;
+          k.appendChild(kpi(m.salidaMbps != null ? String(m.salidaMbps).replace('.', ',') : '—', 'salida de ' + x.presupuesto + ' disponibles' + (x.achicado ? ' (achicado)' : ''), { unidad: 'Mbit/s', pct }));
+          k.appendChild(kpi(m.cpu != null ? m.cpu + ' %' : '—', 'procesador del video', { pct: m.cpu }));
+          k.appendChild(kpi(m.perdida != null ? String(Math.round(m.perdida * 1000) / 10).replace('.', ',') + ' %' : '—', 'pérdida de paquetes', { pct: m.perdida != null ? m.perdida * 1000 : null }));
+        }
+        const c = $('vlClases'); c.textContent = '';
+        if (!x.clases.length) c.appendChild(el('div', 'vl-nada', 'Nadie está transmitiendo en este momento.'));
+        x.clases.forEach(cl => {
+          const a = el(cl.enlace ? 'a' : 'div', 'vl-cl' + (cl.reconectando ? ' reco' : ''));
+          if (cl.enlace) a.href = cl.enlace;
+          a.appendChild(el('b', '', cl.docente || '—'));
+          if (cl.materia) a.appendChild(el('span', 'vl-m', ' · ' + cl.materia));
+          a.appendChild(el('br'));
+          if (cl.reconectando) a.appendChild(el('span', 'vl-chip warn', 'Reconectando · quedan ' + cl.reconectando.quedanSeg + ' s'));
+          else if (cl.sinVideo) a.appendChild(el('span', 'vl-chip bad', 'Sin señal del video'));
+          else { const [t, cls] = CAPA[cl.capa] || [cl.capa, 'gris']; a.appendChild(el('span', 'vl-chip ' + cls, t)); }
+          const f = []; if (cl.fuentes.camara) f.push('cámara'); if (cl.fuentes.pantalla) f.push('pantalla'); if (cl.fuentes.micro) f.push('micrófono');
+          if (f.length) a.appendChild(el('span', 'vl-chip gris', f.join(' + ')));
+          a.appendChild(el('br'));
+          a.appendChild(el('span', 'vl-m', 'desde ' + hora(cl.desde) + ' (' + cl.minutos + ' min) · ' + cl.mirando + (cl.reconectando ? ' esperando' : ' mirando') + (cl.equipo ? ' · ' + cl.equipo : '')));
+          c.appendChild(a);
+        });
+        const e = $('vlEspera'); e.textContent = '';
+        if (x.espera.length) {
+          const d = el('div', 'vl-espera', 'En lista de espera: ' + x.espera.map(p => p.posicion + '.º ' + p.docente + (p.materia ? ' (' + p.materia + ')' : '') + ' hace ' + dur(p.esperaSeg) + (p.tieneClase ? ', tiene clase ahora' : '')).join(' · '));
+          e.appendChild(d);
+        }
+        const r = $('vlRegistro'); r.textContent = '';
+        if (!x.registro.length) r.appendChild(el('li', 'vl-m', 'Sin eventos desde el último reinicio del servidor de video.'));
+        x.registro.forEach(v => r.appendChild(el('li', '', hora(v.t) + ' · ' + (v.docente || '') + (v.materia ? ' (' + v.materia + ')' : '') + ' ' + (EVENTO[v.tipo] || v.tipo))));
+      }
+
+      // ── D3 · Hoy ──
+      async function pintarHoy() {
+        let x; try { x = await (await fetch('/superadmin/videollamadas/hoy', { cache: 'no-store' })).json(); } catch (e) { return; }
+        const caja = $('vlGraf'); caja.textContent = '';
+        const ms = (x && x.muestras) || [];
+        if (ms.length < 2) { caja.appendChild(el('span', 'vl-nada', 'Todavía no hay muestras de hoy: se guarda una por minuto mientras hay alguien transmitiendo.')); $('vlGrafPie').textContent = ''; return; }
+        // Se dibuja al ancho real de la caja: así las letras tienen su tamaño también en el celular.
+        const W = Math.max(300, Math.round(caja.clientWidth || 1000)), H = 170, L = 40, B = 22, T = 10;
+        const t0 = new Date(ms[0].t).getTime(), t1 = Math.max(new Date(ms[ms.length - 1].t).getTime(), t0 + 3600000);
+        const tope = Math.max(...ms.map(m => m.presupuesto || 0));
+        const maxY = Math.max(tope, ...ms.map(m => m.salidaMbps || 0), 1) * 1.1;
+        const X = (t) => L + (new Date(t).getTime() - t0) / (t1 - t0) * (W - L - 8);
+        const Y = (v) => H - B - (v / maxY) * (H - B - T);
+        const NS = 'http://www.w3.org/2000/svg';
+        const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 ' + W + ' ' + H); 
+        const add = (tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); s.appendChild(e); return e; };
+        add('line', { x1: L, y1: H - B, x2: W, y2: H - B, stroke: 'var(--border)' });
+        if (tope) { add('line', { x1: L, y1: Y(tope), x2: W, y2: Y(tope), stroke: '#d93025', 'stroke-dasharray': '5 5' }); const tt = add('text', { x: W - 70, y: Y(tope) - 4, 'font-size': 11, fill: '#d93025' }); tt.textContent = 'tope ' + tope; }
+        // Un hueco de más de 3 minutos (nada al aire) corta la línea en vez de unir puntos lejanos.
+        let d = '', ant = null;
+        ms.forEach(m => { if (m.salidaMbps == null) { ant = null; return; } const t = new Date(m.t).getTime(); d += (ant == null || t - ant > 180000 ? 'M' : 'L') + X(m.t).toFixed(1) + ' ' + Y(m.salidaMbps).toFixed(1) + ' '; ant = t; });
+        add('path', { d, fill: 'none', stroke: '#1a73e8', 'stroke-width': 2.2, 'vector-effect': 'non-scaling-stroke' });
+        const paso = 3600000 * Math.max(1, Math.ceil((t1 - t0) / 3600000 / Math.max(2, Math.floor(W / 90))));
+        for (let h = Math.ceil(t0 / 3600000) * 3600000; h <= t1; h += paso) {
+          const tx = add('text', { x: X(h) - 14, y: H - 5, 'font-size': 11, fill: 'var(--text-secondary)' }); tx.textContent = hora(h);
+        }
+        const y0 = add('text', { x: 2, y: H - B + 4, 'font-size': 11, fill: 'var(--text-secondary)' }); y0.textContent = '0';
+        const y1 = add('text', { x: 2, y: T + 8, 'font-size': 11, fill: 'var(--text-secondary)' }); y1.textContent = 'Mbit/s';
+        caja.appendChild(s);
+        const tip = el('div', 'vl-tip'); caja.appendChild(tip);
+        s.addEventListener('mousemove', (ev) => {
+          const r = s.getBoundingClientRect(); const fx = (ev.clientX - r.left) / r.width * W;
+          let mejor = ms[0]; for (const m of ms) if (Math.abs(X(m.t) - fx) < Math.abs(X(mejor.t) - fx)) mejor = m;
+          tip.textContent = hora(mejor.t) + ' · ' + (mejor.salidaMbps ?? '—') + ' Mbit/s · ' + mejor.alAire + ' al aire · ' + mejor.mirando + ' mirando';
+          tip.style.display = 'block'; tip.style.left = Math.min(r.width - 220, ev.clientX - r.left + 10) + 'px'; tip.style.top = '4px';
+        });
+        s.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+        const pico = ms.reduce((a, m) => ((m.salidaMbps || 0) > (a.salidaMbps || 0) ? m : a), ms[0]);
+        const maxAire = Math.max(...ms.map(m => m.alAire || 0));
+        $('vlGrafPie').textContent = 'Salida del servidor de video, minuto a minuto. Pico de hoy: ' + (pico.salidaMbps ?? 0) + ' Mbit/s a las ' + hora(pico.t) + ', con ' + pico.alAire + ' al aire. Máximo de clases al mismo tiempo: ' + maxAire + '.';
+      }
+
+      // ── D4 · Período ──
+      let dias = 7, filtro = 'todas', ultimo = null;
+      const MOTIVOS = [['docente', 'La terminó el docente', '#1a73e8'], ['cierre-sala', 'Se cerró la sala', '#5f6368'], ['desconexion', 'Perdió la conexión', '#f9ab00'],
+        ['error', 'Falló al arrancar', '#d93025'], ['caida', 'Se reinició el servidor', '#9aa0a6'], ['enCurso', 'En curso', '#34a853']];
+      const ERR = { NotAllowedError: 'sin permiso de cámara/micrófono', NotFoundError: 'sin cámara/micrófono', NotReadableError: 'cámara ocupada', AbortError: 'cámara ocupada',
+        OverconstrainedError: 'cámara incompatible', conexion: 'sin conexión al video', otro: 'otra falla' };
+      function barras(caja, filas) {
+        caja.textContent = '';
+        const max = Math.max(1, ...filas.map(f => f[1]));
+        filas.forEach(([nombre, n, color, extra]) => {
+          const r = el('div', 'vl-hb'); r.appendChild(el('span', '', nombre));
+          const d = el('div'); const i = el('i'); i.style.width = (n / max * 100 * 0.8) + '%'; i.style.background = color; d.appendChild(i); d.appendChild(el('span', '', String(n) + (extra || ''))); r.appendChild(d);
+          caja.appendChild(r);
+        });
+      }
+      function pintarLista() {
+        const t = $('vlLista'); t.textContent = '';
+        const h = el('tr'); ['Cuándo', 'Docente · materia', 'Duró', 'Cómo terminó'].forEach(x => h.appendChild(el('th', '', x))); t.appendChild(h);
+        const filas = ultimo.lista.filter(f => filtro === 'todas' || f.problema);
+        if (!filas.length) { const tr = el('tr'); const td = el('td', 'vl-nada', filtro === 'todas' ? 'No hubo transmisiones en este período.' : 'Ninguna tuvo problemas en este período.'); td.colSpan = 4; tr.appendChild(td); t.appendChild(tr); return; }
+        filas.forEach(f => {
+          const tr = el('tr'); if (f.enlace) { tr.dataset.enlace = f.enlace; tr.title = 'Abrir la clase'; }
+          tr.appendChild(el('td', '', fecha(f.iniciadaAt)));
+          tr.appendChild(el('td', '', f.docente + (f.materia ? ' · ' + f.materia : '') + (f.soloVoz ? ' (voz)' : '')));
+          tr.appendChild(el('td', 'n', dur(f.segundos)));
+          const td = el('td');
+          const cls = f.motivo === 'error' ? 'bad' : f.motivo === 'desconexion' ? 'warn' : f.motivo === 'caida' ? 'gris' : f.enCurso ? 'ok' : '';
+          if (cls) td.appendChild(el('span', 'vl-chip ' + cls, f.como)); else td.appendChild(document.createTextNode(f.como));
+          if (f.equipo) td.appendChild(el('span', 'vl-m', ' ' + f.equipo));
+          tr.appendChild(td); t.appendChild(tr);
+        });
+      }
+      async function pintarPeriodo() {
+        let x; try { x = await (await fetch('/superadmin/videollamadas/periodo?dias=' + dias, { cache: 'no-store' })).json(); } catch (e) { return; }
+        if (!x || !x.resumen) return;
+        ultimo = x; const r = x.resumen;
+        const k = $('vlPerKpis'); k.textContent = '';
+        k.appendChild(kpi(String(r.total), 'transmisiones'));
+        k.appendChild(kpi(horas(r.segundos), 'transmitidas en total'));
+        k.appendChild(kpi(String(r.docentes), 'docentes distintos'));
+        k.appendChild(kpi(String(r.problemas), 'con problemas'));
+        k.appendChild(kpi(String(r.pico), 'alumnos en el pico'));
+        barras($('vlMotivos'), MOTIVOS.filter(([id]) => r.porMotivo[id] || id !== 'enCurso').map(([id, n, c]) => [n, r.porMotivo[id] || 0, c]));
+        const fallas = Object.entries(r.errores).map(([n, v]) => (ERR[n] || n) + ' ' + v).join(' · ');
+        $('vlFallas').textContent = fallas ? 'Fallas: ' + fallas : '';
+        const eq = r.equipos;
+        const filasEq = [['Computadora', eq.computadora.total, '#1a73e8', ' · ' + eq.computadora.problemas + ' con problemas'], ['Celular', eq.celular.total, '#7baaf7', ' · ' + eq.celular.problemas + ' con problemas']];
+        if (eq.sinDato.total) filasEq.push(['Sin dato (antes del 28/11)', eq.sinDato.total, '#dadce0', '']);
+        barras($('vlEquipos'), filasEq);
+        $('vlNaveg').textContent = Object.entries(r.navegadores).sort((a, b) => b[1] - a[1]).map(([n, v]) => n + ' ' + v).join(' · ');
+        const av = $('vlAviso'); av.textContent = ''; if (r.aviso) av.appendChild(el('div', 'vl-espera', '⚠ ' + r.aviso));
+        const rk = $('vlRanking'); rk.textContent = '';
+        const h = el('tr'); ['Docente', 'Veces', 'Tiempo', 'Pico de alumnos', 'Problemas'].forEach((x, i) => h.appendChild(el('th', i && i < 4 ? 'n' : '', x))); rk.appendChild(h);
+        if (!r.ranking.length) { const tr = el('tr'); const td = el('td', 'vl-nada', 'Sin transmisiones en este período.'); td.colSpan = 5; tr.appendChild(td); rk.appendChild(tr); }
+        r.ranking.forEach(d => {
+          const tr = el('tr'); tr.appendChild(el('td', '', d.nombre)); tr.appendChild(el('td', 'n', String(d.veces))); tr.appendChild(el('td', 'n', horas(d.segundos))); tr.appendChild(el('td', 'n', String(d.pico)));
+          const td = el('td'); if (d.problemas) td.appendChild(el('span', 'vl-chip warn', d.problemas + (d.problemas === 1 ? ' problema' : ' problemas'))); else td.textContent = '—';
+          tr.appendChild(td); rk.appendChild(tr);
+        });
+        pintarLista();
+      }
+      $('vlTabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-dias]'); if (!b) return; dias = Number(b.dataset.dias); $('vlTabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); pintarPeriodo(); });
+      $('vlFiltro').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (!b || !ultimo) return; filtro = b.dataset.f; $('vlFiltro').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); pintarLista(); });
+      $('vlLista').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-enlace]'); if (tr) window.location.href = tr.dataset.enlace; });
+
+      pintarAhora(); pintarHoy(); pintarPeriodo();
+      setInterval(pintarAhora, 5000);
+      setInterval(pintarHoy, 60000);
+      let reloj = null; window.addEventListener('resize', () => { clearTimeout(reloj); reloj = setTimeout(pintarHoy, 300); });
+      setInterval(pintarPeriodo, 60000);
+    })();
+  </script>
+  <%- include('../partials/footer') %>
+</body>
+</html>

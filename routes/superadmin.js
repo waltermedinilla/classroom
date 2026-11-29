@@ -947,6 +947,87 @@ router.get('/monitor/transmisiones/semana', async (req, res) => {
   }
 });
 
+// ── Videollamadas (specs/monitor-videollamadas.spec.md) ─────────────────────────────────
+
+router.get('/videollamadas', (req, res) => {
+  res.render('superadmin/videollamadas', { activePage: 'videollamadas' });
+});
+
+// D2. Lo que está al aire ahora. Sale de la base (qué clases transmiten) cruzado con lo que sabe
+// el proceso de video (cuántos miran, calidad, reconexión). RN-2: sin video, contesta igual.
+router.get('/videollamadas/ahora', async (req, res) => {
+  try {
+    const medios = require('../services/mediaClient');
+    const Transmision = require('../models/Transmision');
+    const RoomSession = require('../models/RoomSession');
+    const { clasesAhora } = require('../services/videollamadas');
+    medios.olvidar();
+    const [cupo, video, sesiones] = await Promise.all([
+      medios.estadoDelCupo(), medios.estado(),
+      RoomSession.find({ closedAt: null, 'transmision.activa': true })
+        .select('_id course transmision').lean(),
+    ]);
+    const abiertas = sesiones.length ? await Transmision.find({ session: { $in: sesiones.map(s => s._id) }, terminadaAt: null })
+      .select('session docenteNombre equipo course')
+      .populate({ path: 'course', select: 'name division', populate: { path: 'division', select: 'name' } })
+      .lean() : [];
+    const conVideo = video && video.arriba ? video : null;
+    res.json({
+      sinMedios: !cupo,
+      activo: cupo ? cupo.activo : null,
+      presupuesto: cupo ? cupo.presupuesto : null,
+      capacidadMedida: cupo ? cupo.capacidadMedida : null,
+      achicado: cupo ? cupo.achicado : false,
+      medicion: cupo ? cupo.medicion : null,
+      entranMas: cupo ? cupo.entranMas : null,
+      espera: cupo ? cupo.espera : [],
+      registro: cupo ? (cupo.registro || []).slice(0, 40) : [],
+      mirando: conVideo ? (conVideo.espectadores || 0) + (conVideo.oyentesVoz || 0) : 0,
+      clases: clasesAhora(sesiones, abiertas, conVideo, cupo),
+    });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).json({ error: 'No se pudo leer' });
+  }
+});
+
+// D3. Las muestras de hoy (desde la medianoche de Argentina).
+router.get('/videollamadas/hoy', async (req, res) => {
+  try {
+    const TxMuestra = require('../models/TxMuestra');
+    const AR = 3 * 60 * 60 * 1000;
+    const desde = new Date(Math.floor((Date.now() - AR) / 86400000) * 86400000 + AR);
+    const muestras = await TxMuestra.find({ t: { $gte: desde } }).sort({ t: 1 }).limit(1500).lean();
+    res.json({ desde, muestras: muestras.map(m => ({ t: m.t, salidaMbps: m.salidaMbps, cpu: m.cpu, perdida: m.perdida, alAire: m.alAire, mirando: m.mirando, presupuesto: m.presupuesto })) });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).json({ error: 'No se pudo leer' });
+  }
+});
+
+// D4. Hoy / 7 / 30 días. RN-3: tope de 2000; la lista, las últimas 200.
+router.get('/videollamadas/periodo', async (req, res) => {
+  try {
+    const Transmision = require('../models/Transmision');
+    const { resumenPeriodo, filaDe } = require('../services/videollamadas');
+    const dias = [1, 7, 30].includes(Number(req.query.dias)) ? Number(req.query.dias) : 7;
+    const AR = 3 * 60 * 60 * 1000;
+    const hoy0 = Math.floor((Date.now() - AR) / 86400000) * 86400000 + AR;   // medianoche de hoy en Argentina
+    const desde = new Date(hoy0 - (dias - 1) * 86400000);
+    const lista = await Transmision.find({ iniciadaAt: { $gte: desde } })
+      .sort({ iniciadaAt: -1 }).limit(2000)
+      .select('session iniciadaAt terminadaAt cerradaPor error equipo soloVoz docente docenteNombre course picoEspectadores')
+      .populate({ path: 'course', select: 'name division', populate: { path: 'division', select: 'name' } })
+      .lean();
+    const ahora = new Date();
+    const r = resumenPeriodo(lista, { ahora });
+    res.json({ dias, desde, resumen: { ...r, ranking: r.ranking.slice(0, 15) }, lista: lista.slice(0, 200).map(t => filaDe(t, { ahora })) });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).json({ error: 'No se pudo leer' });
+  }
+});
+
 router.get('/monitor/stats', async (req, res) => {
   try {
     // "Ahora" (2 min) es más ajustado que "activos" (15 min, métrica histórica que ya
