@@ -9,7 +9,7 @@ const segundos = (t) => (t.terminadaAt ? Math.round((new Date(t.terminadaAt) - n
 function resumenComoTermino(lista = []) {
   const r = {
     total: 0, cortas: 0, enCurso: 0,
-    porMotivo: { docente: 0, error: 0, 'cierre-sala': 0, caida: 0, '': 0 },
+    porMotivo: { docente: 0, error: 0, desconexion: 0, 'cierre-sala': 0, caida: 0, '': 0 },
     errores: {},                                   // nombre → cuántas
     porEquipo: { celular: { total: 0, cortas: 0, error: 0 }, computadora: { total: 0, cortas: 0, error: 0 }, '': { total: 0, cortas: 0, error: 0 } },
   };

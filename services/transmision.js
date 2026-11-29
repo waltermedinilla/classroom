@@ -172,6 +172,8 @@ function estadoParaCliente(session, ctx, extra = {}) {
     camara:   !!t.camara,
     docente:  extra.docenteNombre || '',
     desde:    activa && t.iniciadaAt ? live.hora(t.iniciadaAt) : '',
+    // La abrió quien mira: si se le cortó, puede retomarla (specs/transmision-reconexion.spec.md).
+    esMia:    activa && !!t.docente && String(t.docente) === String(ctx.userId),
 
     capaMax:      t.capaMax || '360p',
     degradadaPor: t.degradadaPor || '',
@@ -262,6 +264,7 @@ function comoTermino(t) {
   if (!t) return '';
   if (t.cerradaPor === 'error') return 'se cortó: ' + (TEXTO_ERROR[(t.error && t.error.nombre) || 'otro'] || TEXTO_ERROR.otro);
   if (t.cerradaPor === 'caida') return 'se cortó: se reinició el servidor de video';
+  if (t.cerradaPor === 'desconexion') return 'se cortó: el docente perdió la conexión';
   if (t.cerradaPor === 'cierre-sala') return 'terminó al cerrarse la sala';
   if (t.cerradaPor === 'docente') return 'la terminó el docente';
   return '';
@@ -293,6 +296,8 @@ async function abrir(session, course, docente, { espectadores = 0, clases = 0, m
     $set: {
       'transmision.activa':       true,
       'transmision.iniciadaAt':   new Date(),
+      'transmision.docente':      docente._id,
+      'transmision.sinEmisorDesde': null,
       // El micrófono y la CÁMARA arrancan prendidos y la pantalla apagada (C1 de
       // specs/transmision-camara-primero.spec.md, que reemplazó a D6 tras la prueba real del
       // 2026-11-22): el docente espera verse, como en Meet. La pantalla se comparte después.
@@ -340,6 +345,7 @@ async function cerrar(session, { cerradaPor = 'docente', metricas = {}, error = 
   await RoomSession.updateOne({ _id: session._id }, {
     $set: {
       'transmision.activa':        false,
+      'transmision.sinEmisorDesde': null,
       'transmision.micro':         false,
       'transmision.pantalla':      false,
       'transmision.camara':        false,

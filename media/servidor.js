@@ -20,7 +20,7 @@ const cupo  = require('./cupo');
 const medicion = require('./medicion');
 const {
   MEDIA_PORT, WS_PATH, MAX_PULSACION_MS, MAX_CLASES,
-  CUPO_ACTIVO, CUPO, CAPACIDAD_MBPS, presupuestoConfigurado,
+  CUPO_ACTIVO, CUPO, CAPACIDAD_MBPS, presupuestoConfigurado, GRACIA_MS,
 } = require('../config/transmision');
 
 const log = {
@@ -62,7 +62,11 @@ const api = http.createServer((req, res) => {
   };
 
   if (req.method === 'GET' && req.url === '/estado') {
-    return responder(200, sfu.estado());
+    // arrancoAt y enGracia, para el barrido de transmisiones fantasma de la app
+    // (specs/transmision-reconexion.spec.md, D4).
+    const gracia = {};
+    for (const [id, g] of enGracia) gracia[id] = g.desde;
+    return responder(200, { ...sfu.estado(), arrancoAt, enGracia: gracia });
   }
 
   if (req.method === 'GET' && req.url === '/health') {
@@ -226,6 +230,12 @@ function anotarEvento(tipo, datos = {}) {
   if (registro.length > CUPO.REGISTRO_MAX) registro.shift();
 }
 
+// Transmisión fantasma (specs/transmision-reconexion.spec.md, D1). Las clases cuyo docente se
+// desconectó sin tocar "Terminar": durante la gracia su lugar en el cupo se guarda. Se borra
+// cuando vuelve (nuevo 'hola' como emisor) o cuando la app cierra la transmisión (/cerrar).
+const enGracia = new Map();   // sessionId → { desde, espectadores, soloVoz }
+const arrancoAt = Date.now();
+
 // Las clases que cuentan para el cupo: las salas de video al aire y las recién admitidas que
 // todavía no conectaron la cámara (con los alumnos que se estimaron para ellas).
 function clasesAlAire({ sinContar = null } = {}) {
@@ -248,6 +258,15 @@ function clasesAlAire({ sinContar = null } = {}) {
   for (const [id, a] of admitidas) {
     if (id === sinContar || out.some(c => c.id === id)) continue;
     out.push({ id, espectadores: a.estimados, conPantallaYCamara: 0, uso30: a.uso30 ?? 0, desde: a.t });
+  }
+  // RN-3 de transmision-reconexion: la clase en gracia sigue ocupando su lugar.
+  for (const [id, g] of enGracia) {
+    if (ahora - g.desde > GRACIA_MS + 5 * 60 * 1000) { enGracia.delete(id); continue; }   // por las dudas
+    if (g.soloVoz || id === sinContar || out.some(c => c.id === id)) continue;
+    const d = datosDeClase.get(id) || {};
+    const sala = sfu.salas.get(id);
+    out.push({ id, espectadores: sala ? sala.espectadores.size : g.espectadores, conPantallaYCamara: 0,
+      uso30: d.uso30 ?? 0, desde: d.desde ?? g.desde, reconectando: true });
   }
   return out;
 }
@@ -312,7 +331,7 @@ function pedirLugar(datos) {
   const sessionId = String(datos.sessionId);
   const sala = sfu.salas.get(sessionId);
   // Ya está al aire (o recién admitida): no se vuelve a decidir. RN-2: a quien está, no se lo saca.
-  if ((sala && sala.emisor && !sala.soloVoz) || admitidas.has(sessionId)) return { entra: true, posicion: 0 };
+  if ((sala && sala.emisor && !sala.soloVoz) || admitidas.has(sessionId) || enGracia.has(sessionId)) return { entra: true, posicion: 0 };
 
   const ahora = Date.now();
   const estimados = Math.max(0, Number(datos.estimados) || 0);
@@ -354,6 +373,7 @@ function salirDeLaLista(sessionId) {
 
 function liberarCupo(sessionId) {
   admitidas.delete(sessionId);
+  enGracia.delete(sessionId);
   const d = datosDeClase.get(sessionId);
   if (d && datosDeClase.delete(sessionId)) anotarEvento('termino', { sessionId, docente: d.docente, materia: d.materia });
   salirDeLaLista(sessionId);
@@ -412,7 +432,8 @@ function estadoDelCupo() {
     clases: clases.map(c => {
       const d = datosDeClase.get(c.id) || admitidas.get(c.id) || {};
       const sala = sfu.salas.get(c.id);
-      return { ...c, docente: d.docente || '', materia: d.materia || '', capa: sala ? sala.capaVigente || '360p' : 'arrancando' };
+      return { ...c, docente: d.docente || '', materia: d.materia || '',
+        capa: c.reconectando ? 'reconectando' : (sala ? sala.capaVigente || '360p' : 'arrancando') };
     }),
     entranMas: libres,
     espera: cupo.ordenarCola(espera.cola).map((x, i) => ({
@@ -489,6 +510,12 @@ wss.on('connection', (ws) => {
 
         if (cx.esEmisor) {
           cx.sala.emisor = ws;
+          // Volvió el docente que se había desconectado: fin de la gracia, y los alumnos dejan
+          // de ver "Esperando que vuelva" (specs/transmision-reconexion.spec.md, D1).
+          if (enGracia.delete(cx.sala.id)) {
+            anotarEvento('volvio', { sessionId: cx.sala.id, ...(datosDeClase.get(cx.sala.id) || {}) });
+            for (const e of cx.sala.espectadores) enviar(e, 'emisorVolvio', {});
+          }
           // El docente que entra por "Hablar" no trae video: la sala es de solo voz y sus
           // oyentes no cuentan para el gobernador del video (ver sfu.estado()).
           if (dat.rol !== 'student') cx.sala.soloVoz = dat.video !== true;
@@ -514,6 +541,10 @@ wss.on('connection', (ws) => {
       if (!cx.sala) return enviar(ws, 'error', { error: 'falta el saludo' });
 
       // ── transporte ──────────────────────────────────────────────────────
+      // RN-1 de transmision-reconexion: el docente tocó "Terminar". Su conexión se va a cerrar
+      // enseguida y NO es una desconexión: sin esto, los alumnos verían "Esperando que vuelva".
+      if (m.t === 'chau') { cx.seFue = true; return undefined; }
+
       if (m.t === 'crearTransporte') {
         const { transporte, parametros } = await sfu.crearTransporte(cx.sala);
         cx.transportes.add(transporte.id);
@@ -679,7 +710,16 @@ wss.on('connection', (ws) => {
     cx.sala.vocesAlumnos.delete(ws);
 
     cx.sala.espectadores.delete(ws);
-    if (cx.sala.emisor === ws) cx.sala.emisor = null;
+    if (cx.sala.emisor === ws && cx.seFue) cx.sala.emisor = null;
+    else if (cx.sala.emisor === ws) {
+      cx.sala.emisor = null;
+      // D1 de transmision-reconexion: el docente se fue sin "Terminar" (si hubiera terminado,
+      // /cerrar habría cerrado la sala antes que su conexión). Gracia de 2 minutos: los alumnos
+      // esperan y el lugar del cupo se guarda. La app la cierra si no vuelve.
+      enGracia.set(cx.sala.id, { desde: Date.now(), espectadores: cx.sala.espectadores.size, soloVoz: !!cx.sala.soloVoz });
+      anotarEvento('reconectando', { sessionId: cx.sala.id, ...(datosDeClase.get(cx.sala.id) || {}) });
+      for (const e of cx.sala.espectadores) enviar(e, 'emisorPausa', { graciaMs: GRACIA_MS });
+    }
 
     // Los transportes de esta conexión se cierran con ella. Sin esto, los puertos UDP quedarían
     // tomados hasta que mediasoup los recolecte, y son 200 en total.

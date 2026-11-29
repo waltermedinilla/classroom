@@ -84,6 +84,8 @@ const ACTIONS = {
   'tx.degraded':    { label: 'bajó la calidad por ancho de banda',  icon: 'network_check',   color: '#ea8600', category: 'course' },
   'tx.rejected':    { label: 'rechazó una transmisión por aforo',   icon: 'block',           color: '#ea4335', category: 'course' },
   'tx.espera':      { label: 'quedó en la lista de espera para transmitir', icon: 'hourglass_top', color: '#b45309', category: 'course' },
+  'tx.retomar':     { label: 'retomó la transmisión después de un corte', icon: 'replay',     color: '#1a73e8', category: 'course' },
+  'voz.retomar':    { label: 'retomó "Hablar" después de un corte',  icon: 'replay',          color: '#1a73e8', category: 'course' },
 
   // Hablar (specs/sala-hablar.spec.md). Se audita abrir la voz a los alumnos —le abre el
   // micrófono a un curso de menores— y NO cada pulsación, que sería una línea por frase.

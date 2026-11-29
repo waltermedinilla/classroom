@@ -32,6 +32,10 @@
     conectando: null,        // la promesa de la conexión en curso
     bienvenida: null,
     reintentos: 0,
+    // Transmisión fantasma (specs/transmision-reconexion.spec.md, D2): desde cuándo el que
+    // emite perdió la conexión, y cuánto se insiste (lo mismo que espera el servidor).
+    perdidaAt: 0,
+    graciaMs: 2 * 60 * 1000,
     capa: '360p',
     mirando: false,
     emitiendo: false,
@@ -161,6 +165,8 @@
     await S.device.load({ routerRtpCapabilities: bienvenida.rtpCapabilities });
 
     S.reintentos = 0;
+    if (S.perdidaAt && S.modoPedido) aviso('', '');   // volvió: se borra "Reconectando…"
+    S.perdidaAt = 0;
     S.bienvenida = bienvenida;
     return bienvenida;
   }
@@ -180,6 +186,10 @@
       if (m.mensaje) aviso(m.mensaje, 'atencion');
       return undefined;
     }
+
+    // Transmisión fantasma (D1): el docente se desconectó; los alumnos esperan sin cortar.
+    if (m.t === 'emisorPausa') { aviso('Se cortó la conexión del profe. Esperando que vuelva…', 'atencion'); return undefined; }
+    if (m.t === 'emisorVolvio') { aviso('', ''); return undefined; }
 
     // ── Hablar ──
     if (m.t === 'hablando') {
@@ -223,6 +233,23 @@
     S.voces.clear(); avisarVoces();
     if (!S.mirando && !S.emitiendo) return;
 
+    // El que transmite insiste hasta completar la gracia del servidor (2 minutos), cada 10 s
+    // como mucho: un corte de WiFi de un minuto no tiene que terminar la clase
+    // (specs/transmision-reconexion.spec.md, D2).
+    if (S.emitiendo) {
+      const ahora = Date.now();
+      if (!S.perdidaAt) S.perdidaAt = ahora;
+      if (ahora - S.perdidaAt >= S.graciaMs) {
+        aviso('No se pudo reconectar. La transmisión se cortó.', 'error');
+        S.emitiendo = false; S.perdidaAt = 0;
+        return pintar();
+      }
+      aviso('Se cortó tu conexión. Reconectando…', 'atencion');
+      S.reintentos++;
+      setTimeout(() => reconectar(), Math.min(1000 * 2 ** S.reintentos, 10000));
+      return undefined;
+    }
+
     // Reconexión con espera creciente. El tope de 5 intentos no es un capricho: si a los ~30
     // segundos no volvió, lo honesto es decirlo y dejar de consumir batería y datos.
     if (S.reintentos >= 5) {
@@ -237,8 +264,18 @@
 
   async function reconectar() {
     try {
+      // La pantalla no se puede volver a pedir sin un toque del docente (el navegador lo exige):
+      // se reconecta sin ella y se le avisa (specs/transmision-reconexion.spec.md, D2).
+      if (S.emitiendo && S.productores.has('pantalla')) S.teniaPantalla = true;   // sobrevive a los reintentos
       limpiar(false);
-      if (S.emitiendo) await empezarAEmitir(S.modoPedido || {});
+      if (S.emitiendo) {
+        await empezarAEmitir(S.modoPedido || {});
+        if (S.teniaPantalla) {
+          S.teniaPantalla = false;
+          aviso('Se recuperó la conexión. Volvé a compartir la pantalla.', 'atencion');
+          post(BASE + '/transmision/modo', { pantalla: false }).catch(() => {});
+        }
+      }
       else if (S.mirando) await empezarAMirar();
     } catch (e) { /* alCerrarse ya programa el próximo intento */ }
   }
@@ -665,7 +702,13 @@
   }
 
   function dejarDeMirar() { S.mirando = false; limpiar(); pintar(); }
-  function dejarDeEmitir() { S.emitiendo = false; limpiar(); pintar(); }
+  // "Terminar" a propósito: se le avisa al proceso de video ANTES de cortar, para que no lo tome
+  // como una desconexión y no les muestre a los alumnos "Esperando que vuelva" (RN-1 de
+  // specs/transmision-reconexion.spec.md).
+  function dejarDeEmitir() {
+    if (S.ws && S.ws.readyState === WebSocket.OPEN) { try { S.ws.send(JSON.stringify({ t: 'chau' })); } catch (e) {} }
+    S.emitiendo = false; S.perdidaAt = 0; limpiar(); pintar();
+  }
 
   // ── Pintado ────────────────────────────────────────────────────────────────
   //

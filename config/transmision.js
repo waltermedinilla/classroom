@@ -276,6 +276,12 @@ const MBPS_VOZ = MAX_VOCES * VOZ_KBPS_POR_VOZ / 1000;
 
 // Cuánto consume un espectador en esta capa. Una capa desconocida devuelve 0 y NO revienta:
 // esto se llama en el camino caliente y un dato viejo no puede tumbar la sala.
+// Transmisión fantasma (specs/transmision-reconexion.spec.md). Cuánto se espera a que vuelva el
+// docente que perdió la conexión antes de dar la transmisión por terminada, y cada cuánto la
+// app compara lo que cree la base con lo que sabe el proceso de video.
+const GRACIA_MS  = Math.max(30 * 1000, Number(process.env.TX_GRACIA_MS) || 2 * 60 * 1000);
+const BARRIDO_MS = 30 * 1000;
+
 const mbpsDeCapa = (capa) => (capa === 'voz' ? MBPS_VOZ : (CAPAS_BY_ID[capa]?.mbps || 0));
 
 module.exports = {
@@ -286,5 +292,5 @@ module.exports = {
   MAX_VOCES, MAX_PULSACION_MS, VOZ_MAX_BITRATE, VOZ_PTIME, VOZ_KBPS_POR_VOZ, VOZ_KBPS_TIPICO,
   MEDIA_PORT, WS_PATH, RTC_MIN_PORT, RTC_MAX_PORT,
   RTC_LISTEN_IP, RTC_ANNOUNCED_IP, MEDIA_WORKERS, CODECS,
-  mbpsDeCapa,
+  mbpsDeCapa, GRACIA_MS, BARRIDO_MS,
 };

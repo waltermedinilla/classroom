@@ -94,6 +94,12 @@ const roomSessionSchema = new mongoose.Schema({
   transmision: {
     activa:     { type: Boolean, default: false },
     iniciadaAt: { type: Date,    default: null },
+    // Desde cuándo el proceso de video no tiene a nadie emitiendo en esta clase (lo anota el
+    // barrido de services/transmisionFantasma.js). A los 2 minutos se cierra la transmisión.
+    sinEmisorDesde: { type: Date, default: null },
+    // Quién la abrió: solo ese docente puede retomarla si se le cortó (RN-2 de
+    // specs/transmision-reconexion.spec.md). Las anteriores a esto leen null: nadie retoma.
+    docente: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 
     // Qué está publicando. Los tres son independientes: se puede tener micrófono sin cámara y
     // pantalla sin micrófono. `camara` arranca en false a propósito (ver D6 de la spec): el

@@ -1464,6 +1464,24 @@ router.post('/:id/sala/transmision/cupo/salir', async (req, res, next) => {
 });
 
 // POST /courses/:id/sala/transmision/cerrar
+// POST /courses/:id/sala/transmision/retomar — el docente al que se le cortó (o que recargó la
+// página) vuelve a emitir en SU transmisión, sin pedir cupo: el lugar es suyo (RN-2 y RN-3 de
+// specs/transmision-reconexion.spec.md). Devuelve el modo con el que estaba.
+router.post('/:id/sala/transmision/retomar', async (req, res, next) => {
+  try {
+    if (exigirPoderEmitir(req, res, { video: false })) return;
+    const session = await sesionAbierta(req.course._id);
+    if (!session || !session.transmision?.activa) return res.status(409).json({ error: 'La transmisión ya terminó.' });
+    const t = session.transmision;
+    if (!t.docente || String(t.docente) !== String(req.userId)) {
+      return res.status(403).json({ error: 'Solo el docente que la empezó puede retomarla.' });
+    }
+    logAudit(req, t.soloVoz ? 'voz.retomar' : 'tx.retomar',
+      [{ type: 'course', id: req.course._id, name: req.course.name }], { sessionId: String(session._id) });
+    res.json({ ok: true, modo: { micro: !!t.micro, pantalla: !!t.pantalla, camara: !!t.camara, soloVoz: !!t.soloVoz } });
+  } catch (err) { next(err); }
+});
+
 router.post('/:id/sala/transmision/cerrar', async (req, res, next) => {
   try {
     if (exigirPoderEmitir(req, res, { video: false })) return;

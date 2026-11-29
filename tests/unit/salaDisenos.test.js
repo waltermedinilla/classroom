@@ -51,6 +51,8 @@ const IDS_NUEVOS = new Set([
   'lrDBarraChat', 'lrDChat', 'lrDChatTxt', 'txSonido', 'lrDCabTx', 'lrDLadoCaja', 'lrDLado', 'lrDLadoIco', 'lrDLadoTxt', 'lrDLadoN', 'lrDPuntos',
   // id agregados a elementos que YA existían (para poder mudarlos o ubicarlos en la grilla)
   'lrAviso', 'lrClasesAnt', 'lrPresencia', 'txBarra', 'txManoCaja', 'txTurnosTit',
+  // Retomar la transmisión después de un corte (specs/transmision-reconexion.spec.md, D3)
+  'txRetomar',
 ]);
 
 // ── CA-1 · disenoEfectivo ────────────────────────────────────────────────────

@@ -2491,6 +2491,12 @@
       $('txHablar').style.display = (tx.puedoAbrirVoz && !tx.activa)   ? '' : 'none';
       $('txAbrir').style.display  = (tx.puedoAbrirVideo && !tx.activa) ? '' : 'none';
       $('txCerrar').style.display = (tx.puedoEmitir && tx.activa)  ? '' : 'none';
+      const retomar = $('txRetomar');
+      if (retomar) {
+        const puede = tx.activa && tx.esMia && tx.puedoEmitir && window.Transmision && !window.Transmision.estoyEmitiendo();
+        retomar.style.display = puede ? '' : 'none';
+        if (puede) retomar.innerHTML = '<span class="material-symbols-outlined">replay</span> ' + (tx.soloVoz ? 'Volver a hablar' : 'Retomar la transmisión');
+      }
       $('txCerrarTexto').textContent = soloVoz ? 'Dejar de hablar'
         : disenoActual === 'mixto' ? 'Dejar de transmitir' : 'Terminar';
       $('txCerrarIcono').textContent = soloVoz ? 'mic_off' : 'cast_pause';
@@ -2750,6 +2756,28 @@
         await fallaAlArrancar(e);
         repintarTodo();
       } finally { abrirTx.disabled = false; }
+    });
+
+    // D3 de specs/transmision-reconexion.spec.md: vuelve a emitir en la MISMA transmisión, sin
+    // pedir cupo. La pantalla no se vuelve a pedir: el navegador exige elegirla de nuevo, y se
+    // comparte desde el botón chico como siempre.
+    const retomarTx = $('txRetomar');
+    if (retomarTx) retomarTx.addEventListener('click', async () => {
+      retomarTx.disabled = true;
+      try {
+        const r = await post(BASE + '/transmision/retomar');
+        const d = await r.json();
+        if (!r.ok) { alert(d.error || 'No se pudo retomar.'); repintarTodo(); return; }
+        const m = d.modo || {};
+        if (window.Transmision.estoyMirando()) window.Transmision.dejarDeMirar();
+        await window.Transmision.empezarAEmitir(m.soloVoz
+          ? { micro: true, pantalla: false, camara: false }
+          : { micro: m.micro !== false, pantalla: false, camara: m.camara !== false });
+        if (m.pantalla) post(BASE + '/transmision/modo', { pantalla: false }).catch(() => {});
+        repintarTodo();
+      } catch (e) {
+        alert('No se pudo retomar: ' + ((e && e.message) || 'error') + '. Probá de nuevo o tocá Terminar.');
+      } finally { retomarTx.disabled = false; }
     });
 
     const cerrarTx = $('txCerrar');

@@ -943,6 +943,21 @@ connectDB().then(() => {
     logger.info(`Promotor de mantenimiento activo (cada ${CHECK_INTERVAL_MS / 1000}s, PID ${process.pid})`);
   }
 
+  // ── Transmisiones fantasma ─────────────────────────────────────────────────
+  // specs/transmision-reconexion.spec.md, D4. Una transmisión cuyo docente se fue sin "Terminar"
+  // se cierra sola pasados 2 minutos. UN solo worker: es un estado global, y así no se cuentan
+  // dos veces los cierres (igual las escrituras son condicionales, RN-4).
+  if (schedulerWorker && process.env.TX_BARRIDO !== 'false') {
+    const { BARRIDO_MS } = require('./config/transmision');
+    const fantasma = require('./services/transmisionFantasma');
+    const barrido = setInterval(() => {
+      fantasma.barrer()
+        .then(r => { if (r.cerradas) logger.info(`Transmisiones fantasma cerradas: ${r.cerradas}`); })
+        .catch(err => logger.warn('No se pudo revisar las transmisiones fantasma', { error: err.message }));
+    }, BARRIDO_MS);
+    barrido.unref();
+  }
+
   // ── Telemetría del rate limit ──────────────────────────────────────────────
   // Vuelca a Mongo cada minuto lo que el worker acumuló en memoria. Corre en TODOS los
   // workers (a diferencia del promotor de mantenimiento): cada uno tiene su propio contador

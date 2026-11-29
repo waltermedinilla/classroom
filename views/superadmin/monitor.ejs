@@ -705,9 +705,9 @@
     (function () {
       const $ = (id) => document.getElementById(id);
       const el = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto != null) e.textContent = texto; return e; };
-      const CAPA = { '360p': ['Calidad media', ''], '180p': ['Calidad baja', 'baja'], audio: ['Solo audio', 'audio'], arrancando: ['Arrancando', 'clase'] };
+      const CAPA = { '360p': ['Calidad media', ''], '180p': ['Calidad baja', 'baja'], audio: ['Solo audio', 'audio'], arrancando: ['Arrancando', 'clase'], reconectando: ['Reconectando', 'baja'] };
       const EVENTO = { entro: 'empezó a transmitir', espera: 'quedó esperando', reserva: 'recibió lugar reservado', 'reserva-vencida': 'no usó su reserva',
-        termino: 'terminó', bajo: 'bajó de calidad', subio: 'subió de calidad', 'presupuesto-achicado': 'presupuesto achicado por pérdida' };
+        termino: 'terminó', reconectando: 'perdió la conexión (2 min para volver)', volvio: 'volvió después de un corte', bajo: 'bajó de calidad', subio: 'subió de calidad', 'presupuesto-achicado': 'presupuesto achicado por pérdida' };
       const MOTIVO = { red: 'sin ancho de banda', procesador: 'procesador alto', perdida: 'pérdida de paquetes', puerto: 'puerto lleno', lista: 'había gente esperando', 'sin-mediciones': 'sin mediciones' };
       const hora = (t) => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
       function dato(n, l) { const d = el('div'); d.appendChild(el('div', 'n', n)); d.appendChild(el('div', 'l', l)); return d; }
@@ -774,6 +774,7 @@
         s.appendChild(dato(String(r.cortas), 'duraron menos de 30 s'));
         s.appendChild(dato(String(r.porMotivo.docente), 'las terminó el docente'));
         s.appendChild(dato(String(r.porMotivo.error), 'fallaron al arrancar'));
+        s.appendChild(dato(String(r.porMotivo.desconexion || 0), 'el docente perdió la conexión'));
         s.appendChild(dato(String(r.porMotivo['cierre-sala'] + r.porMotivo.caida), 'por cierre de sala o reinicio'));
         const fallas = Object.entries(r.errores).map(([k, n]) => (ERR[k] || k) + ': ' + n).join(' · ');
         const eq = r.porEquipo;

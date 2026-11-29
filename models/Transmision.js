@@ -31,7 +31,9 @@ const transmisionSchema = new mongoose.Schema({
   // cayó el proceso de medios en el medio de la clase", que son dos conversaciones distintas.
   // 'error' (specs/transmision-como-termino.spec.md, D1): falló al arrancar (permiso, cámara
   // ocupada, sin conexión…). Antes del 2026-11-28 esas quedaban como 'docente'.
-  cerradaPor:   { type: String, enum: ['docente', 'cierre-sala', 'caida', 'error', ''], default: '' },
+  // 'desconexion' (specs/transmision-reconexion.spec.md): el docente perdió la conexión y no
+  // volvió en 2 minutos. 'caida': lo que se reinició fue el proceso de video.
+  cerradaPor:   { type: String, enum: ['docente', 'cierre-sala', 'caida', 'error', 'desconexion', ''], default: '' },
   // Qué falló, cuando cerradaPor es 'error'. `nombre` es el tipo de error del navegador (o
   // 'conexion' / 'otro'); `mensaje`, su texto recortado. Nada personal.
   error: {
