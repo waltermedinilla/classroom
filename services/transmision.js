@@ -216,7 +216,58 @@ function estadoParaCliente(session, ctx, extra = {}) {
 //
 // El gobernador corre ACÁ y no en el navegador: es el único lugar donde se sabe cuánta gente
 // hay mirando en TODA la escuela, y es el que puede decir que no.
-async function abrir(session, course, docente, { espectadores = 0, clases = 0, modo = {} } = {}) {
+// ── Cómo terminó (specs/transmision-como-termino.spec.md) ────────────────────────────────
+
+// D3. Celular o computadora, y el navegador, a partir del User-Agent. Pura. El orden importa:
+// Edge y Samsung dicen "Chrome"; Chrome dice "Safari".
+function equipoDe(userAgent) {
+  const ua = String(userAgent || '');
+  const tipo = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ? 'celular' : 'computadora';
+  const navegador = /Edg\//.test(ua) ? 'Edge'
+    : /SamsungBrowser/.test(ua) ? 'Samsung'
+    : /Firefox|FxiOS/.test(ua) ? 'Firefox'
+    : /Chrome|CriOS/.test(ua) ? 'Chrome'
+    : /Safari/.test(ua) ? 'Safari'
+    : 'otro';
+  return { tipo, navegador };
+}
+
+// D2 / RN-2. Los tipos de error que se guardan con su nombre; cualquier otro queda como 'otro'.
+const ERRORES_CONOCIDOS = ['NotAllowedError', 'NotFoundError', 'NotReadableError', 'AbortError', 'OverconstrainedError', 'conexion'];
+const MINUTOS_PARA_ERROR = 2;
+
+// RN-1 y RN-2. Lo que llega del navegador al cerrar: si dice que fue una falla AL ARRANCAR (y
+// la transmisión lleva menos de 2 minutos), se guarda como 'error' con el tipo; si no, 'docente'.
+function motivoDeCierre(cuerpo, { iniciadaAt, ahora = new Date() } = {}) {
+  const b = cuerpo || {};
+  if (b.motivo !== 'error') return { cerradaPor: 'docente' };
+  const desde = iniciadaAt ? new Date(iniciadaAt).getTime() : 0;
+  if (!desde || ahora.getTime() - desde > MINUTOS_PARA_ERROR * 60 * 1000) return { cerradaPor: 'docente' };
+  const e = b.error || {};
+  const nombre = ERRORES_CONOCIDOS.includes(e.nombre) ? e.nombre : 'otro';
+  return { cerradaPor: 'error', error: { nombre, mensaje: String(e.mensaje || '').slice(0, 200) } };
+}
+
+// Para "Clases anteriores" y el Monitor: cómo terminó, en palabras.
+const TEXTO_ERROR = {
+  NotAllowedError: 'no se dio permiso a la cámara o al micrófono',
+  NotFoundError: 'el equipo no tiene cámara o micrófono',
+  NotReadableError: 'la cámara estaba ocupada por otro programa',
+  AbortError: 'la cámara estaba ocupada por otro programa',
+  OverconstrainedError: 'la cámara no es compatible',
+  conexion: 'no se pudo conectar con el servidor de video',
+  otro: 'falló al arrancar',
+};
+function comoTermino(t) {
+  if (!t) return '';
+  if (t.cerradaPor === 'error') return 'se cortó: ' + (TEXTO_ERROR[(t.error && t.error.nombre) || 'otro'] || TEXTO_ERROR.otro);
+  if (t.cerradaPor === 'caida') return 'se cortó: se reinició el servidor de video';
+  if (t.cerradaPor === 'cierre-sala') return 'terminó al cerrarse la sala';
+  if (t.cerradaPor === 'docente') return 'la terminó el docente';
+  return '';
+}
+
+async function abrir(session, course, docente, { espectadores = 0, clases = 0, modo = {}, equipo = null } = {}) {
   const soloVoz  = modo.soloVoz === true;
   const decision = aforo.decidir(espectadores, { clases });
   if (!decision.capa) {
@@ -235,6 +286,7 @@ async function abrir(session, course, docente, { espectadores = 0, clases = 0, m
     docenteNombre: docente.name || '',
     capaMaxAlcanzada: capa,
     soloVoz,
+    ...(equipo ? { equipo } : {}),
   });
 
   await RoomSession.updateOne({ _id: session._id }, {
@@ -281,7 +333,7 @@ function metricasDeMedios(datos) {
 }
 
 // Apaga la transmisión y cierra su registro histórico.
-async function cerrar(session, { cerradaPor = 'docente', metricas = {} } = {}) {
+async function cerrar(session, { cerradaPor = 'docente', metricas = {}, error = null } = {}) {
   // Si se cierra con "Todos pueden hablar" prendido, ese rato también cuenta.
   await sumarVozAbierta(session).catch(() => {});
 
@@ -306,7 +358,7 @@ async function cerrar(session, { cerradaPor = 'docente', metricas = {} } = {}) {
   // se cayó y ya la cerró— no pasa nada: cerrar es idempotente.
   await Transmision.findOneAndUpdate(
     { session: session._id, terminadaAt: null },
-    { $set: { terminadaAt: new Date(), cerradaPor, ...metricas } },
+    { $set: { terminadaAt: new Date(), cerradaPor, ...(error ? { error } : {}), ...metricas } },
     { sort: { iniciadaAt: -1 } },
   );
 }
@@ -395,6 +447,7 @@ module.exports = {
   puedeEmitir, puedeVer, puedeLevantarMano, estaSilenciado, puedeHablar, datosDelTicket,
   levantarMano, bajarMano, siguienteEnLaCola, tieneLaMano,
   porQueNoLaPalabra, palabraVencida, estadoParaCliente, metricasDeMedios, APAGADA,
+  equipoDe, motivoDeCierre, comoTermino, ERRORES_CONOCIDOS, TEXTO_ERROR,
   // mongo
   abrir, cerrar, cambiarModo, cambiarVoz, aplicarCapa, guardarManos,
   darLaPalabra, quitarLaPalabra,

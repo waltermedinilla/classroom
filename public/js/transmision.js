@@ -358,9 +358,17 @@
 
   async function publicarCamara() {
     if (S.productores.has('camara')) return;
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } },
-    });
+    // Si la cámara no acepta 640x360 (OverconstrainedError), se reintenta UNA vez pidiendo
+    // cualquier video (specs/transmision-como-termino.spec.md, D2). Si tampoco, sube el error.
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } },
+      });
+    } catch (e) {
+      if (!e || e.name !== 'OverconstrainedError') throw e;
+      stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    }
     const t = await S.txEnvio.produce({
       track: stream.getVideoTracks()[0],
       // Simulcast de DOS capas y no de tres: 720p está prohibido (config/transmision.js), así

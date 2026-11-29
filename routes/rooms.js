@@ -1414,6 +1414,7 @@ router.post('/:id/sala/transmision/abrir', async (req, res, next) => {
       espectadores: global.espectadores,
       clases:       global.clasesVideo ?? global.clases,
       modo:         { ...(req.body || {}), soloVoz },
+      equipo:       tx.equipoDe(req.get('user-agent')),   // D3 de transmision-como-termino
     });
 
     if (!r.ok) {
@@ -1474,8 +1475,10 @@ router.post('/:id/sala/transmision/cerrar', async (req, res, next) => {
     // Lo que el proceso de medios sabe de esta sala, para el registro (H9). Sin el proceso, se
     // cierra igual con lo que haya.
     const datos = await medios.datosDeSala(session._id);
+    // ¿La cortó el docente o falló al arrancar? (specs/transmision-como-termino.spec.md, D1)
+    const motivo = tx.motivoDeCierre(req.body, { iniciadaAt: session.transmision.iniciadaAt });
     await tx.cerrar(session, {
-      cerradaPor: 'docente',
+      ...motivo,
       metricas:   tx.metricasDeMedios(datos),
     });
     await medios.cerrarSala(session._id);
@@ -1484,7 +1487,7 @@ router.post('/:id/sala/transmision/cerrar', async (req, res, next) => {
       : 'Terminó la transmisión de la clase.');
     logAudit(req, soloVoz ? 'voz.stop' : 'tx.stop',
       [{ type: 'course', id: req.course._id, name: req.course.name }],
-      { sessionId: String(session._id) });
+      { sessionId: String(session._id), cerradaPor: motivo.cerradaPor, ...(motivo.error ? { error: motivo.error.nombre } : {}) });
 
     res.json({ ok: true });
   } catch (err) { next(err); }
@@ -1717,9 +1720,12 @@ async function cargarSesion(req, res, next) {
 // GET /courses/:id/sala/clases/:sid — transcripción + asistencia de una clase.
 router.get('/:id/sala/clases/:sid', cargarSesion, async (req, res, next) => {
   try {
-    const [mensajes, presences] = await Promise.all([
+    const [mensajes, presences, transmisiones] = await Promise.all([
       RoomMessage.find({ session: req.session_._id }).sort({ seq: 1 }).lean(),
       RoomPresence.find({ session: req.session_._id }).lean(),
+      // Cómo terminó cada transmisión de esta clase (specs/transmision-como-termino.spec.md, D4).
+      Transmision.find({ session: req.session_._id }).sort({ iniciadaAt: 1 })
+        .select('iniciadaAt terminadaAt cerradaPor error soloVoz equipo').lean(),
     ]);
 
     const porUser = new Map(presences.map(p => [String(p.user), p]));
@@ -1751,6 +1757,7 @@ router.get('/:id/sala/clases/:sid', cargarSesion, async (req, res, next) => {
       sesion:  req.session_,
       mensajes,
       asistencia,
+      transmisiones: transmisiones.map(t => ({ ...t, como: tx.comoTermino(t) })),
       presentes: asistencia.filter(a => a.presente).length,
       // Una clase purgada conserva su asistencia pero ya no su conversación (3 meses,
       // cleanup-rooms.js). Distinguir "no hay mensajes" de "los mensajes ya no están" evita

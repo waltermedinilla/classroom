@@ -928,6 +928,25 @@ router.get('/monitor/transmisiones', async (req, res) => {
   res.json(datos || { sinMedios: true });
 });
 
+// Cómo terminaron las transmisiones de los últimos 7 días (specs/transmision-como-termino.spec.md,
+// D4). Lee la base, no la memoria del proceso de medios (RN-4): sobrevive a los reinicios.
+router.get('/monitor/transmisiones/semana', async (req, res) => {
+  try {
+    const Transmision = require('../models/Transmision');
+    const { resumenComoTermino, filaDeTransmision } = require('../services/transmisionResumen');
+    const desde = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const lista = await Transmision.find({ iniciadaAt: { $gte: desde } })
+      .sort({ iniciadaAt: -1 }).limit(500)
+      .select('iniciadaAt terminadaAt cerradaPor error equipo soloVoz docenteNombre course')
+      .populate({ path: 'course', select: 'name division', populate: { path: 'division', select: 'name' } })
+      .lean();
+    res.json({ resumen: resumenComoTermino(lista), lista: lista.slice(0, 150).map(filaDeTransmision) });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).json({ error: 'No se pudo leer' });
+  }
+});
+
 router.get('/monitor/stats', async (req, res) => {
   try {
     // "Ahora" (2 min) es más ajustado que "activos" (15 min, métrica histórica que ya

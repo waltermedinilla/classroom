@@ -29,7 +29,20 @@ const transmisionSchema = new mongoose.Schema({
   terminadaAt:  { type: Date, default: null },
   // Por qué terminó. 'caida' es la que importa: es la que distingue "la docente cerró" de "se
   // cayó el proceso de medios en el medio de la clase", que son dos conversaciones distintas.
-  cerradaPor:   { type: String, enum: ['docente', 'cierre-sala', 'caida', ''], default: '' },
+  // 'error' (specs/transmision-como-termino.spec.md, D1): falló al arrancar (permiso, cámara
+  // ocupada, sin conexión…). Antes del 2026-11-28 esas quedaban como 'docente'.
+  cerradaPor:   { type: String, enum: ['docente', 'cierre-sala', 'caida', 'error', ''], default: '' },
+  // Qué falló, cuando cerradaPor es 'error'. `nombre` es el tipo de error del navegador (o
+  // 'conexion' / 'otro'); `mensaje`, su texto recortado. Nada personal.
+  error: {
+    nombre:  { type: String, default: '' },
+    mensaje: { type: String, default: '' },
+  },
+  // Desde qué equipo se transmitió (D3): 'celular' | 'computadora' y el navegador. Solo eso.
+  equipo: {
+    tipo:      { type: String, default: '' },
+    navegador: { type: String, default: '' },
+  },
 
   // Medición. Se acumula desde el proceso de medios y se vuelca al cerrar.
   picoEspectadores:   { type: Number, default: 0 },

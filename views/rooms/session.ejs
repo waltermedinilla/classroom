@@ -28,6 +28,19 @@
         <% } else { %> · <strong style="color:#137333">en vivo</strong><% } %>
       </p>
 
+      <%# Las transmisiones de esta clase y cómo terminó cada una
+          (specs/transmision-como-termino.spec.md, D4). Una falla se marca en naranja. %>
+      <% if (typeof transmisiones !== 'undefined' && transmisiones.length) { %>
+        <div style="margin:0 0 16px;display:flex;flex-direction:column;gap:4px">
+          <% transmisiones.forEach(t => { const seg = t.terminadaAt ? Math.round((new Date(t.terminadaAt) - new Date(t.iniciadaAt)) / 1000) : null; %>
+            <div style="font-size:13px;color:<%= t.cerradaPor === 'error' ? '#b45309' : 'var(--text-secondary)' %>">
+              <span class="material-symbols-outlined" style="font-size:16px;vertical-align:-3px"><%= t.soloVoz ? 'record_voice_over' : 'videocam' %></span>
+              <%= t.soloVoz ? 'Habló' : 'Transmitió' %> desde las <%= fmt.hora(t.iniciadaAt) %><% if (seg != null) { %>, <%= seg < 60 ? seg + ' s' : Math.round(seg / 60) + ' min' %><% } else { %> · en curso<% } %><% if (t.como) { %> · <%= t.como %><% } %><% if (t.equipo && t.equipo.tipo) { %> · desde <%= t.equipo.tipo %> (<%= t.equipo.navegador %>)<% } %>
+            </div>
+          <% }) %>
+        </div>
+      <% } %>
+
       <div style="display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap">
         <a class="btn btn-outline" href="/courses/<%= course._id %>/sala/clases/<%= sesion._id %>/export?tipo=asistencia">
           <span class="material-symbols-outlined" style="font-size:18px;vertical-align:-4px">download</span>
