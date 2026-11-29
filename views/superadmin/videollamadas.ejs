@@ -195,7 +195,7 @@
           const f = []; if (cl.fuentes.camara) f.push('cámara'); if (cl.fuentes.pantalla) f.push('pantalla'); if (cl.fuentes.micro) f.push('micrófono');
           if (f.length) a.appendChild(el('span', 'vl-chip gris', f.join(' + ')));
           a.appendChild(el('br'));
-          a.appendChild(el('span', 'vl-m', 'desde ' + hora(cl.desde) + ' (' + cl.minutos + ' min) · ' + cl.mirando + (cl.reconectando ? ' esperando' : ' mirando') + (cl.equipo ? ' · ' + cl.equipo : '')));
+          a.appendChild(el('span', 'vl-m', 'desde ' + hora(cl.desde) + ' (' + cl.minutos + ' min) · ' + cl.mirando + (cl.reconectando ? ' esperando' : ' mirando') + (cl.modoCamaras === 'docente' ? ' · ' + cl.camarasAlumnos + ' con cámara' : '') + (cl.equipo ? ' · ' + cl.equipo : '')));
           c.appendChild(a);
         });
         const e = $('vlEspera'); e.textContent = '';

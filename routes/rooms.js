@@ -1473,6 +1473,45 @@ router.post('/:id/sala/transmision/cupo/salir', async (req, res, next) => {
 });
 
 // POST /courses/:id/sala/transmision/cerrar
+// ── Cámaras de los alumnos (specs/camaras-alumnos.spec.md, fase 1) ─────────────────────
+
+// POST /courses/:id/sala/transmision/camaras — el docente que transmite elige el modo:
+// { modo: 'apagadas' | 'docente' }. Al apagarlas se cierran todas en el acto.
+router.post('/:id/sala/transmision/camaras', async (req, res, next) => {
+  try {
+    if (exigirModulo(req, res)) return;
+    const session = await sesionAbierta(req.course._id);
+    if (!session || !session.transmision?.activa) return fallar(req, res, 409, 'No hay una transmisión al aire.');
+    const ctx = ctxTx(req);
+    if (!tx.puedeCambiarCamaras(session, ctx)) return fallar(req, res, 403, 'No podés cambiar las cámaras de esta clase.');
+    const modo = req.body?.modo === 'docente' ? 'docente' : 'apagadas';
+    await RoomSession.updateOne({ _id: session._id, 'transmision.activa': true }, {
+      $set: { 'transmision.camaras': modo, ...(modo === 'apagadas' ? { 'transmision.camarasApagadas': [] } : {}) },
+    });
+    if (modo === 'apagadas') await medios.camaras(session._id, null);
+    logAudit(req, 'tx.camaras', [{ type: 'course', id: req.course._id, name: req.course.name }],
+      { sessionId: String(session._id), modo });
+    res.json({ ok: true, modo });
+  } catch (err) { next(err); }
+});
+
+// POST /courses/:id/sala/transmision/camaras/apagar/:uid — el docente le apaga la cámara a un
+// alumno (D2). No la puede volver a prender en esta transmisión.
+router.post('/:id/sala/transmision/camaras/apagar/:uid', async (req, res, next) => {
+  try {
+    if (exigirModulo(req, res)) return;
+    if (!mongoose.isValidObjectId(req.params.uid)) return fallar(req, res, 400, 'Alumno inválido.');
+    const session = await sesionAbierta(req.course._id);
+    if (!session || !session.transmision?.activa) return fallar(req, res, 409, 'No hay una transmisión al aire.');
+    if (!tx.puedeCambiarCamaras(session, ctxTx(req))) return fallar(req, res, 403, 'No podés cambiar las cámaras de esta clase.');
+    await RoomSession.updateOne({ _id: session._id }, { $addToSet: { 'transmision.camarasApagadas': req.params.uid } });
+    await medios.camaras(session._id, req.params.uid);
+    logAudit(req, 'tx.camara_apagada', [{ type: 'course', id: req.course._id, name: req.course.name }],
+      { sessionId: String(session._id), alumno: req.params.uid });
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
 // ── Encuesta al terminar (specs/transmision-encuesta.spec.md) ───────────────────────────
 const encuestaTx = require('../services/transmisionEncuesta');
 
@@ -1620,6 +1659,8 @@ router.post('/:id/sala/transmision/ticket', async (req, res, next) => {
       rol: u.role || '',
       emitir,
       video,
+      // La cámara del alumno para el docente (specs/camaras-alumnos.spec.md).
+      ...(tx.puedeCamaraAlumno(session, ctx) ? { camara: true } : {}),
     }, process.env.JWT_SECRET, { expiresIn: TICKET_TTL_S });
 
     const soloVoz = session.transmision?.soloVoz === true;

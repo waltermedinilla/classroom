@@ -35,6 +35,10 @@
     // Transmisión fantasma (specs/transmision-reconexion.spec.md, D2): desde cuándo el que
     // emite perdió la conexión, y cuánto se insiste (lo mismo que espera el servidor).
     perdidaAt: 0,
+    // Cámaras de los alumnos (specs/camaras-alumnos.spec.md). El docente: id del productor →
+    // { uid, nom }. El alumno: su propia cámara { productor, pista }.
+    mosaicoInfo: new Map(),
+    miCamara: null,
     graciaMs: 2 * 60 * 1000,
     capa: '360p',
     mirando: false,
@@ -176,7 +180,16 @@
     const esperando = enEspera.get(m.t);
     if (esperando) { enEspera.delete(m.t); return esperando(m); }
 
-    if (m.t === 'productorNuevo') return consumir(m.id, m.fuente).catch(() => {});
+    if (m.t === 'productorNuevo') {
+      if (m.fuente === 'alumno-mosaico') S.mosaicoInfo.set(m.id, { uid: m.uid, nom: m.nom || '' });
+      return consumir(m.id, m.fuente).catch(() => {});
+    }
+    // Cámaras de los alumnos: el docente me la apagó, apagó las cámaras, o ya no tengo permiso.
+    if (m.t === 'camaraApagada') {
+      soltarMiCamara();
+      aviso(m.motivo === 'docente' ? 'Tu profe apagó tu cámara.' : m.motivo === 'modo' ? 'Tu profe apagó las cámaras.' : '', m.motivo === 'docente' ? 'atencion' : '');
+      return undefined;
+    }
     if (m.t === 'productorSeFue') return sacarPista(m.id);
 
     if (m.t === 'capaCambiada') {
@@ -341,6 +354,12 @@
     // voces que ya estén en la sala; las que lleguen después vienen por 'productorNuevo'.
     for (const p of bienvenida.productores || []) {
       if (p.kind === 'audio') await consumir(p.id).catch(() => {});
+      // Las cámaras de los alumnos que ya estaban prendidas (specs/camaras-alumnos.spec.md), y la
+      // del alumno con la palabra.
+      else if (p.fuente === 'alumno-mosaico' || p.fuente === 'alumno-camara') {
+        if (p.fuente === 'alumno-mosaico') S.mosaicoInfo.set(p.id, { uid: p.uid, nom: p.nom || '' });
+        await consumir(p.id, p.fuente).catch(() => {});
+      }
     }
 
     pintar();
@@ -472,8 +491,9 @@
       transportId: t.id, producerId, rtpCapabilities: S.device.rtpCapabilities,
     }, 'consumiendo');
 
-    // Quien emite solo escucha VOCES: no tiene dónde ni para qué pintar un video.
-    if (!S.mirando && parametros.kind !== 'audio') return;
+    // Quien emite escucha VOCES y ve las cámaras de los alumnos (la del alumno con la palabra y
+    // las del mosaico, specs/camaras-alumnos.spec.md). Ningún otro video.
+    if (!S.mirando && parametros.kind !== 'audio' && fuente !== 'alumno-camara' && fuente !== 'alumno-mosaico') return;
 
     const c = await t.consume(parametros);
     S.consumidores.set(producerId, c);
@@ -566,8 +586,57 @@
 
     S.pistas.delete(producerId);
     S.fuentes.delete(producerId);
+    S.mosaicoInfo.delete(producerId);
     repintarVideos();
     pintar();
+  }
+
+  // ── Mi cámara para el docente (alumno) — specs/camaras-alumnos.spec.md ──────
+  //
+  // La prende SOLO el alumno con su clic (D2). Miniatura chica: 240x135, 15 cuadros, 110 kbps.
+  // El servidor la deja publicar solo si el ticket dice `camara` y se la manda solo al docente.
+  let prendiendo = null;
+  function prenderMiCamara() {
+    if (S.miCamara) return Promise.resolve();
+    if (prendiendo) return prendiendo;
+    prendiendo = (async () => {
+      if (!S.mirando) await empezarAMirar();
+      const { ticket } = await pedirTicket();
+      const r = await pedir('hola', { ticket }, 'permisos');
+      if (r.camara !== true) throw new Error('Tu profe no activó las cámaras');
+      const t = await transporteDeEnvio();
+      const cam = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 240 }, height: { ideal: 135 }, frameRate: { ideal: 15, max: 15 } } });
+      const pista = cam.getVideoTracks()[0];
+      try {
+        const productor = await t.produce({ track: pista, encodings: [{ maxBitrate: 110000 }], appData: { fuente: 'alumno-mosaico' } });
+        S.miCamara = { productor, pista };
+      } catch (e) { pista.stop(); throw e; }
+      pista.addEventListener('ended', () => apagarMiCamara());
+      pintar();
+    })();
+    return prendiendo.finally(() => { prendiendo = null; });
+  }
+  // Suelta lo local (cuando el servidor ya la apagó o se cortó la conexión).
+  function soltarMiCamara() {
+    const c = S.miCamara;
+    if (!c) return;
+    S.miCamara = null;
+    try { c.productor.close(); } catch (e) {}
+    try { c.pista.stop(); } catch (e) {}
+    pintar();
+  }
+  // El alumno la apaga: se le avisa al servidor y se suelta.
+  function apagarMiCamara() {
+    const c = S.miCamara;
+    if (c && S.ws && S.ws.readyState === WebSocket.OPEN) {
+      try { mandar({ t: 'cerrarProductor', producerId: c.productor.id }); } catch (e) {}
+    }
+    soltarMiCamara();
+  }
+  // Para el docente: las cámaras de los alumnos que está recibiendo.
+  function mosaicos() {
+    return [...S.mosaicoInfo.entries()].filter(([id]) => S.pistas.has(id))
+      .map(([id, info]) => ({ id, uid: info.uid, nom: info.nom, pista: S.pistas.get(id) }));
   }
 
   // ── La palabra (alumno) — specs/sala-palabra-alumno.spec.md ─────────────────
@@ -732,6 +801,8 @@
   function limpiar(cerrarWs = true) {
     soltarMicrofono();
     soltarLaPalabra();
+    soltarMiCamara();
+    S.mosaicoInfo.clear();
     for (const p of S.productores.values()) {
       try { p.track?.stop(); } catch (e) {}
       try { p.close(); } catch (e) {}
@@ -816,6 +887,7 @@
     }
 
     // El modo dibujo se entera acá de que se dejó de compartir o de emitir (DB4.5).
+    if (window.TxMosaico) { try { window.TxMosaico.repintar(); } catch (e) { /* el mosaico no rompe la transmisión */ } }
     if (typeof window.Transmision?.alPintar === 'function') {
       try { window.Transmision.alPintar(); } catch (e) { /* el dibujo no rompe la transmisión */ }
     }
@@ -833,6 +905,9 @@
     estoyEmitiendo: () => S.emitiendo,
     estoyHablando:  () => S.hablando,
     tomarLaPalabra, soltarLaPalabra,
+    prenderMiCamara, apagarMiCamara, mosaicos,
+    tengoLaCamara:  () => !!S.miCamara,
+    miCamaraPista:  () => (S.miCamara ? S.miCamara.pista : null),
     tengoLaPalabra: () => !!S.palabra || !!S.tomando,
     tengoMicrofono: () => !!S.voz,
     tieneProductor: (c) => S.productores.has(c),

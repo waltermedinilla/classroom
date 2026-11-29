@@ -44,6 +44,14 @@ const CAPA_MAXIMA_EMISOR = '360p';
 // gobernador en 180p o en solo audio la esquina queda vacía y se ve solo la pantalla.
 const CAMARA_CHICA_MBPS = 0.125;
 
+// Cámaras de los alumnos (specs/camaras-alumnos.spec.md). Cada alumno sube una miniatura de
+// 240x135 a 15 cuadros, ~110 kbps. En "Solo yo las veo" la recibe solo el docente: cuesta eso
+// por cámara prendida. Máximo de cámaras por clase: las de una clase grande.
+const MOSAICO_MBPS = 0.11;
+const MOSAICO_KBPS_MAX = 110;
+const MOSAICO_MAX_POR_CLASE = 40;
+const FUENTE_MOSAICO = 'alumno-mosaico';
+
 // Red de seguridad, NO el gobernador. El gobernador raciona ancho de banda (ver media/aforo.js);
 // esto solo ataja un desborde raro —un bucle que abre salas, un script suelto— antes de que se
 // coma el puerto. Con la escuela entera transmitiendo no se llega ni cerca.
@@ -294,6 +302,7 @@ const mbpsDeCapa = (capa) => (capa === 'voz' ? MBPS_VOZ : (CAPAS_BY_ID[capa]?.mb
 module.exports = {
   detectarIp, ipsCandidatas,
   PRESUPUESTO_MBPS, CAPAS, CAPAS_BY_ID, CAPA_MAXIMA_EMISOR, CAMARA_CHICA_MBPS, MAX_CLASES,
+  MOSAICO_MBPS, MOSAICO_KBPS_MAX, MOSAICO_MAX_POR_CLASE, FUENTE_MOSAICO,
   CUPO_ACTIVO, CAPACIDAD_MBPS, PARTE_VIDEO, presupuestoConfigurado, CUPO,
   TICKET_TTL_S, PALABRA_INACTIVA_MS,
   MAX_VOCES, MAX_PULSACION_MS, VOZ_MAX_BITRATE, VOZ_PTIME, VOZ_KBPS_POR_VOZ, VOZ_KBPS_TIPICO,

@@ -126,6 +126,31 @@ function datosDelTicket(session, ctx) {
   return NADA;
 }
 
+// ── Cámaras de los alumnos (specs/camaras-alumnos.spec.md) ─────────────────────
+//
+// ¿Este alumno puede tener la cámara prendida para que lo vea el docente? La decide el modo de
+// la clase, el permiso de la escuela, y que el docente no se la haya apagado. Va en el ticket
+// (`camara`); el proceso de medios no deja publicar la cámara sin eso.
+function puedeCamaraAlumno(session, ctx) {
+  if (!session || !ctx.esAlumno) return false;
+  const t = tx(session);
+  if (!t.activa || t.soloVoz === true) return false;
+  if ((t.camaras || 'apagadas') !== 'docente') return false;
+  if (ctx.alumnos && (ctx.alumnos.camara === false || ctx.alumnos.bloqueados.includes(String(ctx.userId)))) return false;
+  if ((t.camarasApagadas || []).some(id => String(id) === String(ctx.userId))) return false;
+  return true;
+}
+
+// ¿Puede el docente activar "Solo yo las veo"? Quien transmite, en una transmisión con video, en
+// una escuela que permite la cámara de los alumnos.
+function puedeCambiarCamaras(session, ctx) {
+  if (!session || !ctx.esGestor) return false;
+  const t = tx(session);
+  if (!t.activa || t.soloVoz === true) return false;
+  if (!puedeEmitir(session, ctx)) return false;
+  return !ctx.alumnos || ctx.alumnos.camara !== false;
+}
+
 // ── La cola de manos ─────────────────────────────────────────────────────────
 //
 // Todas devuelven un array NUEVO: son puras, y así el llamador decide si guarda o no.
@@ -197,6 +222,13 @@ function estadoParaCliente(session, ctx, extra = {}) {
     puedoVer:    puedeVer(session, ctx),
     // Para el docente: ¿puede darle la palabra con cámara? (specs/videollamadas-permisos.spec.md)
     alumnosCamara: !ctx.alumnos || ctx.alumnos.camara !== false,
+    // Cámaras de los alumnos (specs/camaras-alumnos.spec.md).
+    camaras: {
+      modo: activa ? (t.camaras || 'apagadas') : 'apagadas',
+      puedoCambiar: puedeCambiarCamaras(session, ctx),
+      puedoPrender: puedeCamaraAlumno(session, ctx),
+      meLaApagaron: !!(ctx.esAlumno && (t.camarasApagadas || []).some(id => String(id) === String(ctx.userId))),
+    },
     puedoEmitir: puedeEmitir(session, ctx),
 
     // Hablar. Mismo criterio que `puedoEmitir`: calculado con la MISMA función que decide el
@@ -312,6 +344,8 @@ async function abrir(session, course, docente, { espectadores = 0, clases = 0, m
       'transmision.activa':       true,
       'transmision.iniciadaAt':   new Date(),
       'transmision.docente':      docente._id,
+      'transmision.camaras':        'apagadas',
+      'transmision.camarasApagadas': [],
       'transmision.sinEmisorDesde': null,
       // El micrófono y la CÁMARA arrancan prendidos y la pantalla apagada (C1 de
       // specs/transmision-camara-primero.spec.md, que reemplazó a D6 tras la prueba real del
@@ -470,7 +504,7 @@ module.exports = {
   puedeEmitir, puedeVer, puedeLevantarMano, estaSilenciado, puedeHablar, datosDelTicket,
   levantarMano, bajarMano, siguienteEnLaCola, tieneLaMano,
   porQueNoLaPalabra, palabraVencida, estadoParaCliente, metricasDeMedios, APAGADA,
-  alumnoSinVoz, equipoDe, motivoDeCierre, comoTermino, ERRORES_CONOCIDOS, TEXTO_ERROR,
+  alumnoSinVoz, puedeCamaraAlumno, puedeCambiarCamaras, equipoDe, motivoDeCierre, comoTermino, ERRORES_CONOCIDOS, TEXTO_ERROR,
   // mongo
   abrir, cerrar, cambiarModo, cambiarVoz, aplicarCapa, guardarManos,
   darLaPalabra, quitarLaPalabra,

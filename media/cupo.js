@@ -9,7 +9,7 @@
 // con la clase ya al aire. Esto decide ANTES de que la clase salga (admitir) y reparte la
 // calidad CLASE POR CLASE, bajando primero a quien menos usa la sala (capasPorClase).
 
-const { CAPAS, CUPO, CAMARA_CHICA_MBPS } = require('../config/transmision');
+const { CAPAS, CUPO, CAMARA_CHICA_MBPS, MOSAICO_MBPS } = require('../config/transmision');
 
 const ORDEN = CAPAS.map(c => c.id);                       // ['360p', '180p', 'audio']
 const MBPS = Object.fromEntries(CAPAS.map(c => [c.id, c.mbps]));
@@ -21,7 +21,8 @@ const contar = (x) => Math.max(0, Number(x) || 0);
 function costoDeClase(c, capa) {
   const n = contar(c.espectadores);
   const chica = capa === ORDEN[0] ? contar(c.conPantallaYCamara) * CAMARA_CHICA_MBPS : 0;
-  return n * (MBPS[capa] ?? MBPS[ORDEN[0]]) + chica;
+  // Las cámaras de los alumnos que ve el docente (specs/camaras-alumnos.spec.md, D5).
+  return n * (MBPS[capa] ?? MBPS[ORDEN[0]]) + chica + contar(c.mosaicos) * MOSAICO_MBPS;
 }
 
 const total = (clases, capas) => clases.reduce((a, c) => a + costoDeClase(c, capas[c.id]), 0);

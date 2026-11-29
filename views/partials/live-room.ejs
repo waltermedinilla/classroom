@@ -2447,6 +2447,8 @@
   }
 
   function pintarTransmision(tx) {
+    // Cámaras de los alumnos (specs/camaras-alumnos.spec.md): se pinta con cada vuelta del poll.
+    if (window.TxMosaico) { try { window.TxMosaico.pintar(tx); } catch (e) { /* no rompe la sala */ } }
     if (!HAY_TX || !tx) return;
 
     // Cerrar la SALA corta la transmisión (RN-1 de transmision-en-vivo); cerrar la transmisión

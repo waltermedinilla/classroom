@@ -13,7 +13,7 @@ const mediasoup = require('mediasoup');
 
 const {
   CODECS, MEDIA_WORKERS, RTC_MIN_PORT, RTC_MAX_PORT,
-  RTC_LISTEN_IP, RTC_ANNOUNCED_IP,
+  RTC_LISTEN_IP, RTC_ANNOUNCED_IP, FUENTE_MOSAICO,
 } = require('../config/transmision');
 const { planDeVideo } = require('./aforo');
 
@@ -165,6 +165,11 @@ async function crearConsumidor(sala, transporte, producerId, rtpCapabilities) {
 // ejecuta. Una cámara con pantalla al lado es la cámara CHICA y va en la capa baja.
 async function aplicarCapaA(sala, c, capa) {
   if (c.kind !== 'video' || c.closed) return;
+  // La cámara de un alumno no tiene capas: se ve, salvo cuando la sala está en solo audio.
+  if (c.appData?.fuente === FUENTE_MOSAICO) {
+    try { if ((capa || sala.capaVigente) === 'audio') await c.pause(); else await c.resume(); } catch (e) { /* cerrado */ }
+    return;
+  }
   const plan = planDeVideo({
     fuente: c.appData?.fuente || '',
     hayPantalla: hayFuente(sala, 'pantalla'),
@@ -184,10 +189,20 @@ async function aplicarCapa(sala, capa) {
 // Los productores al aire como los ve el navegador, CON su fuente: es lo que viaja en el
 // 'bienvenido'. Sin la fuente, quien entra tarde no sabe cuál pista es la pantalla y cuál la
 // cámara (C2 de specs/transmision-camara-primero.spec.md).
-function describirProductores(sala) {
+// ⭐ Las cámaras de los alumnos (fuente 'alumno-mosaico') solo se le describen al docente que
+// transmite: a un alumno ni siquiera se le dice que existen (specs/camaras-alumnos.spec.md, RN).
+function describirProductores(sala, { paraEmisor = false } = {}) {
   return [...sala.productores.values()]
-    .filter(p => !p.closed)
-    .map(p => ({ id: p.id, kind: p.kind, fuente: p.appData?.fuente || '' }));
+    .filter(p => !p.closed && (paraEmisor || p.appData?.fuente !== FUENTE_MOSAICO))
+    .map(p => ({ id: p.id, kind: p.kind, fuente: p.appData?.fuente || '',
+      ...(p.appData?.fuente === FUENTE_MOSAICO ? { uid: p.appData.uid, nom: p.appData.nom || '' } : {}) }));
+}
+
+// Cuántas cámaras de alumnos hay prendidas en la sala.
+function mosaicosEn(sala) {
+  let n = 0;
+  for (const p of sala.productores.values()) if (!p.closed && p.appData?.fuente === FUENTE_MOSAICO) n++;
+  return n;
 }
 
 // ¿Hay al aire un productor de esta fuente en la sala?
@@ -235,6 +250,7 @@ function estado() {
       desdeMs:      Date.now() - s.creadaAt,
       soloVoz:      s.soloVoz,
       alumnosQueHablaron: s.alumnosQueHablaron.size,
+      mosaicos:     mosaicosEn(s),
       rechazadasPorTope:  s.rechazadasPorTope,
     };
   }
@@ -251,6 +267,6 @@ function estado() {
 }
 
 module.exports = {
-  iniciar, salaDe, crearTransporte, crearConsumidor, aplicarCapa, aplicarCapaA, hayFuente, describirProductores,
+  iniciar, salaDe, crearTransporte, crearConsumidor, aplicarCapa, aplicarCapaA, hayFuente, describirProductores, mosaicosEn,
   cerrarSala, estado, salas, workers,
 };

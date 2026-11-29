@@ -103,6 +103,16 @@ async function cerrarVoces(sessionId, uid = null) {
   });
 }
 
+// Cámaras de los alumnos (specs/camaras-alumnos.spec.md): apagar la de un alumno (uid) o todas
+// (null). Mejor esfuerzo.
+async function camaras(sessionId, uid = null) {
+  return pedir('/camaras', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId: String(sessionId), uid: uid ? String(uid) : null }),
+  });
+}
+
 // La palabra (specs/sala-palabra-alumno.spec.md): quién la tiene ahora (null = nadie). El proceso
 // de medios le corta en el acto lo publicado a cualquier otro alumno. Mejor esfuerzo.
 async function palabra(sessionId, uid = null) {
@@ -134,7 +144,7 @@ const estadoDelCupo = () => pedir('/cupo/estado');
 const olvidar = () => { cache = { at: 0, datos: SIN_MEDIOS }; };
 
 module.exports = {
-  estado, espectadoresTotales, espectadoresDeSala, cerrarSala, cerrarVoces, datosDeSala, olvidar, palabra,
+  estado, espectadoresTotales, espectadoresDeSala, cerrarSala, cerrarVoces, datosDeSala, olvidar, palabra, camaras,
   pedirLugar, salirDeLaLista, estadoDelCupo,
   SIN_MEDIOS, CACHE_MS,
 };

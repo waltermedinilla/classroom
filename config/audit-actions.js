@@ -84,6 +84,8 @@ const ACTIONS = {
   'tx.degraded':    { label: 'bajó la calidad por ancho de banda',  icon: 'network_check',   color: '#ea8600', category: 'course' },
   'tx.rejected':    { label: 'rechazó una transmisión por aforo',   icon: 'block',           color: '#ea4335', category: 'course' },
   'tx.espera':      { label: 'quedó en la lista de espera para transmitir', icon: 'hourglass_top', color: '#b45309', category: 'course' },
+  'tx.camaras':       { label: 'cambió las cámaras de los alumnos', icon: 'groups',        color: '#1a73e8', category: 'course' },
+  'tx.camara_apagada': { label: 'le apagó la cámara a un alumno',    icon: 'videocam_off',  color: '#b45309', category: 'course' },
   'tx.retomar':     { label: 'retomó la transmisión después de un corte', icon: 'replay',     color: '#1a73e8', category: 'course' },
   'voz.retomar':    { label: 'retomó "Hablar" después de un corte',  icon: 'replay',          color: '#1a73e8', category: 'course' },
 

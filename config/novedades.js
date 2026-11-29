@@ -49,6 +49,27 @@ const NOVEDADES = [
     ],
   },
   {
+    // Cámaras de los alumnos, fase 1 (specs/camaras-alumnos.spec.md). El botón solo se dibuja
+    // mientras el docente transmite y la escuela permite las cámaras de los alumnos.
+    id: 'camaras-alumnos',
+    desde: '2026-11-29',
+    hasta: null,
+    titulo: 'Ver a tus alumnos en la videollamada',
+    para: 'Docentes que transmiten',
+    roles: ['teacher', 'jefe', 'jefetaller', 'directivo', 'admin', 'superadmin'],
+    modulo: 'transmision',
+    pantalla: /^\/courses\/[0-9a-f]{24}\/?$/,
+    pasos: [
+      {
+        donde: '#txCamarasAlumnos',
+        titulo: 'Ahora podés ver a tus alumnos',
+        texto: 'Con **Cámaras de alumnos → Solo yo las veo**, cada alumno puede prender su cámara '
+             + 'y vos los ves en un mosaico debajo de la clase. Ellos te ven solo a vos. '
+             + 'Tocando la imagen de un alumno le apagás la cámara. No se graba nada.',
+      },
+    ],
+  },
+  {
     // Roles múltiples (specs/roles-multiples.spec.md, D8): solo a quien tiene más de un rol.
     id: 'cambiar-rol',
     desde: '2026-11-29',

@@ -53,6 +53,9 @@ const IDS_NUEVOS = new Set([
   'lrAviso', 'lrClasesAnt', 'lrPresencia', 'txBarra', 'txManoCaja', 'txTurnosTit',
   // Retomar la transmisión después de un corte (specs/transmision-reconexion.spec.md, D3)
   'txRetomar',
+  // Cámaras de los alumnos (specs/camaras-alumnos.spec.md)
+  'txCamarasCaja', 'txCamarasAlumnos', 'txCamarasMenu', 'txMosaico', 'txMosaicoTit', 'txMosaicoGrilla',
+  'txMiCamaraCaja', 'txMiCamaraVista', 'txMiCamaraTexto', 'txMiCamara',
 ]);
 
 // ── CA-1 · disenoEfectivo ────────────────────────────────────────────────────

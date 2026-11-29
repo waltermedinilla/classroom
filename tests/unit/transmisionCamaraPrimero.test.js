@@ -130,7 +130,8 @@ test('CA-3 · describirProductores incluye la fuente y omite los cerrados', () =
 
 test('CA-3 · el servidor de medios usa describirProductores en el bienvenido', () => {
   const src = fs.readFileSync(path.join(raiz, 'media', 'servidor.js'), 'utf8');
-  assert.match(src, /productores:\s*sfu\.describirProductores\(cx\.sala\)/);
+  // Con el filtro de las cámaras de los alumnos (specs/camaras-alumnos.spec.md): solo el emisor las ve.
+  assert.match(src, /productores:\s*sfu\.describirProductores\(cx\.sala, \{ paraEmisor: cx\.esEmisor \}\)/);
 });
 
 // ── CA-4 · la vista ──────────────────────────────────────────────────────────

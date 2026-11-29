@@ -21,6 +21,7 @@ const medicion = require('./medicion');
 const {
   MEDIA_PORT, WS_PATH, MAX_PULSACION_MS, MAX_CLASES,
   CUPO_ACTIVO, CUPO, CAPACIDAD_MBPS, presupuestoConfigurado, GRACIA_MS,
+  FUENTE_MOSAICO, MOSAICO_MAX_POR_CLASE,
 } = require('../config/transmision');
 
 const log = {
@@ -90,6 +91,19 @@ const api = http.createServer((req, res) => {
   // Hablar: volver a "Solo yo hablo" corta a los alumnos EN EL ACTO (H8 de
   // specs/sala-hablar.spec.md). El ticket se verifica al conectar y no en cada paquete, así que
   // sin esto un alumno que ya estaba hablando seguiría hablando hasta que se le venza.
+  if (req.method === 'POST' && req.url === '/camaras') {
+    let cuerpo = '';
+    req.on('data', (c) => { cuerpo += c; if (cuerpo.length > 4096) req.destroy(); });
+    req.on('end', () => {
+      let sessionId, uid;
+      try { ({ sessionId, uid } = JSON.parse(cuerpo || '{}')); }
+      catch (e) { return responder(400, { error: 'cuerpo inválido' }); }
+      const sala = sfu.salas.get(String(sessionId));
+      return responder(200, { ok: true, apagadas: sala ? apagarMosaicos(sala, uid || null, uid ? 'docente' : 'modo') : 0 });
+    });
+    return undefined;
+  }
+
   if (req.method === 'POST' && req.url === '/palabra') {
     let cuerpo = '';
     req.on('data', (c) => { cuerpo += c; if (cuerpo.length > 4096) req.destroy(); });
@@ -200,6 +214,29 @@ function quitarVoz(cx) {
 // "Solo yo hablo": cierra las voces de TODOS los alumnos de la sala. El docente sigue. Esas
 // conexiones pierden el permiso de producir: para volver a hablar necesitan un ticket nuevo,
 // que es donde Express vuelve a decidir (D4).
+// Cámaras de los alumnos (specs/camaras-alumnos.spec.md). Apaga la cámara de un alumno y le
+// avisa por qué: 'docente' (se la apagó su profe), 'modo' (el profe apagó las cámaras) o
+// 'permiso' (su ticket ya no la permite).
+function apagarMosaico(cx, motivo) {
+  const p = cx.mosaico;
+  cx.mosaico = null;
+  if (p && !p.closed) { try { p.close(); } catch (e) {} }
+  enviar(cx.ws, 'camaraApagada', { motivo });
+}
+
+// Express: apagar las cámaras de una clase (uid = un alumno; null = todas).
+function apagarMosaicos(sala, uid = null, motivo = 'modo') {
+  let n = 0;
+  for (const ws of sala.espectadores) {
+    const cx = conexiones.get(ws);
+    if (!cx || !cx.mosaico || cx.mosaico.closed) continue;
+    if (uid && String(cx.ticket?.uid) !== String(uid)) continue;
+    if (uid) cx.camaraMosaico = false;   // el que el profe apagó no la vuelve a prender en esta clase
+    apagarMosaico(cx, motivo); n++;
+  }
+  return n;
+}
+
 // La palabra (specs/sala-palabra-alumno.spec.md). Cierra lo que publicó el alumno con la
 // palabra y le avisa, para que su navegador suelte el micrófono y la cámara en el acto.
 function cortarPalabra(cx) {
@@ -287,6 +324,7 @@ function clasesAlAire({ sinContar = null } = {}) {
     out.push({
       id, espectadores: n,
       conPantallaYCamara: sfu.hayFuente(sala, 'pantalla') && sfu.hayFuente(sala, 'camara') ? n : 0,
+      mosaicos: sfu.mosaicosEn(sala),
       uso30: d.uso30 ?? 0, desde: d.desde ?? sala.creadaAt,
     });
   }
@@ -540,7 +578,12 @@ wss.on('connection', (ws) => {
           const conPalabra = dat.emitir === true && dat.rol === 'student';
           if (cx.conPalabra && !conPalabra) cortarPalabra(cx);
           cx.conPalabra = conPalabra;
-          return enviar(ws, 'permisos', { emitir: dat.emitir, video: dat.video === true });
+          // Cámaras de los alumnos (specs/camaras-alumnos.spec.md): el ticket nuevo dice si puede
+          // tener la cámara prendida. Si ya no, se le apaga.
+          const camara = dat.rol === 'student' && dat.camara === true;
+          if (cx.camaraMosaico && !camara) apagarMosaico(cx, 'permiso');
+          cx.camaraMosaico = camara;
+          return enviar(ws, 'permisos', { emitir: dat.emitir, video: dat.video === true, camara: cx.camaraMosaico === true });
         }
 
         cx.ticket     = dat;
@@ -550,6 +593,8 @@ wss.on('connection', (ws) => {
         cx.esEmisor   = dat.emitir === true && dat.rol !== 'student';
         cx.conPalabra = dat.emitir === true && dat.rol === 'student';
         cx.emiteAudio = dat.emitir === 'audio';
+        // Puede prender su cámara para que lo vea el docente (specs/camaras-alumnos.spec.md).
+        cx.camaraMosaico = dat.rol === 'student' && dat.camara === true;
         cx.sala       = await sfu.salaDe(dat.sid);
 
         if (cx.esEmisor) {
@@ -577,7 +622,8 @@ wss.on('connection', (ws) => {
           capa:   cx.sala.capaVigente || d.capa || '180p',
           // Los productores que YA están al aire, para que un alumno que llega tarde vea la
           // clase que empezó hace veinte minutos sin esperar a que el docente vuelva a publicar.
-          productores: sfu.describirProductores(cx.sala),
+          // Las cámaras de los alumnos solo se le describen al docente (specs/camaras-alumnos.spec.md).
+          productores: sfu.describirProductores(cx.sala, { paraEmisor: cx.esEmisor }),
         });
       }
 
@@ -605,6 +651,35 @@ wss.on('connection', (ws) => {
       }
 
       // ── producir: solo quien el TICKET dice que puede ───────────────────
+      if (m.t === 'producir' && m.fuente === FUENTE_MOSAICO) {
+        // ⭐ La cámara de un alumno para el docente (specs/camaras-alumnos.spec.md). Solo si su
+        // ticket lo permite, solo video, una por alumno, y con un tope por clase.
+        if (!cx.camaraMosaico) return enviar(ws, 'error', { error: 'tu profe no activó las cámaras' });
+        if (m.kind !== 'video') return enviar(ws, 'error', { error: 'solo la cámara' });
+        if (cx.mosaico && !cx.mosaico.closed) return enviar(ws, 'error', { error: 'tu cámara ya está prendida' });
+        if (sfu.mosaicosEn(cx.sala) >= MOSAICO_MAX_POR_CLASE) return enviar(ws, 'error', { error: 'ya hay demasiadas cámaras prendidas en la clase' });
+        const tr = cx.sala.transportes.get(m.transportId);
+        if (!tr || !cx.transportes.has(m.transportId)) return enviar(ws, 'error', { error: 'transporte desconocido' });
+        const p = await tr.produce({
+          kind: 'video', rtpParameters: m.rtpParameters,
+          appData: { uid: cx.ticket.uid, nom: cx.ticket.nom || '', fuente: FUENTE_MOSAICO },
+        });
+        cx.mosaico = p;
+        cx.sala.productores.set(p.id, p);
+        const alSalir = () => {
+          if (!cx.sala.productores.has(p.id)) return;
+          cx.sala.productores.delete(p.id);
+          if (cx.sala.emisor) enviar(cx.sala.emisor, 'productorSeFue', { id: p.id });
+          revisarAforo().catch(() => {});
+        };
+        p.on('transportclose', alSalir);
+        p.observer.on('close', alSalir);
+        // Solo al docente que transmite: a ningún alumno se le avisa que existe.
+        if (cx.sala.emisor) enviar(cx.sala.emisor, 'productorNuevo', { id: p.id, kind: 'video', fuente: FUENTE_MOSAICO, uid: cx.ticket.uid, nom: cx.ticket.nom || '' });
+        revisarAforo().catch(() => {});
+        return enviar(ws, 'produciendo', { id: p.id, kind: 'video', pausado: false });
+      }
+
       if (m.t === 'producir') {
         // ⭐ Acá se apoya toda la seguridad de la feature. El navegador puede pedir lo que
         // quiera; lo que decide es el ticket que firmó Express, y un alumno sin la palabra
@@ -712,6 +787,11 @@ wss.on('connection', (ws) => {
 
       // ── consumir ────────────────────────────────────────────────────────
       if (m.t === 'consumir') {
+        // ⭐ La cámara de un alumno solo la consume el docente que transmite (specs/camaras-alumnos.spec.md).
+        const prod = cx.sala.productores.get(m.producerId);
+        if (prod && prod.appData?.fuente === FUENTE_MOSAICO && cx.sala.emisor !== ws) {
+          return enviar(ws, 'error', { error: 'no se puede consumir ese flujo' });
+        }
         const tr = cx.sala.transportes.get(m.transportId);
         if (!tr || !cx.transportes.has(m.transportId)) {
           return enviar(ws, 'error', { error: 'transporte desconocido' });

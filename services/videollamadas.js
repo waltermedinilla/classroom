@@ -82,6 +82,8 @@ function clasesAhora(sesiones = [], abiertas = [], video = null, cupo = null, ah
       docente: reg.docenteNombre || '', materia: materiaDe(reg.course || s.course),
       desde: t.iniciadaAt, minutos: t.iniciadaAt ? Math.round((ahora - new Date(t.iniciadaAt)) / 60000) : 0,
       mirando: sala ? sala.espectadores : 0, soloVoz: !!t.soloVoz,
+      // Cámaras de los alumnos prendidas (specs/camaras-alumnos.spec.md).
+      camarasAlumnos: sala ? (sala.mosaicos || 0) : 0, modoCamaras: t.camaras || 'apagadas',
       fuentes: { micro: !!t.micro, pantalla: !!t.pantalla, camara: !!t.camara },
       capa: t.soloVoz ? 'voz' : (capas.get(id) || t.capaMax || '360p'),
       reconectando: desde ? { quedanSeg: Math.max(0, Math.round((desde + GRACIA_MS - ahora.getTime()) / 1000)) } : null,

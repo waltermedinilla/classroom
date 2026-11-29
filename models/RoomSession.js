@@ -135,6 +135,12 @@ const roomSessionSchema = new mongoose.Schema({
     palabraDesde:  { type: Date,    default: null },
     palabraCamara: { type: Boolean, default: false },
 
+    // Cámaras de los alumnos (specs/camaras-alumnos.spec.md). 'apagadas' (como siempre) o
+    // 'docente' ("Solo yo las veo": las ve solo el docente). `camarasApagadas`: los alumnos a los
+    // que el docente les apagó la cámara en ESTA transmisión; no la vuelven a prender.
+    camaras:         { type: String, enum: ['apagadas', 'docente'], default: 'apagadas' },
+    camarasApagadas: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+
     // Cola de manos levantadas, EN ORDEN DE LLEGADA. Es un array y no un Set ni un campo en
     // RoomPresence justamente porque el orden ES el dato: "quién levantó la mano primero" es
     // la pregunta que hace el docente, y es lo que Meet no sabe contestar.
