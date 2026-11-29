@@ -88,12 +88,58 @@
   window.addEventListener('resize', cerrarMenu);
 
   // ── El docente: el mosaico ─────────────────────────────────────────────────────────────
+  // Se ve en uno de dos lugares: debajo de la clase (de entrada) o adentro del cuadro, en vez de
+  // la cámara del docente (el botón "Ver a mis alumnos", al lado de "Compartir pantalla").
+  let enCuadro = false;
+  try { enCuadro = sessionStorage.getItem('txmEnCuadro') === '1'; } catch (e) { /* sin storage */ }
+  function ponerEnCuadro(si) {
+    enCuadro = !!si;
+    try { sessionStorage.setItem('txmEnCuadro', enCuadro ? '1' : '0'); } catch (e) { /* sin storage */ }
+    pagina = 0;
+    pintarMosaico();
+  }
+
+  // El botón del cuadro, a la izquierda de los otros botones chicos que estén a la vista
+  // ("Compartir pantalla" y, si se está compartiendo, "Dibujar").
+  function pintarBotonCuadro(ver) {
+    const b = $('txVerAlumnos');
+    if (!b) return;
+    b.style.display = ver ? '' : 'none';
+    if (!ver) return;
+    b.textContent = '';
+    b.appendChild(el('span', 'material-symbols-outlined', enCuadro ? 'videocam' : 'grid_view'));
+    b.appendChild(el('span', 'tx-chico-texto', enCuadro ? 'Ver mi cámara' : 'Ver a mis alumnos'));
+    b.title = enCuadro ? 'Volver a tu cámara' : 'Ver las cámaras de tus alumnos en el cuadro';
+    b.classList.toggle('activo', enCuadro);
+    b.setAttribute('aria-pressed', enCuadro ? 'true' : 'false');
+    let derecha = 10;
+    for (const v of document.querySelectorAll('#txCuadro .tx-chico-btn:not(.txm-ver)')) {
+      if (v.style.display !== 'none' && v.offsetWidth) derecha += v.offsetWidth + 8;
+    }
+    b.style.right = derecha + 'px';
+  }
+
   function pintarMosaico() {
-    const caja = $('txMosaico');
-    if (!caja) return;
+    const abajo = $('txMosaico'), cuadro = $('txMosaicoCuadro');
+    if (!abajo) return;
     const ver = !!(tx && tx.activa && tx.camaras && tx.camaras.modo === 'docente' && T.estoyEmitiendo());
-    caja.style.display = ver ? '' : 'none';
+    pintarBotonCuadro(ver);
+    const enElCuadro = ver && enCuadro && !!cuadro;
+    abajo.style.display = ver && !enElCuadro ? '' : 'none';
+    if (cuadro) cuadro.style.display = enElCuadro ? '' : 'none';
     if (!ver) { for (const v of videos.values()) v.srcObject = null; videos.clear(); return; }
+    // El cuadro arma su título y su grilla la primera vez.
+    if (enElCuadro && !cuadro.firstChild) {
+      const t = el('div', 'txm-tit'); t.id = 'txMosaicoCuadroTit';
+      const g = el('div', 'txm-grilla'); g.id = 'txMosaicoCuadroGrilla';
+      cuadro.appendChild(t); cuadro.appendChild(g);
+    }
+    const tit = enElCuadro ? $('txMosaicoCuadroTit') : $('txMosaicoTit');
+    const grilla = enElCuadro ? $('txMosaicoCuadroGrilla') : $('txMosaicoGrilla');
+    // La otra grilla queda vacía: un <video> no puede estar en dos lugares.
+    const otra = enElCuadro ? $('txMosaicoGrilla') : $('txMosaicoCuadroGrilla');
+    if (otra) otra.textContent = '';
+
     const lista = (T.mosaicos ? T.mosaicos() : []).sort((a, b) => {
       const ha = tx.palabra && String(tx.palabra.uid) === String(a.uid) ? 0 : 1;
       const hb = tx.palabra && String(tx.palabra.uid) === String(b.uid) ? 0 : 1;
@@ -101,10 +147,9 @@
     });
     const paginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
     if (pagina >= paginas) pagina = paginas - 1;
-    const tit = $('txMosaicoTit');
     tit.textContent = '';
     tit.appendChild(el('b', '', 'Tu clase'));
-    tit.appendChild(el('span', '', lista.length + (lista.length === 1 ? ' con cámara' : ' con cámara') + (tx.espectadores ? ' de ' + tx.espectadores + ' conectados' : '')));
+    tit.appendChild(el('span', '', lista.length + ' con cámara' + (tx.espectadores ? ' de ' + tx.espectadores + ' conectados' : '')));
     if (paginas > 1) {
       const nav = el('span', 'txm-pag');
       const ant = el('button', '', '‹'); ant.type = 'button'; ant.disabled = pagina === 0; ant.onclick = () => { pagina--; pintarMosaico(); };
@@ -112,20 +157,24 @@
       nav.appendChild(ant); nav.appendChild(el('span', '', (pagina + 1) + ' de ' + paginas)); nav.appendChild(sig);
       tit.appendChild(nav);
     }
-    const grilla = $('txMosaicoGrilla');
+    const enPagina = lista.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA);
+    // En el cuadro, las columnas se eligen para que los cuadros llenen el 16:9 sin sobrar:
+    // 1 → 1, 2-4 → 2, 5-9 → 3, 10-12 → 4.
+    const n = enPagina.length;
+    if (enElCuadro) grilla.style.setProperty('--cols', n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4);
     grilla.textContent = '';
     const enPantalla = new Set();
     if (!lista.length) {
       grilla.appendChild(el('div', 'txm-vacio', 'Todavía nadie prendió la cámara. A cada alumno le apareció la pregunta; la prende quien quiere.'));
     }
-    for (const m of lista.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA)) {
+    for (const m of enPagina) {
       enPantalla.add(m.id);
       const tile = el('button', 'txm-tile' + (tx.palabra && String(tx.palabra.uid) === String(m.uid) ? ' habla' : ''));
       tile.type = 'button';
       tile.title = 'Apagar la cámara de ' + m.nom;
       let v = videos.get(m.id);
       if (!v) { v = el('video'); v.autoplay = true; v.muted = true; v.playsInline = true; videos.set(m.id, v); }
-      if (!v.srcObject || v.srcObject.getVideoTracks()[0] !== m.pista) { v.srcObject = new MediaStream([m.pista]); v.play().catch(() => {}); }
+      if (!v.srcObject || v.srcObject.getVideoTracks()[0] !== m.pista) { v.srcObject = new MediaStream([m.pista]); }
       tile.appendChild(v);
       tile.appendChild(el('span', 'txm-nom', m.nom));
       tile.addEventListener('click', async () => {
@@ -134,10 +183,17 @@
         if (!r.ok) { const d = await r.json().catch(() => ({})); alert(d.error || 'No se pudo apagar.'); }
       });
       grilla.appendChild(tile);
+      v.play().catch(() => {});   // al mover un <video> de lugar el navegador lo pausa
     }
     // Los que salieron de la página no se dejan reproduciendo.
     for (const [id, v] of videos) if (!enPantalla.has(id)) { v.srcObject = null; videos.delete(id); }
   }
+
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('#txVerAlumnos')) { ponerEnCuadro(!enCuadro); return; }
+    // Si el docente se pone a dibujar sobre la pantalla, vuelve a ver la pantalla.
+    if (enCuadro && e.target.closest('#txCuadro .txd-btn')) ponerEnCuadro(false);
+  });
 
   // ── El alumno: la pregunta, su botón y su vista previa ─────────────────────────────────
   function clavePregunta() { return 'txmPreg:' + BASE + ':' + (tx && tx.desde ? tx.desde : ''); }

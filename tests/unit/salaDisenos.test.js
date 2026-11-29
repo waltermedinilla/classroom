@@ -55,7 +55,7 @@ const IDS_NUEVOS = new Set([
   'txRetomar',
   // Cámaras de los alumnos (specs/camaras-alumnos.spec.md)
   'txCamarasCaja', 'txCamarasAlumnos', 'txCamarasMenu', 'txMosaico', 'txMosaicoTit', 'txMosaicoGrilla',
-  'txMiCamaraCaja', 'txMiCamaraVista', 'txMiCamaraTexto', 'txMiCamara',
+  'txMiCamaraCaja', 'txMiCamaraVista', 'txMiCamaraTexto', 'txMiCamara', 'txMosaicoCuadro', 'txVerAlumnos',
 ]);
 
 // ── CA-1 · disenoEfectivo ────────────────────────────────────────────────────

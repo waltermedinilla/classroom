@@ -218,6 +218,13 @@
         <span class="tx-chico-texto">Compartir pantalla</span>
       </button>
     <% } %>
+    <% if (esGestor) { %>
+      <%# Cámaras de los alumnos: la cuadrícula ocupa el cuadro en vez de la cámara del docente.
+          El botón va al lado de "Compartir pantalla". Lo maneja transmision-mosaico.js. %>
+      <div class="txm-encuadro" id="txMosaicoCuadro" style="display:none"></div>
+      <button type="button" class="tx-chico-btn txm-ver" id="txVerAlumnos" style="display:none"
+              aria-pressed="false" title="Ver las cámaras de tus alumnos"></button>
+    <% } %>
     <div class="tx-sinvideo" id="txSinVideo" style="display:none">
       <span class="material-symbols-outlined">graphic_eq</span>
       <span>Estás escuchando la clase. La cámara y la pantalla están apagadas.</span>
@@ -258,6 +265,15 @@
     .txm-tile video { width:100%; height:100%; object-fit:cover; display:block; }
     .txm-nom { position:absolute; left:5px; right:5px; bottom:3px; font-size:11px; color:#fff; text-shadow:0 1px 2px #000; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .txm-vacio { grid-column:1/-1; color:var(--text-secondary); font-size:13px; padding:8px 2px; }
+    .txm-encuadro { position:absolute; inset:0; z-index:2; background:#202124; display:flex; flex-direction:column; padding:6px 6px 46px; gap:6px; }
+    .txm-encuadro .txm-tit { color:#e8eaed; margin:0; padding:0 4px; font-size:12px; }
+    .txm-encuadro .txm-tit b { color:#fff; font-size:13px; }
+    .txm-encuadro .txm-pag button { background:rgba(255,255,255,.12); color:#fff; border-color:rgba(255,255,255,.3); }
+    .txm-encuadro .txm-grilla { flex:1; min-height:0; grid-template-columns:repeat(var(--cols, 4), 1fr); grid-auto-rows:1fr; gap:4px; }
+    .txm-encuadro .txm-tile { aspect-ratio:auto; min-height:0; }
+    .txm-encuadro .txm-vacio { color:#e8eaed; align-self:center; text-align:center; }
+    #txCuadro .tx-chico-btn { z-index:3; }
+    .tx-chico-btn.txm-ver.activo { background:#1a73e8; border-color:#1a73e8; }
     .txm-mia { display:flex; align-items:center; gap:10px; margin-top:10px; flex-wrap:wrap; }
     .txm-mia-vista { width:120px; aspect-ratio:16/9; object-fit:cover; border-radius:8px; background:#3c4043; transform:scaleX(-1); }
     .txm-mia-txt { font-size:13px; color:var(--text-secondary); flex:1; min-width:140px; }

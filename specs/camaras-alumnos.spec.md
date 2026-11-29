@@ -160,3 +160,11 @@ Prueba real local: proceso de medios + Chrome con cámaras falsas, 1 docente y 1
 - El docente apaga la de un alumno: quedan 11, y el alumno ve "Tu profe apagó tu cámara".
 - Modo "Apagadas": 0 cámaras en el servidor y 0 pistas vivas en los navegadores.
 - Unitarias: tests/unit/camarasAlumnos.test.js (CA-01..CA-07, incluye el proceso de medios real).
+
+### Agregado de Walter (2026-11-29): la cuadrícula en el cuadro
+
+Al lado de "Compartir pantalla", el botón **Ver a mis alumnos** cambia el cuadro del docente: en
+vez de su cámara muestra la cuadrícula de hasta 12 alumnos (1, 2, 3 o 4 columnas según cuántos
+haya). El mismo botón pasa a decir **Ver mi cámara** y vuelve. Mientras está en el cuadro, el
+mosaico de abajo no se muestra. Si se pone a dibujar sobre la pantalla compartida, vuelve solo a
+la pantalla. Probado: 12 cuadros con imagen en el cuadro, ida y vuelta sin perder imagen.

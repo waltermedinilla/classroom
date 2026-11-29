@@ -95,6 +95,21 @@ test('CA-06 · consumir una cámara de alumno: solo el emisor (código)', () => 
   assert.ok(s.includes('describirProductores(cx.sala, { paraEmisor: cx.esEmisor })'), 'la bienvenida filtra');
 });
 
+test('CA-08 · el botón "Ver a mis alumnos" va adentro del cuadro, solo para el docente', () => {
+  const ejs = require('ejs');
+  const parcial = path.join(__dirname, '../..', 'views', 'partials', 'transmision.ejs');
+  const render = (esGestor) => ejs.render(fs.readFileSync(parcial, 'utf8'),
+    { course: { _id: 'abc' }, sala: null, esGestor, esAlumno: !esGestor }, { filename: parcial });
+  const html = render(true);
+  const desde = html.indexOf('id="txCuadro"'), hasta = html.indexOf('id="txSinVideo"');
+  for (const id of ['txVerAlumnos', 'txMosaicoCuadro', 'txPantallaChico']) {
+    const i = html.indexOf('id="' + id + '"');
+    assert.ok(i > desde && i < hasta, id + ' adentro del cuadro');
+  }
+  const alumnoHtml = render(false);
+  assert.ok(!alumnoHtml.includes('id="txVerAlumnos"') && !alumnoHtml.includes('id="txMosaicoCuadro"'), 'el alumno no lo tiene');
+});
+
 // ── CA-07: el proceso de medios de verdad ────────────────────────────────────────────────
 const PUERTO = 4189;
 const SECRETO = 'secreto-de-prueba-camaras';

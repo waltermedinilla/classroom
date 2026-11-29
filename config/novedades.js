@@ -64,7 +64,8 @@ const NOVEDADES = [
         donde: '#txCamarasAlumnos',
         titulo: 'Ahora podés ver a tus alumnos',
         texto: 'Con **Cámaras de alumnos → Solo yo las veo**, cada alumno puede prender su cámara '
-             + 'y vos los ves en un mosaico debajo de la clase. Ellos te ven solo a vos. '
+             + 'y vos los ves en un mosaico debajo de la clase, o en grande con **Ver a mis alumnos** '
+             + '(al lado de Compartir pantalla). Ellos te ven solo a vos. '
              + 'Tocando la imagen de un alumno le apagás la cámara. No se graba nada.',
       },
     ],
