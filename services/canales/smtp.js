@@ -17,23 +17,34 @@ let transporte = null;
 function obtenerTransporte() {
   if (transporte) return transporte;
 
-  transporte = nodemailer.createTransport({
-    host:   process.env.SMTP_HOST,
-    port:   Number(process.env.SMTP_PORT || 587),
+  transporte = nodemailer.createTransport(opcionesDelTransporte(process.env));
+  return transporte;
+}
+
+// Un SMTP en la misma máquina (el Postfix del VPS, specs/olvide-contrasena.spec.md D4): la
+// conexión no sale del servidor, así que no se cifra. Si se intentara, el Postfix ofrece
+// STARTTLS con un certificado propio (snakeoil) que nodemailer rechaza, y no saldría ningún
+// correo. El cifrado hacia afuera (hacia Gmail) lo negocia el propio Postfix.
+const ES_LOCAL = /^(127\.\d+\.\d+\.\d+|localhost|::1)$/i;
+
+function opcionesDelTransporte(env) {
+  const local = ES_LOCAL.test(String(env.SMTP_HOST || '').trim());
+  return {
+    host:   env.SMTP_HOST,
+    port:   Number(env.SMTP_PORT || 587),
     // `secure: true` = TLS directo desde el saludo (puerto 465). `false` = STARTTLS (587), que
     // es lo normal hoy y lo que usan Gmail y Brevo. No significa "sin cifrar".
-    secure: String(process.env.SMTP_SECURE || 'false') === 'true',
-    auth:   process.env.SMTP_USER
-      ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+    secure: String(env.SMTP_SECURE || 'false') === 'true',
+    auth:   env.SMTP_USER
+      ? { user: env.SMTP_USER, pass: env.SMTP_PASS }
       : undefined,
+    ...(local ? { ignoreTLS: true } : {}),
     // Un servidor SMTP lento no puede dejar colgada la request del usuario. 10s es holgado para
     // un handshake y corto comparado con el tiempo que alguien mira una pantalla en blanco.
     connectionTimeout: 10000,
     greetingTimeout:   10000,
     socketTimeout:     20000,
-  });
-
-  return transporte;
+  };
 }
 
 async function enviar({ destino, asunto, texto, html }) {
@@ -64,4 +75,4 @@ async function verificar() {
   return { ok: true };
 }
 
-module.exports = { enviar, verificar };
+module.exports = { enviar, verificar, opcionesDelTransporte };
