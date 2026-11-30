@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>¿Olvidaste tu contraseña? - Classroom</title>
+  <%- include('partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <meta name="referrer" content="no-referrer">
+  <%- include('partials/olvide-estilos') %>
+</head>
+<body class="auth-body">
+  <%# ¿Olvidaste tu contraseña? — pasos 1 y 2 (specs/olvide-contrasena.spec.md). Todo el texto que
+      viene del servidor se pinta con textContent. %>
+  <div class="auth-container">
+    <div class="auth-card">
+      <%- include('partials/auth-logo', { subtitulo: 'Recuperar el acceso' }) %>
+      <a class="ol-volver" href="/login"><span class="material-symbols-outlined" style="font-size:18px">arrow_back</span>Volver a iniciar sesión</a>
+
+      <%# Paso 1: DNI %>
+      <section data-paso="dni" class="on">
+        <p class="ol-paso">Paso 1 de 3</p>
+        <h2 class="ol-tit">¿Olvidaste tu contraseña?</h2>
+        <p class="ol-sub">Escribí tu DNI, sin puntos.</p>
+        <form class="auth-form" id="olFormDni" autocomplete="off">
+          <div class="input-group">
+            <span class="material-symbols-outlined input-icon">badge</span>
+            <input type="text" id="olDni" inputmode="numeric" placeholder="Número de DNI" maxlength="12" required>
+          </div>
+          <div class="form-error" id="olErrDni"></div>
+          <button type="submit" class="btn btn-primary btn-full"><span class="material-symbols-outlined">arrow_forward</span>Continuar</button>
+        </form>
+      </section>
+
+      <%# Paso 1b: más de una cuenta con ese DNI (otra escuela) %>
+      <section data-paso="cuentas">
+        <p class="ol-paso">Paso 1 de 3</p>
+        <h2 class="ol-tit">¿Cuál es tu cuenta?</h2>
+        <p class="ol-sub">Hay más de una cuenta con ese DNI.</p>
+        <div id="olCuentas"></div>
+      </section>
+
+      <%# Paso 2: el correo cargado, tapado %>
+      <section data-paso="correo">
+        <p class="ol-paso">Paso 2 de 3</p>
+        <h2 class="ol-tit">Tu correo cargado</h2>
+        <div class="ol-caja"><span id="olHola"></span> Tu correo en la plataforma es:
+          <div class="ol-mail" id="olCorreo" style="margin-top:8px"></div></div>
+        <div class="form-error" id="olErrCorreo"></div>
+        <div class="ol-opc">
+          <button type="button" class="btn btn-primary btn-full" id="olMandar"><span class="material-symbols-outlined">send</span>Sí, es mi correo: mandame el enlace</button>
+          <button type="button" class="btn ol-sec btn-full" id="olCambiar"><span class="material-symbols-outlined">edit</span>Ya no uso ese correo: quiero cambiarlo</button>
+        </div>
+        <p class="ol-nota">Mostramos el correo tapado a propósito: así nadie que sepa tu DNI puede ver tu dirección completa.</p>
+      </section>
+
+      <%# Paso 2b: el correo nuevo %>
+      <section data-paso="nuevo">
+        <p class="ol-paso">Paso 2 de 3</p>
+        <h2 class="ol-tit">Tu correo nuevo</h2>
+        <p class="ol-sub">Escribilo dos veces. Es el que vas a usar para entrar a la plataforma.</p>
+        <form class="auth-form" id="olFormNuevo" autocomplete="off">
+          <div class="input-group"><span class="material-symbols-outlined input-icon">email</span>
+            <input type="email" id="olNuevo1" placeholder="Correo nuevo" required></div>
+          <div class="input-group"><span class="material-symbols-outlined input-icon">email</span>
+            <input type="email" id="olNuevo2" placeholder="Repetí el correo nuevo" required></div>
+          <div class="form-error" id="olErrNuevo"></div>
+          <button type="submit" class="btn btn-primary btn-full"><span class="material-symbols-outlined">arrow_forward</span>Continuar</button>
+        </form>
+      </section>
+
+      <%# Paso 2c: confirmar el cambio %>
+      <section data-paso="confirmar">
+        <p class="ol-paso">Paso 2 de 3</p>
+        <h2 class="ol-tit">¿Cambiamos tu correo?</h2>
+        <div class="ol-caja">Antes: <span class="ol-mail" id="olAntes"></span><br>
+          <span class="material-symbols-outlined" style="font-size:20px;vertical-align:middle;color:#1a73e8">south</span><br>
+          Ahora: <span class="ol-mail" id="olAhora"></span></div>
+        <p class="ol-sub">Desde ahora vas a iniciar sesión con el correo nuevo. Te mandamos ahí el enlace para crear tu contraseña.</p>
+        <div class="form-error" id="olErrConfirmar"></div>
+        <div class="ol-opc">
+          <button type="button" class="btn btn-primary btn-full" id="olSiCambiar"><span class="material-symbols-outlined">check</span>Sí, cambiar mi correo</button>
+          <button type="button" class="btn ol-sec btn-full" id="olNoCambiar"><span class="material-symbols-outlined">close</span>No, dejar el que tenía</button>
+        </div>
+      </section>
+
+      <%# Paso 3: enviado %>
+      <section data-paso="enviado">
+        <span class="material-symbols-outlined ol-ico">mark_email_read</span>
+        <p class="ol-paso">Paso 3 de 3</p>
+        <h2 class="ol-tit">Revisá tu correo</h2>
+        <p class="ol-sub">Te mandamos un enlace a <b id="olDestino"></b> para crear tu contraseña nueva. Vence en <b><%= minutos / 60 %> hora</b> y sirve una sola vez.</p>
+        <div class="ol-caja" style="font-size:13px">¿No llegó? Mirá en <b style="font-size:13px">Correo no deseado</b> o <b style="font-size:13px">Spam</b>.</div>
+        <div class="form-error" id="olErrReenviar"></div>
+        <button type="button" class="btn ol-sec btn-full" id="olReenviar" disabled><span class="material-symbols-outlined">schedule</span><span id="olReenviarTxt">Reenviar</span></button>
+      </section>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    let dni = '', cuenta = null, nuevo = '', reloj = null;
+    function ir(paso) {
+      document.querySelectorAll('[data-paso]').forEach(s => s.classList.toggle('on', s.dataset.paso === paso));
+      const f = document.querySelector('[data-paso="' + paso + '"] input'); if (f) f.focus();
+    }
+    function error(id, msg) { const e = $(id); e.textContent = msg || ''; e.classList.toggle('show', !!msg); }
+    async function post(url, cuerpo) {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(cuerpo) });
+      const d = await r.json().catch(() => ({}));
+      return { ok: r.ok, d };
+    }
+    function ocupado(btn, si) { if (btn) btn.disabled = si; }
+
+    $('olFormDni').addEventListener('submit', async (e) => {
+      e.preventDefault(); error('olErrDni');
+      dni = $('olDni').value.replace(/\D/g, '');
+      if (dni.length < 6) return error('olErrDni', 'Escribí tu DNI, solo números.');
+      const b = e.submitter; ocupado(b, true);
+      try {
+        const { ok, d } = await post('/olvide/buscar', { dni });
+        if (!ok) return error('olErrDni', d.error || 'No se pudo buscar.');
+        if (d.cuentas.length === 1) return elegir(d.cuentas[0]);
+        const caja = $('olCuentas'); caja.textContent = '';
+        d.cuentas.forEach(c => {
+          const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'ol-cuenta';
+          bt.textContent = c.escuela || 'Cuenta ' + (c.i + 1);
+          const s = document.createElement('small'); s.textContent = c.correo; bt.appendChild(s);
+          bt.onclick = () => elegir(c);
+          caja.appendChild(bt);
+        });
+        ir('cuentas');
+      } catch (x) { error('olErrDni', 'Revisá tu conexión y probá de nuevo.'); }
+      finally { ocupado(b, false); }
+    });
+
+    function elegir(c) {
+      cuenta = c;
+      $('olHola').textContent = c.nombre ? 'Hola, ' + c.nombre + '.' : 'Hola.';
+      $('olCorreo').textContent = c.tieneCorreo ? c.correo : '(no tenés correo cargado)';
+      $('olMandar').style.display = c.tieneCorreo ? '' : 'none';
+      $('olCambiar').style.display = c.puedeCambiarCorreo ? '' : 'none';
+      ir('correo');
+    }
+
+    async function pedir(conNuevo, btn, errId) {
+      error(errId); ocupado(btn, true);
+      try {
+        const cuerpo = { dni, i: cuenta.i };
+        if (conNuevo) { cuerpo.correoNuevo = nuevo; cuerpo.correoNuevo2 = nuevo; }
+        const { ok, d } = await post('/olvide/pedir', cuerpo);
+        if (!ok) return error(errId, d.error || 'No se pudo enviar.');
+        $('olDestino').textContent = d.destino;
+        ir('enviado'); cuenta.ultimo = conNuevo; esperar(d.esperaSegundos || 60);
+      } catch (x) { error(errId, 'Revisá tu conexión y probá de nuevo.'); }
+      finally { ocupado(btn, false); }
+    }
+    $('olMandar').onclick = (e) => pedir(false, e.currentTarget, 'olErrCorreo');
+    $('olCambiar').onclick = () => { ir('nuevo'); };
+    $('olFormNuevo').addEventListener('submit', (e) => {
+      e.preventDefault(); error('olErrNuevo');
+      const a = $('olNuevo1').value.trim().toLowerCase(), b = $('olNuevo2').value.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(a)) return error('olErrNuevo', 'Ese correo no parece válido.');
+      if (a !== b) return error('olErrNuevo', 'Los dos correos no coinciden.');
+      nuevo = a;
+      $('olAntes').textContent = cuenta.tieneCorreo ? cuenta.correo : '(ninguno)';
+      $('olAhora').textContent = nuevo;
+      ir('confirmar');
+    });
+    $('olSiCambiar').onclick = (e) => pedir(true, e.currentTarget, 'olErrConfirmar');
+    $('olNoCambiar').onclick = () => { nuevo = ''; $('olNuevo1').value = ''; $('olNuevo2').value = ''; ir('correo'); };
+
+    function esperar(seg) {
+      const b = $('olReenviar'), t = $('olReenviarTxt');
+      clearInterval(reloj); b.disabled = true;
+      let n = seg; t.textContent = 'Reenviar (' + n + ')';
+      reloj = setInterval(() => { n--; if (n <= 0) { clearInterval(reloj); b.disabled = false; t.textContent = 'Reenviar'; } else t.textContent = 'Reenviar (' + n + ')'; }, 1000);
+    }
+    $('olReenviar').onclick = (e) => pedir(!!cuenta.ultimo, e.currentTarget, 'olErrReenviar');
+  })();
+  </script>
+</body>
+</html>

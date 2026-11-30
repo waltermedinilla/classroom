@@ -73,7 +73,7 @@ router.get('/login', (req, res) => {
   if (res.locals.user) return res.redirect('/');
   // Con una espera en curso el formulario se muestra igual, pero con el aviso arriba: que
   // no lo descubra recién después de tipear la contraseña.
-  res.render('login', { maintenancePending: getPendingState() });
+  res.render('login', { maintenancePending: getPendingState(), olvideActivo: require('../services/olvideContrasena').disponible() });
 });
 
 // GET /register — muestra el formulario de registro
@@ -339,7 +339,10 @@ router.get('/register/lookup', async (req, res) => {
     if (!users.length) {
       return res.status(404).json({ error: 'No se encontró ningún usuario con ese DNI' });
     }
-    res.json({ users });
+    // El correo va TAPADO (D3 de specs/olvide-contrasena.spec.md): quien solo sabe un DNI no
+    // tiene por qué ver la dirección completa. Alcanza para que la persona reconozca la suya.
+    const { tapar } = require('../services/olvideContrasena');
+    res.json({ users: users.map(u => ({ ...u, email: tapar(u.email) })) });
   } catch (err) {
     logDeRuta(err, res);
     res.status(500).json({ error: 'Error del servidor' });

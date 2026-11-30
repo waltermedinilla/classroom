@@ -284,6 +284,7 @@ const EXCLUIDAS_DEL_BACKUP = {
   // conservar —quién tiene el correo y el celular verificados— son cinco campos de `User` y
   // viaja en `users`, que ya está en COLLECTIONS.
   contactverifications: 'códigos de verificación efímeros (TTL 24 h); el estado verificado vive en users',
+  passwordresets: 'enlaces de "¿Olvidaste tu contraseña?" (1 h de vida, se borran solos); restaurarlos no sirve',
 };
 
 // Qué hacer con cada carpeta de archivos al restaurar, según lo que el backup traiga.

@@ -57,6 +57,11 @@
           <span class="material-symbols-outlined input-icon">lock</span>
           <input type="password" id="password" placeholder="Contraseña" required>
         </div>
+        <%# ¿Olvidaste tu contraseña? (specs/olvide-contrasena.spec.md). Solo si el servidor tiene
+            por dónde mandar correos: un enlace que lleva a "no podemos enviar" es peor que nada. %>
+        <% if (locals.olvideActivo) { %>
+          <a href="/olvide" class="auth-olvide" data-analytics="olvide_abrir">¿Olvidaste tu contraseña?</a>
+        <% } %>
         <div class="form-error" id="loginError"></div>
         <button type="submit" class="btn btn-primary btn-full" data-analytics="login_submit">
           <span class="material-symbols-outlined">login</span>
@@ -273,6 +278,9 @@
     }
 
     /* El backdrop del modal ocupa toda la pantalla y tiene su propio scroll */
+    .auth-olvide { display:block; text-align:right; font-size:13px; font-weight:500; color:#1a73e8;
+      text-decoration:none; margin:-6px 0 12px; }
+    .auth-olvide:hover { text-decoration:underline; }
     #dniModalBackdrop {
       align-items: flex-start !important;
     }

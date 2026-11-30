@@ -114,6 +114,14 @@ const userSchema = new mongoose.Schema({
     enum: ['enlace', 'codigo', 'staff', 'importacion', null],
     default: null,
   },
+  // Corte de sesiones (specs/olvide-contrasena.spec.md, R5). Toda cookie firmada ANTES de esta
+  // fecha deja de valer: lo lee checkUser en middleware/auth.js. Se pone al restablecer la
+  // contraseña, para que quien tuviera la cuenta abierta en otro lado quede afuera.
+  // null = nunca se cortó (todas las sesiones de antes de esta feature siguen valiendo).
+  sesionesDesde: {
+    type: Date,
+    default: null,
+  },
   phoneVerifiedAt: {
     type: Date,
     default: null,

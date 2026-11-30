@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contraseña nueva - Classroom</title>
+  <%- include('partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <meta name="referrer" content="no-referrer">
+  <%- include('partials/olvide-estilos') %>
+</head>
+<body class="auth-body">
+  <%# El enlace del correo (specs/olvide-contrasena.spec.md). El GET solo muestra el formulario:
+      los antivirus de los correos abren los enlaces antes que la persona, y si el GET gastara el
+      enlace, llegaría quemado. %>
+  <div class="auth-container">
+    <div class="auth-card">
+      <% if (estado === 'vivo') { %>
+        <%- include('partials/auth-logo', { subtitulo: 'Crear contraseña nueva' }) %>
+        <section data-paso="form" class="on">
+          <h2 class="ol-tit">Tu contraseña nueva</h2>
+          <p class="ol-sub">Para <b><%= destino %></b></p>
+          <form class="auth-form" id="olFormClave">
+            <%# Para que el gestor de contraseñas del navegador la guarde con el correo correcto. %>
+            <input type="email" autocomplete="username" value="<%= destino %>" hidden>
+            <div class="input-group"><span class="material-symbols-outlined input-icon">lock</span>
+              <input type="password" id="olClave1" placeholder="Contraseña nueva" autocomplete="new-password" required></div>
+            <div class="input-group"><span class="material-symbols-outlined input-icon">lock</span>
+              <input type="password" id="olClave2" placeholder="Repetí la contraseña nueva" autocomplete="new-password" required></div>
+            <ul class="ol-reqs">
+              <li id="olReqLargo"><span class="material-symbols-outlined">radio_button_unchecked</span>Al menos <%= largo %> caracteres</li>
+              <li id="olReqIguales"><span class="material-symbols-outlined">radio_button_unchecked</span>Las dos coinciden</li>
+            </ul>
+            <div class="form-error" id="olErrClave"></div>
+            <button type="submit" class="btn btn-primary btn-full" id="olGuardar"><span class="material-symbols-outlined">lock_reset</span>Guardar contraseña</button>
+          </form>
+          <p class="ol-nota">Al guardarla se cierran las sesiones abiertas en otros dispositivos.</p>
+        </section>
+        <section data-paso="listo" style="text-align:center">
+          <span class="material-symbols-outlined ol-ico ol-ok">check_circle</span>
+          <h2 class="ol-tit" style="text-align:center">Ya tenés contraseña nueva</h2>
+          <p class="ol-sub" style="text-align:center">Entrá con <b id="olListoCorreo"><%= destino %></b> y tu contraseña nueva.</p>
+          <a href="/login" class="btn btn-primary btn-full" style="text-decoration:none"><span class="material-symbols-outlined">login</span>Iniciar sesión</a>
+        </section>
+      <% } else { %>
+        <%- include('partials/auth-logo', { subtitulo: 'Recuperar el acceso' }) %>
+        <section data-paso="vencido" class="on" style="text-align:center">
+          <span class="material-symbols-outlined ol-ico" style="color:#ea8600">link_off</span>
+          <h2 class="ol-tit" style="text-align:center"><%= estado === 'error' ? 'Algo salió mal' : 'Este enlace ya no sirve' %></h2>
+          <p class="ol-sub" style="text-align:center"><%= estado === 'error' ? 'Probá de nuevo en un rato.' : 'Venció o ya se usó. Pedí uno nuevo desde “¿Olvidaste tu contraseña?”.' %></p>
+          <a href="/olvide" class="btn btn-primary btn-full" style="text-decoration:none"><span class="material-symbols-outlined">refresh</span>Pedir otro enlace</a>
+        </section>
+      <% } %>
+    </div>
+  </div>
+  <% if (estado === 'vivo') { %>
+  <script>
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    const LARGO = <%= Number(largo) %>;
+    const TOKEN = <%- JSON.stringify(token) %>;
+    function marcar(id, ok) {
+      const li = $(id); li.classList.toggle('ok', ok);
+      li.querySelector('.material-symbols-outlined').textContent = ok ? 'check_circle' : 'radio_button_unchecked';
+    }
+    function revisar() {
+      const a = $('olClave1').value, b = $('olClave2').value;
+      marcar('olReqLargo', a.length >= LARGO); marcar('olReqIguales', a.length > 0 && a === b);
+      return a.length >= LARGO && a === b;
+    }
+    $('olClave1').addEventListener('input', revisar); $('olClave2').addEventListener('input', revisar);
+    $('olFormClave').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = $('olErrClave'); err.textContent = ''; err.classList.remove('show');
+      if (!revisar()) { err.textContent = 'Revisá los dos requisitos.'; err.classList.add('show'); return; }
+      const b = $('olGuardar'); b.disabled = true;
+      try {
+        const r = await fetch('/olvide/nueva/' + encodeURIComponent(TOKEN), { method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ clave: $('olClave1').value, clave2: $('olClave2').value }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          if (d.estado === 'vencido') { location.reload(); return; }
+          err.textContent = d.error || 'No se pudo guardar.'; err.classList.add('show'); return;
+        }
+        $('olListoCorreo').textContent = d.email;
+        document.querySelectorAll('[data-paso]').forEach(s => s.classList.toggle('on', s.dataset.paso === 'listo'));
+      } catch (x) { err.textContent = 'Revisá tu conexión y probá de nuevo.'; err.classList.add('show'); }
+      finally { b.disabled = false; }
+    });
+  })();
+  </script>
+  <% } %>
+</body>
+</html>

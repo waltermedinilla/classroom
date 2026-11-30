@@ -845,6 +845,8 @@ app.use('/diagnostico', diagnosticoRoutes);
 // requireModulo, adentro), y una de sus rutas —el enlace del mail— va sin sesión a propósito:
 // el correo se abre en el celular mientras la sesión está en la netbook del aula.
 app.use('/verificacion', verificacionRoutes);
+// ¿Olvidaste tu contraseña? — sin sesión (specs/olvide-contrasena.spec.md).
+app.use('/olvide', require('./routes/olvide'));
 
 // ── Manejador de errores global ──────────────────────────────────────────────
 // Captura cualquier error no manejado en los middlewares/rutas.

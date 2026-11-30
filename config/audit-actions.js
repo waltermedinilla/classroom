@@ -149,6 +149,12 @@ const ACTIONS = {
   'verificacion.enviada':  { label: 'pidió verificar un contacto', icon: 'send',           color: '#1a73e8', category: 'user' },
   'verificacion.ok':       { label: 'verificó su contacto',        icon: 'verified',       color: '#137333', category: 'user' },
   'verificacion.staff':    { label: 'verificó el contacto de',     icon: 'how_to_reg',     color: '#137333', category: 'user' },
+  // ── ¿Olvidaste tu contraseña? (specs/olvide-contrasena.spec.md) ─────────────
+  // Sin sesión: el "actor" es quien escribió el DNI, que no está identificado. Por eso el
+  // destinatario es la cuenta y el detalle dice si cambió el correo (y de cuál a cuál).
+  'auth.reset_pedido':          { label: 'pidió restablecer la contraseña de',  icon: 'lock_reset',        color: '#1a73e8', category: 'user' },
+  'auth.reset_hecho':           { label: 'restableció la contraseña de',        icon: 'lock_reset',        color: '#137333', category: 'user' },
+  'auth.reset_correo_cambiado': { label: 'cambió el correo al restablecer la contraseña de', icon: 'alternate_email', color: '#ea8600', category: 'user' },
   'verificacion.revocada': { label: 'quitó la verificación de',    icon: 'gpp_maybe',      color: '#ea8600', category: 'user' },
 
   // ── Usuarios ──────────────────────────────────────────────────────────────

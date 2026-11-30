@@ -101,6 +101,19 @@ const checkUser = async (req, res, next) => {
       return next();
     }
 
+    // Sesión cortada (specs/olvide-contrasena.spec.md, R5): la cookie se firmó antes de que la
+    // persona restableciera su contraseña. `iat` está en segundos; una cookie firmada en el
+    // mismo segundo que el corte sigue valiendo, que es la del propio restablecimiento.
+    if (res.locals.user.sesionesDesde && decoded.iat
+        && decoded.iat < Math.floor(new Date(res.locals.user.sesionesDesde).getTime() / 1000)) {
+      res.clearCookie('token');
+      res.clearCookie('adminToken');
+      res.locals.user          = null;
+      res.locals.impersonating = null;
+      req.userMissing          = true;   // requireAuth lo manda a /login
+      return next();
+    }
+
     // Actualiza lastSeen como máximo cada 1 minuto (fire-and-forget, no bloquea la respuesta).
     // Throttle corto a propósito: el monitor de superadmin usa lastSeen para "conectados
     // ahora" (ventana de 2 min) — con un throttle de 5 min ese número quedaba desactualizado.

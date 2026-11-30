@@ -1,0 +1,25 @@
+<%# Estilos de las pantallas de "¿Olvidaste tu contraseña?" (specs/olvide-contrasena.spec.md). %>
+<style>
+  .ol-paso { font-size:12px; color:var(--text-secondary); letter-spacing:.3px; margin:-4px 0 6px; text-transform:uppercase; text-align:left; }
+  .ol-tit { font-size:20px; font-weight:500; margin:0 0 6px; color:var(--text); text-align:left; }
+  .ol-sub { font-size:14px; color:var(--text-secondary); margin:0 0 18px; line-height:1.45; text-align:left; }
+  .ol-caja { background:var(--bg); border:1px solid var(--border); border-radius:12px; padding:14px; margin:0 0 16px; text-align:left; font-size:14px; }
+  .ol-caja b { font-size:16px; color:var(--text); }
+  .ol-mail { font-family:ui-monospace,Consolas,monospace; font-size:16px; color:var(--text); letter-spacing:.3px; word-break:break-all; }
+  .ol-opc { display:flex; flex-direction:column; gap:10px; }
+  .ol-sec { background:var(--surface); border:1px solid var(--border); color:#1a73e8; }
+  .ol-nota { font-size:12.5px; color:var(--text-secondary); margin-top:14px; line-height:1.45; text-align:left; }
+  .ol-ico { font-size:52px; color:#1a73e8; display:block; margin:4px auto 8px; }
+  .ol-ok { color:#188038; }
+  .ol-volver { display:inline-flex; align-items:center; gap:4px; font-size:13px; color:var(--text-secondary); text-decoration:none; margin-bottom:8px; }
+  .ol-reqs { list-style:none; padding:0; margin:6px 0 14px; font-size:13px; text-align:left; }
+  .ol-reqs li { display:flex; gap:6px; align-items:center; color:var(--text-secondary); margin:3px 0; }
+  .ol-reqs li.ok { color:#188038; }
+  .ol-reqs .material-symbols-outlined { font-size:18px; }
+  .ol-cuenta { display:block; width:100%; text-align:left; border:1px solid var(--border); background:var(--surface); color:var(--text);
+    border-radius:12px; padding:12px 14px; margin-bottom:8px; cursor:pointer; font:inherit; }
+  .ol-cuenta:hover { border-color:#1a73e8; }
+  .ol-cuenta small { display:block; color:var(--text-secondary); }
+  [data-paso] { display:none; } [data-paso].on { display:block; }
+  .btn[disabled] { opacity:.6; cursor:default; }
+</style>
