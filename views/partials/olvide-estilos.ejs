@@ -1,5 +1,11 @@
 <%# Estilos de las pantallas de "¿Olvidaste tu contraseña?" (specs/olvide-contrasena.spec.md). %>
 <style>
+  /* El mismo fondo que el login (views/login.ejs, "Fondo Argentina"): pasar del login a estas
+     pantallas no tiene que cambiar de color. */
+  body.auth-body { overflow-y:auto !important; align-items:flex-start !important;
+    background:linear-gradient(160deg, #4a8fc4 0%, #daeeff 50%, #4a8fc4 100%) !important; min-height:100vh; }
+  body.auth-body::before, body.auth-body::after { display:none !important; }
+  .auth-container { margin:auto; padding:20px 16px; }
   .ol-paso { font-size:12px; color:var(--text-secondary); letter-spacing:.3px; margin:-4px 0 6px; text-transform:uppercase; text-align:left; }
   .ol-tit { font-size:20px; font-weight:500; margin:0 0 6px; color:var(--text); text-align:left; }
   .ol-sub { font-size:14px; color:var(--text-secondary); margin:0 0 18px; line-height:1.45; text-align:left; }
