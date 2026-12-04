@@ -1,0 +1,86 @@
+<%# El libro de temas de una materia (specs/libro-de-temas.spec.md). Lo usan la solapa "Libro"
+    de la materia y /libro/:courseId. El contenido lo arma public/js/libro.js con /data.
+    auto: true carga al toque (pantalla propia); en la materia carga al abrir la solapa. %>
+<style>
+  .libro-temas { --lb-pend:#fce8e6; --lb-pend-t:#b3261e; }
+  .lb-cab { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:flex-start; margin-bottom:12px; }
+  .lb-tit { font-size:18px; font-weight:600; }
+  .lb-sub { font-size:12.5px; color:var(--text-secondary); }
+  .lb-acc { display:flex; gap:8px; flex-wrap:wrap; }
+  .lb-btn { display:inline-flex; align-items:center; gap:5px; font:inherit; font-size:13px; padding:7px 12px; border:1px solid var(--border);
+            border-radius:18px; background:var(--surface); color:var(--text); cursor:pointer; text-decoration:none; white-space:nowrap; }
+  .lb-btn .material-symbols-outlined { font-size:18px; }
+  .lb-btn:hover { background:var(--bg); }
+  .lb-btn.pri { background:var(--primary); border-color:var(--primary); color:#fff; }
+  .lb-btn.chico { padding:4px 10px; font-size:12.5px; }
+  .lb-btn:disabled { opacity:.6; cursor:default; }
+  .lb-aviso, .lb-atraso, .lb-aldia, .lb-visado, .lb-varios { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:10px 14px;
+            border-radius:10px; margin-bottom:10px; font-size:14px; }
+  .lb-aviso { background:#fef7e0; color:#8a5300; border:1px solid #fbe3a1; }
+  .lb-atraso { background:var(--lb-pend); color:var(--lb-pend-t); }
+  .lb-atraso > div { flex:1; }
+  .lb-aldia { background:var(--secondary-light); color:var(--verde-texto); }
+  .lb-visado { background:var(--surface); border:1px solid var(--border); }
+  .lb-visar { margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .lb-varios { background:var(--primary-light); }
+  .lb-barra { display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; margin:6px 0 10px; }
+  .lb-seg { display:inline-flex; border:1px solid var(--border); border-radius:18px; overflow:hidden; }
+  .lb-seg button { font:inherit; font-size:13px; border:0; background:var(--surface); color:var(--text); padding:7px 14px; cursor:pointer; }
+  .lb-seg button.on { background:var(--primary-light); color:var(--primary); font-weight:600; }
+  .lb-chip { display:inline-flex; align-items:center; gap:3px; font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:10px; white-space:nowrap; }
+  .lb-chip .material-symbols-outlined { font-size:15px; }
+  .lb-chip.vis { background:var(--primary-light); color:var(--primary); }
+  .lb-chip.cl { background:var(--bg); color:var(--text-secondary); }
+  .lb-chip.vi { background:#e8f0fe; color:#174ea6; }
+  .lb-chip.ev { background:#f3e8fd; color:#8430ce; }
+  .lb-chip.au { background:#fce8e6; color:#b3261e; }
+  .lb-chip.sa { background:#f1f3f4; color:#5f6368; }
+  .lb-tabla { background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+  .lb-fila { display:grid; grid-template-columns:28px 110px 1fr 1.4fr 1.6fr auto; gap:6px 12px; padding:10px 12px;
+             border-top:1px solid var(--border); align-items:start; font-size:14px; }
+  .lb-fila.lb-head { border-top:0; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.3px; color:var(--text-secondary); background:var(--bg); }
+  .lb-fila.pend { background:linear-gradient(90deg, var(--lb-pend) 0 4px, transparent 4px); }
+  .lb-fila.abierta { background:var(--primary-light); }
+  .lb-fecha { display:flex; flex-direction:column; }
+  .lb-fecha small { font-size:11.5px; color:var(--text-secondary); }
+  .lb-fecha small.lb-esp { color:#8a5300; }
+  .lb-span3 { grid-column: span 3; }
+  .lb-pendtxt { color:var(--lb-pend-t); font-style:italic; font-size:13px; }
+  .lb-warn { color:#b45309; cursor:help; }
+  .lb-acciones { display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap; }
+  .lb-obs { grid-column: 2 / -1; font-size:12.5px; color:#8a5300; background:#fef7e0; border-radius:8px; padding:6px 10px; }
+  .lb-obs .material-symbols-outlined { font-size:15px; vertical-align:-3px; margin-right:4px; }
+  .lb-editor { grid-column: 1 / -1; background:var(--surface); border:1px solid var(--primary); border-radius:12px; padding:12px; margin:4px 0; }
+  .lb-tipos { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  .lb-tipos button { font:inherit; font-size:13px; padding:6px 12px; border:1px solid var(--border); border-radius:16px; background:var(--surface); color:var(--text); cursor:pointer; }
+  .lb-tipos button.on { background:var(--primary); border-color:var(--primary); color:#fff; }
+  .lb-campos { display:grid; grid-template-columns: 180px 1fr 1.2fr; gap:10px; }
+  .lb-campos.sin, .lb-campos-nota.sin { display:none; }
+  .lb-campos label, .lb-campos-nota label, .lb-ia label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-secondary); font-weight:500; }
+  .lb-in { font:inherit; font-size:14px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); width:100%; box-sizing:border-box; }
+  .lb-cont { float:right; font-weight:400; }
+  .lb-cont.lleno { color:#b3261e; font-weight:600; }
+  .lb-avisoobj { color:#b45309; min-height:14px; }
+  .lb-ed-acc { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  .lb-sp { flex:1; }
+  .lb-est { font-size:12.5px; color:var(--text-secondary); }
+  .lb-sug, .lb-ia { margin-top:10px; padding:10px; border-radius:8px; background:var(--bg); font-size:13px; }
+  .lb-sug-it { display:flex; gap:8px; align-items:center; justify-content:space-between; padding:4px 0; }
+  .lb-toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#202124; color:#fff; padding:10px 18px;
+              border-radius:20px; font-size:14px; z-index:9999; box-shadow:var(--shadow-md); max-width:90vw; }
+  @media (max-width: 760px) {
+    .lb-fila { grid-template-columns: 24px 1fr auto; }
+    .lb-fila.lb-head { display:none; }
+    .lb-fila > span[data-l] { grid-column: 2 / -1; font-size:13.5px; }
+    .lb-fila > span[data-l]::before { content: attr(data-l) ": "; color:var(--text-secondary); font-size:12px; }
+    .lb-span3 { grid-column: 2 / -1; }
+    .lb-acciones { grid-column: 2 / -1; justify-content:flex-start; }
+    .lb-fecha { grid-column: 2; }
+    .lb-campos { grid-template-columns: 1fr; }
+    .lb-visar { margin-left:0; }
+  }
+</style>
+<div class="libro-temas" data-course="<%= courseId %>" <%= locals.auto ? 'data-auto' : '' %>>
+  <p class="lb-sub">Cargando el libro…</p>
+</div>
+<script src="/js/libro.js?v=<%= typeof appVersion !== 'undefined' ? appVersion : '' %>" defer></script>

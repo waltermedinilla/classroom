@@ -1,0 +1,27 @@
+<%# /libro/:courseId — el libro de temas de una materia en pantalla propia (docente y revisión).
+    specs/libro-de-temas.spec.md. %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Libro de temas - <%= course.name %> - Classroom</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('../partials/header') %>
+  <main class="main-content">
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+      <% if (permisosLibro.revisar) { %>
+        <a class="sd-btn lb-btn" href="/secretaria/libro"><span class="material-symbols-outlined">arrow_back</span>Libros de temas</a>
+      <% } else { %>
+        <a class="lb-btn" href="/courses/<%= course._id %>"><span class="material-symbols-outlined">arrow_back</span><%= course.name %></a>
+      <% } %>
+    </div>
+    <%- include('../partials/libro-panel', { courseId: String(course._id), auto: true }) %>
+  </main>
+  <%- include('../partials/footer') %>
+</body>
+</html>

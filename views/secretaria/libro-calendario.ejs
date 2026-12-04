@@ -1,0 +1,119 @@
+<%# Calendario escolar del libro de temas (specs/libro-de-temas.spec.md, sección 3). %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Calendario escolar - Secretaría - Classroom</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('../partials/header') %>
+  <main class="main-content">
+    <%- include('../partials/secretaria-nav', { activePage }) %>
+    <%- include('_estilos') %>
+    <style>
+      .cal-form { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; }
+      .cal-form label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:#5f6368; }
+      .lb-chip { display:inline-block; font-size:12px; font-weight:600; padding:2px 9px; border-radius:10px; }
+      .lb-chip.feriado, .lb-chip.sinClase { background:#f1f3f4; color:#5f6368; }
+      .lb-chip.virtual { background:#e8f0fe; color:#174ea6; }
+      .lb-chip.evento { background:#fef7e0; color:#8a5300; }
+    </style>
+    <div class="sd-barra">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <a class="sd-btn" href="/secretaria/libro"><span class="material-symbols-outlined" style="font-size:18px;vertical-align:-4px">arrow_back</span> Libro de temas</a>
+        <h1 style="font-size:20px;margin:0">Calendario escolar</h1>
+      </div>
+    </div>
+    <p class="sd-ayuda" style="margin-top:0">
+      Lo que cargues acá acomoda <b>todos</b> los libros de la escuela: un feriado o un día sin clases no genera filas;
+      un día virtual (por ejemplo, suspensión por Zonda con virtualidad) genera las filas ya marcadas <b>Virtual</b>;
+      un evento (Escuela Abierta) deja las filas con la nota.
+    </p>
+
+    <section class="sd-card" style="margin-bottom:14px">
+      <h2 style="font-size:15px;margin:0 0 8px">Ciclo lectivo</h2>
+      <div class="cal-form">
+        <label>Inicio <input type="date" id="cInicio" class="sd-input" value="<%= inicio %>" <%= puedeEditar ? '' : 'disabled' %>></label>
+        <label>Fin (opcional) <input type="date" id="cFin" class="sd-input" value="<%= fin %>" <%= puedeEditar ? '' : 'disabled' %>></label>
+        <% if (puedeEditar) { %><button class="btn btn-primary" id="cGuardar" type="button">Guardar</button><% } %>
+      </div>
+      <p class="sd-ayuda">Los libros arman filas desde el inicio hasta hoy (o hasta el fin, si ya pasó).</p>
+    </section>
+
+    <% if (puedeEditar) { %>
+    <section class="sd-card" style="margin-bottom:14px">
+      <h2 style="font-size:15px;margin:0 0 8px">Agregar días</h2>
+      <div class="cal-form">
+        <label>Desde <input type="date" id="dDesde" class="sd-input" required></label>
+        <label>Hasta (opcional) <input type="date" id="dHasta" class="sd-input"></label>
+        <label>Tipo
+          <select id="dTipo" class="sd-select">
+            <% Object.keys(etiqueta).forEach(k => { %><option value="<%= k %>"><%= etiqueta[k] %></option><% }) %>
+          </select>
+        </label>
+        <label style="flex:1 1 200px">Nombre <input type="text" id="dNombre" class="sd-input" maxlength="80" placeholder="Ej.: Feriado nacional, Zonda, Escuela Abierta"></label>
+        <button class="btn btn-primary" id="dAgregar" type="button">Agregar</button>
+      </div>
+      <p class="sd-ayuda" id="dEstado" role="status"></p>
+    </section>
+    <% } %>
+
+    <section class="sd-card" style="padding:0;overflow-x:auto">
+      <% if (!dias.length) { %>
+        <p class="sd-ayuda" style="padding:16px;margin:0">Todavía no hay días cargados.</p>
+      <% } else { %>
+      <table class="sd-tabla">
+        <thead><tr><th>Fecha</th><th>Tipo</th><th>Nombre</th><th></th></tr></thead>
+        <tbody>
+          <% dias.forEach(d => { %>
+            <tr>
+              <td style="white-space:nowrap"><%= fechaCorta(d.fecha) %>/<%= d.fecha.slice(0, 4) %></td>
+              <td><span class="lb-chip <%= d.tipo %>"><%= etiqueta[d.tipo] %></span></td>
+              <td><%= d.nombre %></td>
+              <td><% if (puedeEditar) { %><button class="sd-btn cal-borrar" data-fecha="<%= d.fecha %>" type="button">Quitar</button><% } %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+      <% } %>
+    </section>
+
+    <% if (puedeEditar) { %>
+    <script>
+      (function () {
+        async function enviar(url, body) {
+          var r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          var d = await r.json().catch(function () { return {}; });
+          if (!r.ok) throw new Error(d.error || 'No se pudo.');
+          return d;
+        }
+        var est = document.getElementById('dEstado');
+        document.getElementById('cGuardar').addEventListener('click', async function () {
+          try { await enviar('/secretaria/libro/calendario', { ciclo: { inicio: document.getElementById('cInicio').value, fin: document.getElementById('cFin').value } }); location.reload(); }
+          catch (e) { alertaSuave(e.message); }
+        });
+        document.getElementById('dAgregar').addEventListener('click', async function () {
+          try {
+            await enviar('/secretaria/libro/calendario', { desde: document.getElementById('dDesde').value, hasta: document.getElementById('dHasta').value,
+              tipo: document.getElementById('dTipo').value, nombre: document.getElementById('dNombre').value });
+            location.reload();
+          } catch (e) { est.textContent = e.message; }
+        });
+        document.querySelectorAll('.cal-borrar').forEach(function (b) {
+          b.addEventListener('click', async function () {
+            try { await enviar('/secretaria/libro/calendario/borrar', { fecha: b.getAttribute('data-fecha') }); location.reload(); }
+            catch (e) { est.textContent = e.message; }
+          });
+        });
+        function alertaSuave(m) { est.textContent = m; }
+      })();
+    </script>
+    <% } %>
+  </main>
+  <%- include('../partials/footer') %>
+</body>
+</html>

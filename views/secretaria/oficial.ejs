@@ -1,6 +1,7 @@
 <%# Horario oficial — panel de la Secretaria. Ver specs/secretaria-horario-oficial.spec.md.
     Importar el horario de la plataforma oficial (quien carga horarios) y ver, curso por curso,
-    cuánto coincide con lo cargado acá. ⭐ Solo compara: no carga nada. %>
+    cuánto coincide con lo cargado acá. Esta pantalla solo compara; cargar se hace en
+    /secretaria/oficial/pasar, con confirmación (specs/libro-de-temas.spec.md, sección 7). %>
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -38,6 +39,9 @@
         <a class="sd-btn" href="/secretaria/curso"><span class="material-symbols-outlined" style="font-size:18px;vertical-align:-4px">arrow_back</span> Horario del curso</a>
         <h1 style="font-size:20px;margin:0">Horario oficial</h1>
       </div>
+      <% if (puedeImportar && filas.length && hayGrilla) { %>
+        <a class="btn btn-primary" href="/secretaria/oficial/pasar"><span class="material-symbols-outlined" style="font-size:18px;vertical-align:-4px">move_down</span> Pasar a las materias</a>
+      <% } %>
     </div>
 
     <% if (puedeImportar) { %>
@@ -45,7 +49,7 @@
         <h2>Importar el horario oficial</h2>
         <p class="sd-ayuda" style="margin-top:0">
           Elegí el archivo <b>horario-oficial.json</b>. Reemplaza el horario oficial importado antes; no cambia nada de lo
-          cargado en la plataforma: solo sirve para comparar.
+          cargado en la plataforma. Para cargar los horarios en las materias, usá <b>Pasar a las materias</b>.
         </p>
         <form id="hoForm" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
           <input type="file" id="hoArchivo" accept="application/json,.json" class="sd-input" required>

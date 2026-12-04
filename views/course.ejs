@@ -114,6 +114,13 @@
         <span class="material-symbols-outlined">sensors</span>
         En vivo
       </button>
+      <%# Libro de temas (specs/libro-de-temas.spec.md): módulo `libro`, solo para la o el docente. %>
+      <% if (locals.libroEnabled && course.isTeacher(user._id)) { %>
+      <button class="tab" data-tab="libro">
+        <span class="material-symbols-outlined">menu_book</span>
+        Libro
+      </button>
+      <% } %>
     </div>
 
     <!-- Tab: Novedades -->
@@ -336,6 +343,20 @@
           <p>Cargando...</p>
         </div>
       </div>
+    </div>
+    <% } %>
+
+    <% if (locals.libroEnabled && course.isTeacher(user._id)) { %>
+    <!-- Tab: Libro de temas (se carga al abrir la solapa) -->
+    <div class="tab-content hidden" id="libroTab">
+      <%- include('partials/libro-panel', { courseId: String(course._id), auto: false }) %>
+      <script>
+        document.addEventListener('DOMContentLoaded', function () {
+          var t = document.querySelector('.tab[data-tab="libro"]');
+          if (t) t.addEventListener('click', function () { if (window.LibroTemas) window.LibroTemas.iniciar(document.querySelector('#libroTab .libro-temas')); });
+          if (location.hash === '#libro' && t) t.click();
+        });
+      </script>
     </div>
     <% } %>
 

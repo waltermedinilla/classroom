@@ -3,7 +3,9 @@
 //
 // Funciones PURAS (sin Mongo, sin req). La ruta junta los documentos.
 //
-// ⭐ Solo COMPARA (decisión de Walter): nada de acá escribe horarios, materias ni docentes.
+// ⭐ Compara (decisión de Walter, 2026-11-22). Desde 2026-12-04 también arma el PLAN para
+// *pasar* el horario a las materias (planDePase/aplicarPase), que la secretaria confirma.
+// Nada de acá escribe en Mongo, ni crea materias o docentes.
 
 const grillaSvc = require('./recursos/horario');
 
@@ -256,6 +258,107 @@ function docentesDelOficial(cursos = [], usuarios = []) {
   return { faltan, parecidos };
 }
 
+
+// ── Pasar el horario oficial a las materias (specs/libro-de-temas.spec.md, sección 7 / D6) ───
+//
+// ⚠️ Esta es la ÚNICA parte de este archivo que prepara una ESCRITURA, y la decisión es de
+// Walter (2026-12-04): la secretaria confirma curso por curso. Esta función solo arma el PLAN;
+// la ruta vuelve a armarlo en el servidor al confirmar y aplica únicamente lo que el plan dice
+// (nunca lo que mande el navegador), y nunca pisa una materia que ya tenga horario.
+//
+// Agrupa los renglones del oficial por MATERIA (una materia que va lunes 1ª y 2ª y jueves 3ª es
+// un solo grupo con tres módulos) y busca su materia en la plataforma dentro del curso.
+//
+// oficial: { entradas }; grilla: el Horario; materias: [{ id, name, horarioClases, docentes }]
+// Devuelve { grupos, fuera } donde cada grupo es:
+//   { clave, materiaOficial, docentes: [nombre oficial], entradas: [{dia,turno,orden}],
+//     estado: 'segura' | 'dudosa' | 'sinMateria' | 'yaTiene',
+//     candidatos: [{ id, name, docentes }], elegida: id | null, motivo }
+// y `fuera` cuenta los renglones que no se pueden pasar (sin materia o fuera de la grilla).
+function planDePase({ oficial, grilla, materias = [] }) {
+  const porClave = new Map();
+  let fuera = 0;
+  for (const e of (oficial && oficial.entradas) || []) {
+    if (!e.materia) { fuera++; continue; }
+    const mods = modulosQueCubre(grilla, e.desde, e.hasta);
+    if (!mods.length) { fuera++; continue; }
+    const clave = claveMateria(e.materia).join(' ');
+    if (!clave) { fuera++; continue; }
+    if (!porClave.has(clave)) porClave.set(clave, { clave, materiaOficial: e.materia, docentes: [], celdas: new Map() });
+    const g = porClave.get(clave);
+    if (e.docente && !g.docentes.includes(e.docente)) g.docentes.push(e.docente);
+    for (const m of mods) g.celdas.set(`${e.dia}|${m.turno}|${m.orden}`, { dia: Number(e.dia), turno: m.turno, orden: Number(m.orden) });
+  }
+
+  const grupos = [...porClave.values()].map(g => {
+    const entradas = [...g.celdas.values()].sort((a, b) => a.dia - b.dia || a.turno.localeCompare(b.turno) || a.orden - b.orden);
+    const base = { clave: g.clave, materiaOficial: g.materiaOficial, docentes: g.docentes, entradas, candidatos: [], elegida: null, motivo: '' };
+    const cand = materias.filter(m => coincideMateria(g.materiaOficial, m.name));
+    const candidatos = cand.map(m => ({ id: str(m.id), name: m.name, docentes: (m.docentes || []).map(d => d.name),
+      tieneHorario: (m.horarioClases || []).length > 0 }));
+    if (!cand.length) return { ...base, estado: 'sinMateria', motivo: 'No hay una materia con ese nombre en el curso.' };
+
+    // ¿Qué tan seguro es cada candidato? Docente exacto > sin docente en el oficial > parecido > otro.
+    const puntaje = (m) => {
+      if (!g.docentes.length) return 2;
+      const r = g.docentes.map(n => coincideDocente(n, m.docentes || []).estado);
+      if (r.includes('exacto')) return 3;
+      if (r.includes('parecido')) return 1;
+      return 0;
+    };
+    const libres = cand.filter(m => !(m.horarioClases || []).length);
+    if (!libres.length) {
+      return { ...base, candidatos, estado: 'yaTiene', elegida: str(cand[0].id),
+        motivo: 'La materia ya tiene horario cargado: no se pisa.' };
+    }
+    const ordenados = [...libres].sort((a, b) => puntaje(b) - puntaje(a));
+    const mejor = ordenados[0], p = puntaje(mejor);
+    const empatados = ordenados.filter(m => puntaje(m) === p).length;
+    let estado = 'segura', motivo = '';
+    if (libres.length < cand.length) { estado = 'dudosa'; motivo = 'Hay otra materia con el mismo nombre que ya tiene horario.'; }
+    if (empatados > 1) { estado = 'dudosa'; motivo = 'Hay más de una materia con ese nombre en el curso: elegí cuál.'; }
+    else if (p === 1) { estado = 'dudosa'; motivo = 'El docente tiene un nombre parecido: confirmá que sea la misma persona.'; }
+    else if (p === 0) { estado = 'dudosa'; motivo = 'El docente del oficial no es el de la materia en la plataforma.'; }
+    return { ...base, candidatos, estado, elegida: str(mejor.id), motivo };
+  });
+  const ORDEN = { segura: 0, dudosa: 1, yaTiene: 2, sinMateria: 3 };
+  grupos.sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado] || sinAcentos(a.materiaOficial).localeCompare(sinAcentos(b.materiaOficial), 'es'));
+  return { grupos, fuera };
+}
+
+// Qué escribir, a partir del plan (armado en el servidor) y de lo que tildó la secretaria.
+// elecciones: [{ clave, courseId }]. Solo se aceptan grupos segura/dudosa, y courseId tiene que
+// ser uno de sus candidatos SIN horario. Devuelve { cambios: [{ id, horarioClases }], rechazados }.
+function aplicarPase(plan, elecciones = []) {
+  const cambios = [], rechazados = [];
+  const usados = new Set();
+  const porClave = new Map((plan.grupos || []).map(g => [g.clave, g]));
+  for (const el of Array.isArray(elecciones) ? elecciones : []) {
+    const g = porClave.get(str(el && el.clave));
+    const id = str(el && el.courseId);
+    if (!g || !['segura', 'dudosa'].includes(g.estado)) { rechazados.push(str(el && el.clave)); continue; }
+    const c = g.candidatos.find(x => x.id === id && !x.tieneHorario);
+    if (!c || usados.has(id)) { rechazados.push(g.clave); continue; }
+    usados.add(id);
+    cambios.push({ id, horarioClases: g.entradas.map(e => ({ ...e })) });
+  }
+  return { cambios, rechazados };
+}
+
+// "Lun 1ª y 2ª · Jue 3ª" para mostrar los módulos de un grupo.
+function textoModulos(entradas = [], grilla) {
+  const CORTO = { 1: 'Lun', 2: 'Mar', 3: 'Mié', 4: 'Jue', 5: 'Vie', 6: 'Sáb' };
+  const porDia = new Map();
+  for (const e of entradas) {
+    const f = grillaSvc.moduloDe(grilla, e.turno, e.orden);
+    const t = f ? f.label : `${e.orden}ª`;
+    if (!porDia.has(e.dia)) porDia.set(e.dia, []);
+    porDia.get(e.dia).push(t);
+  }
+  return [...porDia.entries()].sort((a, b) => a[0] - b[0])
+    .map(([d, l]) => `${CORTO[d] || d} ${l.length > 1 ? l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1] : l[0]}`).join(' · ');
+}
+
 const ETIQUETA_ESTADO = {
   coincide: 'Coincide',
   docenteParecido: '¿Mismo docente?',
@@ -270,5 +373,6 @@ module.exports = {
   validarDocumento, numerosDeDivision, divisionDe,
   claveMateria, coincideMateria, comparaNombres, coincideDocente,
   modulosQueCubre, compararCurso, docentesDelOficial,
+  planDePase, aplicarPase, textoModulos,
   ETIQUETA_ESTADO, ORDEN_PEOR,
 };

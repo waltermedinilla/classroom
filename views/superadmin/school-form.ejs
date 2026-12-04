@@ -74,6 +74,20 @@
                   </span>
                 </label>
 
+                <%# Opciones dentro del módulo (config/modulos.js, campo `opciones`): interruptores
+                    que prende el superadmin, igual que el módulo. Ej.: la ayuda con IA del libro. %>
+                <% if (m.opciones && m.opciones.length) { %>
+                  <div class="opciones" data-for="<%= m.id %>"
+                       style="margin:0 0 14px 28px;padding:8px 14px;border-left:2px solid var(--border);<%= cfg.enabled ? '' : 'display:none' %>">
+                    <% m.opciones.forEach(o => { %>
+                      <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:4px 0;cursor:pointer">
+                        <input type="checkbox" class="opcion" data-modulo="<%= m.id %>" data-op="<%= o.id %>" <%= cfg[o.id] ? 'checked' : '' %>>
+                        <span><b><%= o.label %></b><% if (o.descripcion) { %><br><span style="color:var(--text-secondary);font-size:12px"><%= o.descripcion %></span><% } %></span>
+                      </label>
+                    <% }) %>
+                  </div>
+                <% } %>
+
                 <%# Segundo eje: a qué personas. Solo para los módulos que lo declaran
                     (config/modulos.js, alcance 'escuela+persona'). El bloque se muestra y se
                     esconde con el checkbox de arriba: elegir docentes para un módulo apagado no
@@ -160,6 +174,8 @@
     // modo "solo estos". Es solo visual: lo que manda es lo que se envía en el submit, y el
     // servidor revalida cada id contra los docentes de la escuela.
     document.querySelectorAll('.modulo').forEach(chk => {
+      const ops = document.querySelector('.opciones[data-for="' + chk.dataset.id + '"]');
+      if (ops) chk.addEventListener('change', () => { ops.style.display = chk.checked ? '' : 'none'; });
       const caja = document.querySelector('.alcance[data-for="' + chk.dataset.id + '"]');
       if (!caja) return;
       chk.addEventListener('change', () => {
@@ -204,6 +220,7 @@
             [...document.querySelectorAll('.modulo')].map(c => {
               const id  = c.dataset.id;
               const cfg = { enabled: c.checked };
+              document.querySelectorAll('.opcion[data-modulo="' + id + '"]').forEach(o => { cfg[o.dataset.op] = o.checked; });
               // Segundo eje, solo si este módulo lo tiene pintado (config/modulos.js).
               const caja = document.querySelector('.alcance[data-for="' + id + '"]');
               if (caja) {

@@ -1,0 +1,162 @@
+<%# Pasar el horario oficial a las materias — specs/libro-de-temas.spec.md, sección 7 (D6).
+    Vista previa curso por curso. Nada se guarda hasta que la secretaria tilda y confirma; el
+    servidor vuelve a armar el plan y aplica solo lo permitido (no pisa, no crea). %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pasar el horario a las materias - Secretaría - Classroom</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('../partials/header') %>
+
+  <main class="main-content">
+    <%- include('../partials/secretaria-nav', { activePage }) %>
+    <%- include('_estilos') %>
+    <style>
+      .pa-curso { background:#fff; border:1px solid #dadce0; border-radius:12px; margin-bottom:14px; overflow:hidden; }
+      .pa-curso > summary { list-style:none; cursor:pointer; padding:12px 16px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+      .pa-curso > summary::-webkit-details-marker { display:none; }
+      .pa-curso > summary .t { font-weight:600; font-size:15px; }
+      .pa-curso[open] > summary { border-bottom:1px solid #f1f3f4; }
+      .pa-cuerpo { padding:4px 12px 12px; overflow-x:auto; }
+      .pa-chip { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:600; padding:2px 9px; border-radius:10px; white-space:nowrap; }
+      .pa-chip.segura { background:#e6f4ea; color:#137333; }
+      .pa-chip.dudosa { background:#fef7e0; color:#8a5300; }
+      .pa-chip.yaTiene { background:#e8f0fe; color:#174ea6; }
+      .pa-chip.sinMateria { background:#f1f3f4; color:#5f6368; }
+      .pa-motivo { font-size:12px; color:#5f6368; margin-top:2px; }
+      .pa-acciones { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end; margin-top:10px; }
+      .pa-ok { color:#137333; font-size:13px; }
+      @media (max-width: 640px) {
+        .pa-tabla thead { display:none; }
+        .pa-tabla tr { display:block; border-bottom:1px solid #f1f3f4; padding:6px 0; }
+        .pa-tabla td { display:block; border:0; padding:3px 4px; }
+      }
+    </style>
+
+    <div class="sd-barra">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <a class="sd-btn" href="/secretaria/oficial"><span class="material-symbols-outlined" style="font-size:18px;vertical-align:-4px">arrow_back</span> Horario oficial</a>
+        <h1 style="font-size:20px;margin:0">Pasar el horario a las materias</h1>
+      </div>
+    </div>
+
+    <% if (!oficiales) { %>
+      <div class="sd-aviso">Todavía no hay un horario oficial importado. Importalo primero desde <a href="/secretaria/oficial">Horario oficial</a>.</div>
+    <% } else if (!hayGrilla) { %>
+      <div class="sd-aviso">La escuela no tiene cargada la grilla de módulos. Cargala primero en <a href="/secretaria/horario">Horario</a>.</div>
+    <% } else if (!cursos.length) { %>
+      <div class="sd-aviso">Ningún curso del horario oficial coincide con un curso de la plataforma a tu cargo.</div>
+    <% } else { %>
+      <p class="sd-ayuda" style="margin-top:0">
+        Revisá cada curso: lo <b>seguro</b> viene tildado; lo <b>dudoso</b>, no. Solo se carga lo que tildes y confirmes.
+        Una materia que ya tiene horario <b>no se pisa</b>. Cada curso se puede <b>deshacer</b>.
+      </p>
+      <div class="sd-resumen">
+        <div class="sd-cont"><div class="n" style="color:#137333"><%= totales.segura %></div><div class="t">materias seguras</div></div>
+        <div class="sd-cont"><div class="n" style="color:#8a5300"><%= totales.dudosa %></div><div class="t">dudosas, a confirmar</div></div>
+        <div class="sd-cont"><div class="n" style="color:#174ea6"><%= totales.yaTiene %></div><div class="t">ya tienen horario</div></div>
+        <div class="sd-cont"><div class="n" style="color:#5f6368"><%= totales.sinMateria %></div><div class="t">sin materia en la plataforma</div></div>
+      </div>
+
+      <% const ETQ = { segura: '✓ Segura', dudosa: '⚠ Dudosa', yaTiene: 'Ya tiene horario', sinMateria: '✗ Sin materia' }; %>
+      <% cursos.forEach((c, i) => { const g = c.plan.grupos; const pend = g.filter(x => x.estado === 'segura' || x.estado === 'dudosa').length; %>
+        <details class="pa-curso" data-division="<%= c.divisionId %>" <%= i === 0 && pend ? 'open' : '' %>>
+          <summary>
+            <span class="material-symbols-outlined" style="color:#5f6368">expand_more</span>
+            <span class="t"><%= c.division %></span>
+            <span class="sd-mats"><%= c.oficial.turno %><%= c.oficial.carrera ? ' · ' + c.oficial.carrera : '' %></span>
+            <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+              <% ['segura','dudosa','yaTiene','sinMateria'].forEach(e => { const n = g.filter(x => x.estado === e).length; if (n) { %>
+                <span class="pa-chip <%= e %>"><%= n %> <%= ETQ[e].replace(/^[✓⚠✗] /, '').toLowerCase() %></span>
+              <% } }) %>
+            </span>
+          </summary>
+          <div class="pa-cuerpo">
+            <table class="sd-tabla pa-tabla">
+              <thead><tr><th></th><th>Materia del oficial</th><th>Módulos</th><th>Docente del oficial</th><th>Se carga en</th><th>Estado</th></tr></thead>
+              <tbody>
+                <% g.forEach(x => { const elegible = x.estado === 'segura' || x.estado === 'dudosa'; %>
+                  <tr data-clave="<%= x.clave %>">
+                    <td><% if (elegible) { %><input type="checkbox" class="pa-tilde" aria-label="Cargar <%= x.materiaOficial %>" <%= x.estado === 'segura' ? 'checked' : '' %>><% } %></td>
+                    <td><b><%= x.materiaOficial %></b></td>
+                    <td><%= x.modulos %></td>
+                    <td class="sd-mats"><%= x.docentes.join(', ') || '—' %></td>
+                    <td>
+                      <% const libres = x.candidatos.filter(k => !k.tieneHorario); %>
+                      <% if (elegible && libres.length > 1) { %>
+                        <select class="sd-select pa-elegida" aria-label="Materia de la plataforma">
+                          <% libres.forEach(k => { %><option value="<%= k.id %>" <%= k.id === x.elegida ? 'selected' : '' %>><%= k.name %> — <%= k.docentes.join(', ') || 'sin docente' %></option><% }) %>
+                        </select>
+                      <% } else if (x.candidatos.length) { const k = x.candidatos.find(z => z.id === x.elegida) || x.candidatos[0]; %>
+                        <span class="pa-elegida-fija" data-id="<%= k.id %>"><%= k.name %></span>
+                        <div class="pa-motivo"><%= k.docentes.join(', ') || 'sin docente' %></div>
+                      <% } else { %><span class="sd-off">—</span><% } %>
+                    </td>
+                    <td><span class="pa-chip <%= x.estado %>"><%= ETQ[x.estado] %></span><% if (x.motivo) { %><div class="pa-motivo"><%= x.motivo %></div><% } %></td>
+                  </tr>
+                <% }) %>
+              </tbody>
+            </table>
+            <% if (c.plan.fuera) { %><p class="sd-ayuda"><%= c.plan.fuera %> <%= c.plan.fuera === 1 ? 'renglón' : 'renglones' %> del oficial no se <%= c.plan.fuera === 1 ? 'pasa' : 'pasan' %> (sin materia o fuera de la grilla).</p><% } %>
+            <div class="pa-acciones">
+              <span class="pa-estado sd-ayuda" role="status" style="margin:0"></span>
+              <% if (c.ultimoPase) { %>
+                <button type="button" class="sd-btn pa-deshacer">Deshacer el último pase (<%= c.ultimoPase.n %> materias, <%= fmt.fechaLarga(c.ultimoPase.fecha) %>)</button>
+              <% } %>
+              <% if (pend) { %><button type="button" class="btn btn-primary pa-pasar">Cargar lo tildado</button><% } else { %><span class="pa-ok">Nada pendiente en este curso.</span><% } %>
+            </div>
+          </div>
+        </details>
+      <% }) %>
+
+      <script>
+        (function () {
+          async function enviar(url, body) {
+            var r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+            var d = await r.json().catch(function () { return {}; });
+            if (!r.ok) throw new Error(d.error || 'No se pudo.');
+            return d;
+          }
+          document.querySelectorAll('.pa-curso').forEach(function (box) {
+            var div = box.getAttribute('data-division');
+            var estado = box.querySelector('.pa-estado');
+            var pasar = box.querySelector('.pa-pasar');
+            if (pasar) pasar.addEventListener('click', async function () {
+              var elecciones = [];
+              box.querySelectorAll('tr[data-clave]').forEach(function (tr) {
+                var t = tr.querySelector('.pa-tilde');
+                if (!t || !t.checked) return;
+                var sel = tr.querySelector('.pa-elegida'), fija = tr.querySelector('.pa-elegida-fija');
+                elecciones.push({ clave: tr.getAttribute('data-clave'), courseId: sel ? sel.value : (fija && fija.getAttribute('data-id')) });
+              });
+              if (!elecciones.length) { estado.textContent = 'No tildaste ninguna materia.'; return; }
+              pasar.disabled = true; estado.textContent = 'Cargando…';
+              try {
+                var d = await enviar('/secretaria/oficial/pasar/' + div, { elecciones: elecciones });
+                estado.textContent = 'Listo: ' + d.materias + ' materias con horario.';
+                setTimeout(function () { location.reload(); }, 700);
+              } catch (e) { estado.textContent = e.message; pasar.disabled = false; }
+            });
+            var desh = box.querySelector('.pa-deshacer');
+            if (desh) desh.addEventListener('click', async function () {
+              desh.disabled = true; estado.textContent = 'Deshaciendo…';
+              try {
+                var d = await enviar('/secretaria/oficial/pasar/' + div + '/deshacer');
+                estado.textContent = 'Deshecho: ' + d.materias + ' materias.' + (d.tocadas.length ? ' No se tocaron porque las cambiaron a mano: ' + d.tocadas.join(', ') + '.' : '');
+                setTimeout(function () { location.reload(); }, 1200);
+              } catch (e) { estado.textContent = e.message; desh.disabled = false; }
+            });
+          });
+        })();
+      </script>
+    <% } %>
+  </main>
+  <%- include('../partials/footer') %>
+</body>
+</html>

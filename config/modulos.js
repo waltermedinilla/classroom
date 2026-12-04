@@ -28,6 +28,9 @@
 //              (ahí se compara `res.locals[flag] === false` para esconder la solapa).
 //   secciones  las claves de config/sections.js que este módulo trae. Sirve para que, al
 //              apagarlo, se entienda qué solapas desaparecen.
+//   opciones   [{ id, label, descripcion }] interruptores DENTRO del módulo que también prende el
+//              superadmin (se guardan en School.modules.<id>.<opcion>, Boolean). Leerlas con
+//              opcionActiva(): sin el módulo prendido, ninguna opción vale.
 //   alcance    'escuela'         → la escuela lo prende y vale para TODOS los que corresponda.
 //              'escuela+persona' → la escuela lo prende Y ADEMÁS elige a qué personas.
 //              Ausente equivale a 'escuela', que es como se comportaban los módulos antes de
@@ -106,6 +109,23 @@ const MODULOS = [
     // no tener el botón.
     alcance:     'escuela',
   },
+  {
+    // Libro de temas digital (specs/libro-de-temas.spec.md). Una solapa "Libro" dentro de cada
+    // materia para el docente, y la revisión para secretaria/directivo.
+    id:          'libro',
+    label:       'Libro de temas',
+    icon:        'menu_book',
+    localsKey:   'libroEnabled',
+    descripcion: 'Cada docente lleva el libro de temas de sus materias (una fila por módulo, armada '
+               + 'con el horario), y secretaría y dirección lo revisan y visan.',
+    secciones:   ['secretaria_libro'],
+    alcance:     'escuela',
+    opciones: [
+      { id: 'ia', label: 'Ayuda con IA para redactar',
+        descripcion: 'Botón "Ayudame a redactar" en cada fila. Usa una API de texto externa (DeepSeek); '
+                   + 'no se envían datos de alumnos. Necesita LIBRO_IA_API_KEY en el servidor.' },
+    ],
+  },
 ];
 
 const MODULOS_BY_ID = Object.fromEntries(MODULOS.map(m => [m.id, m]));
@@ -166,7 +186,14 @@ function alumnosEnVideollamadas(school) {
   };
 }
 
+// ¿Esta opción del módulo está prendida? Exige el módulo prendido (fail-closed).
+function opcionActiva(school, id, opcion) {
+  const mod = MODULOS_BY_ID[id];
+  if (!mod || !(mod.opciones || []).some(o => o.id === opcion)) return false;
+  return moduloActivo(school, id) && school.modules[id][opcion] === true;
+}
+
 // Los ids de los módulos prendidos, para pintar el resumen de la escuela.
 const modulosActivos = (school) => MODULOS.filter(m => moduloActivo(school, m.id)).map(m => m.id);
 
-module.exports = { MODULOS, MODULOS_BY_ID, moduloActivo, moduloActivoPara, modulosActivos, alumnosEnVideollamadas };
+module.exports = { MODULOS, MODULOS_BY_ID, moduloActivo, opcionActiva, moduloActivoPara, modulosActivos, alumnosEnVideollamadas };

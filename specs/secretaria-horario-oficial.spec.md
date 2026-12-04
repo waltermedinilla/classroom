@@ -5,6 +5,10 @@
 > Extiende `specs/secretaria-horario-del-curso.spec.md` (D5 dejó lista la forma de la grilla
 > para esta comparación).
 
+> **Ampliación (Walter, 2026-12-04):** además de comparar, la secretaria puede *pasar* el
+> horario oficial a las materias, confirmando curso por curso. Ver sección 7 de
+> `specs/libro-de-temas.spec.md` (D6).
+
 ## Problema
 
 Walter pasó **39 capturas** de los horarios de la plataforma oficial, una por curso y

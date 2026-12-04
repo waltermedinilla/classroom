@@ -61,6 +61,11 @@ const ActivityTemplate    = require('../models/ActivityTemplate');
 const IngresoDiario       = require('../models/IngresoDiario');
 const NotaDocenteDia      = require('../models/NotaDocenteDia');
 const HorarioOficial      = require('../models/HorarioOficial');
+const PaseHorario         = require('../models/PaseHorario');
+const LibroTemaFila       = require('../models/LibroTemaFila');
+const LibroVisado         = require('../models/LibroVisado');
+const CalendarioEscolar   = require('../models/CalendarioEscolar');
+const LibroIAPedido       = require('../models/LibroIAPedido');
 const GruposTaller        = require('../models/GruposTaller');
 const RotacionTaller      = require('../models/RotacionTaller');
 const TemplateAssignment  = require('../models/TemplateAssignment');
@@ -253,6 +258,14 @@ const COLLECTIONS = [
   // sin los grupos no dice qué alumnos van a cada estación.
   { name: 'grupostallers',   model: GruposTaller,   optional: true },
   { name: 'rotaciontallers', model: RotacionTaller, optional: true },
+  // Libro de temas (specs/libro-de-temas.spec.md). Es lo que escribieron los docentes y lo que
+  // visó la escuela: no se puede reconstruir de ninguna otra fuente. El pase de horario va
+  // porque es lo que permite deshacerlo; los pedidos a la IA, porque el superadmin los audita.
+  { name: 'librotemafilas',    model: LibroTemaFila,     optional: true },
+  { name: 'librovisados',      model: LibroVisado,       optional: true },
+  { name: 'calendarioescolars', model: CalendarioEscolar, optional: true },
+  { name: 'pasehorarios',      model: PaseHorario,       optional: true },
+  { name: 'libroiapedidos',    model: LibroIAPedido,     optional: true },
 
   // Auditoría. Es un registro, no datos de la escuela, pero es el único lugar donde queda
   // asentado quién hizo qué — incluida la lectura de un legajo del SOE. Si se pierde, no

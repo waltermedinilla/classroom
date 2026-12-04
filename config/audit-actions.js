@@ -277,6 +277,13 @@ const ACTIONS = {
   'taller.rotacion_editar':  { label: 'cambió una rotación de talleres',   icon: 'autorenew',  color: '#795548', category: 'taller' },
   'taller.rotacion_borrar':  { label: 'borró una rotación de talleres',    icon: 'delete',     color: '#795548', category: 'taller' },
   'secretaria.oficial_importar': { label: 'importó el horario oficial', icon: 'fact_check', color: '#1a73e8', category: 'secretaria' },
+  // Pasar el horario oficial a las materias (specs/libro-de-temas.spec.md, sección 7).
+  'secretaria.horario_pasar':          { label: 'pasó el horario oficial a',          icon: 'move_down', color: '#1a73e8', category: 'secretaria' },
+  'secretaria.horario_pasar_deshacer': { label: 'deshizo el pase de horario de',      icon: 'undo',      color: '#b45309', category: 'secretaria' },
+  // Libro de temas (specs/libro-de-temas.spec.md).
+  'libro.visar':     { label: 'visó el libro de temas de',      icon: 'verified',     color: '#137333', category: 'course' },
+  'libro.reabrir':   { label: 'reabrió el libro de temas de',   icon: 'lock_open',    color: '#b45309', category: 'course' },
+  'libro.calendario':{ label: 'cambió el calendario escolar',   icon: 'calendar_month', color: '#1a73e8', category: 'secretaria' },
 };
 
 const CATEGORIES = {

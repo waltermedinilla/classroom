@@ -71,6 +71,7 @@ const attendanceRoutes   = require('./routes/attendance');
 const jefaturaRoutes     = require('./routes/jefatura');
 const soeRoutes          = require('./routes/soe');
 const secretariaRoutes   = require('./routes/secretaria');
+const libroRoutes        = require('./routes/libro');
 const tallerRoutes     = require('./routes/taller');
 const { BOTON_SUGERENCIAS_VISIBLE } = require('./config/sugerencias');
 const SALA_DISENOS_VISTA = require('./config/salaDisenos').paraVista();
@@ -830,6 +831,8 @@ app.use('/asistencia',  attendanceRoutes.alumnoRouter);
 app.use('/jefatura',    jefaturaRoutes);
 app.use('/soe',         soeRoutes);
 app.use('/secretaria',  secretariaRoutes);
+// Libro de temas (specs/libro-de-temas.spec.md). Módulo `libro`: lo prende el superadmin.
+app.use('/libro',       libroRoutes);
 app.use('/taller',      tallerRoutes);
 // El lado del docente del módulo de recursos. Va suelto en la raíz (y no bajo /admin) porque
 // no es una pantalla de administración: la usa quien da clase.

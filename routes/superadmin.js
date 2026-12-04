@@ -211,6 +211,11 @@ router.post('/schools/:id/edit', async (req, res) => {
         const pedido = modulosPedidos[m.id] || {};
         cambios[`modules.${m.id}.enabled`] = pedido.enabled === true;
 
+        // Opciones del módulo (config/modulos.js, `opciones`): solo las del catálogo.
+        for (const o of m.opciones || []) {
+          if (o.id in pedido) cambios[`modules.${m.id}.${o.id}`] = pedido[o.id] === true;
+        }
+
         // Segundo eje: a qué personas. Solo para los módulos que lo declaran — un `personas`
         // que llegue para un módulo de un eje se ignora, igual que se ignora una llave
         // inventada. El catálogo sigue siendo lo único que decide qué existe.

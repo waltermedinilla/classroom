@@ -171,6 +171,13 @@ const schoolSchema = new Schema({
       alcance:  { type: String, enum: ['todos', 'lista'], default: 'lista' },
       personas: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     },
+
+    // Libro de temas (specs/libro-de-temas.spec.md). `ia` es una OPCIÓN del módulo
+    // (config/modulos.js → opciones): el botón "Ayudame a redactar". Apagada por defecto.
+    libro: {
+      enabled: { type: Boolean, default: false },
+      ia:      { type: Boolean, default: false },
+    },
   },
 }, { timestamps: true });
 

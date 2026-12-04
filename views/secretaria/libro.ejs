@@ -1,0 +1,92 @@
+<%# Libro de temas — revisión (specs/libro-de-temas.spec.md, sección 4). El estado de los libros
+    de las materias a cargo. Observar y visar se hace dentro de cada libro (/libro/:courseId). %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Libro de temas - Secretaría - Classroom</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('../partials/header') %>
+  <main class="main-content">
+    <%- include('../partials/secretaria-nav', { activePage }) %>
+    <%- include('_estilos') %>
+    <style>
+      .lb-chip { display:inline-block; font-size:12px; font-weight:600; padding:2px 9px; border-radius:10px; white-space:nowrap; }
+      .lb-chip.ok { background:#e6f4ea; color:#137333; }
+      .lb-chip.atr { background:#fce8e6; color:#b3261e; }
+      .lb-chip.gris { background:#f1f3f4; color:#5f6368; }
+      .lb-chip.vis { background:#e8f0fe; color:#174ea6; }
+      .lb-filtros { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+      .sd-cont.on { border-color:#1a73e8; box-shadow:0 0 0 1px #1a73e8 inset; }
+      .sd-cont { text-decoration:none; color:inherit; }
+      @media (max-width: 640px) {
+        .lb-tabla thead { display:none; }
+        .lb-tabla tr { display:block; border-bottom:1px solid #f1f3f4; padding:8px 0; }
+        .lb-tabla td { display:block; border:0; padding:2px 4px; }
+      }
+    </style>
+
+    <div class="sd-barra">
+      <div>
+        <h1 style="font-size:20px;margin:0">Libro de temas</h1>
+        <div class="sd-mats">Desde el <%= fechaCorta(desde) %> hasta hoy · materias a tu cargo</div>
+      </div>
+      <div class="lb-filtros">
+        <form method="get" action="/secretaria/libro" class="lb-filtros">
+          <input type="hidden" name="estado" value="<%= estado %>">
+          <select name="curso" class="sd-select" onchange="this.form.submit()" aria-label="Curso">
+            <option value="">Todos los cursos</option>
+            <% divisiones.forEach(d => { %><option value="<%= d._id %>" <%= String(d._id) === curso ? 'selected' : '' %>><%= d.name %></option><% }) %>
+          </select>
+        </form>
+        <a class="sd-btn" href="/secretaria/libro/calendario"><span class="material-symbols-outlined" style="font-size:18px;vertical-align:-4px">calendar_month</span> Calendario escolar</a>
+      </div>
+    </div>
+
+    <% const q = (e) => '/secretaria/libro?estado=' + e + (curso ? '&curso=' + curso : ''); %>
+    <div class="sd-resumen">
+      <a class="sd-cont <%= estado === 'todos' ? 'on' : '' %>" href="<%= q('todos') %>"><div class="n"><%= cuenta.total %></div><div class="t">materias</div></a>
+      <a class="sd-cont <%= estado === 'alDia' ? 'on' : '' %>" href="<%= q('alDia') %>"><div class="n" style="color:#137333"><%= cuenta.alDia %></div><div class="t">al día</div></a>
+      <a class="sd-cont <%= estado === 'atrasado' ? 'on' : '' %>" href="<%= q('atrasado') %>"><div class="n" style="color:#b3261e"><%= cuenta.atrasado %></div><div class="t">atrasadas</div></a>
+      <a class="sd-cont <%= estado === 'sinHorario' ? 'on' : '' %>" href="<%= q('sinHorario') %>"><div class="n" style="color:#5f6368"><%= cuenta.sinHorario %></div><div class="t">sin horario cargado</div></a>
+    </div>
+
+    <% if (cuenta.sinHorario && cuenta.sinHorario === cuenta.total) { %>
+      <div class="sd-aviso">Ninguna materia tiene horario cargado todavía, así que los libros no tienen filas. Cargalos de una vez desde
+        <a href="/secretaria/oficial/pasar">Horario oficial → Pasar a las materias</a>.</div>
+    <% } %>
+
+    <section class="sd-card" style="padding:0;overflow-x:auto">
+      <% if (!filas.length) { %>
+        <p class="sd-ayuda" style="padding:16px;margin:0">No hay materias con ese filtro.</p>
+      <% } else { %>
+      <table class="sd-tabla lb-tabla">
+        <thead><tr><th>Materia</th><th>Curso</th><th>Docente</th><th>Estado</th><th>Visado</th><th></th></tr></thead>
+        <tbody>
+          <% filas.forEach(f => { %>
+            <tr>
+              <td><b><%= f.materia %></b></td>
+              <td><%= f.curso %></td>
+              <td class="sd-mats"><%= f.docentes.join(', ') || '—' %></td>
+              <td>
+                <% if (f.sinHorario) { %><span class="lb-chip gris">Sin horario</span>
+                <% } else if (f.alDia) { %><span class="lb-chip ok">Al día</span> <span class="sd-mats"><%= f.completas %> módulos</span>
+                <% } else { %><span class="lb-chip atr"><%= f.pendientes %> pendientes</span> <span class="sd-mats">desde el <%= fechaCorta(f.sinLlenarDesde) %></span><% } %>
+              </td>
+              <td><% if (f.visadoHasta) { %><span class="lb-chip vis">hasta el <%= fechaCorta(f.visadoHasta) %></span><% } else { %><span class="sd-off">—</span><% } %></td>
+              <td><a href="/libro/<%= f.id %>">Ver libro</a></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+      <% } %>
+    </section>
+  </main>
+  <%- include('../partials/footer') %>
+</body>
+</html>

@@ -27,6 +27,12 @@ const IngresoDiario  = require('../models/IngresoDiario');
 const NotaDocenteDia = require('../models/NotaDocenteDia');
 const Horario        = require('../models/Horario');
 const HorarioOficial = require('../models/HorarioOficial');
+const PaseHorario    = require('../models/PaseHorario');
+const LibroTemaFila     = require('../models/LibroTemaFila');
+const LibroVisado       = require('../models/LibroVisado');
+const CalendarioEscolar = require('../models/CalendarioEscolar');
+const { requireModulo } = require('../middleware/modulos');
+const LT = require('../services/libroTemas');
 
 const { requireAuth }  = require('../middleware/auth');
 const { sectionGuard } = require('../middleware/sections');
@@ -580,6 +586,271 @@ router.post('/oficial', async (req, res) => {
   } catch (err) {
     logDeRuta(err, res);
     res.status(500).json({ error: 'No se pudo importar. Probá de nuevo.' });
+  }
+});
+
+// ── Pasar el horario oficial a las materias (specs/libro-de-temas.spec.md, sección 7) ─────────
+//
+// La secretaria ve, curso por curso, qué se cargaría; tilda y confirma. El servidor vuelve a
+// armar el plan al confirmar y aplica SOLO lo que el plan permite (aplicarPase): nunca pisa una
+// materia con horario, nunca toca una materia de otro curso, nunca crea nada.
+
+// Las materias de unas divisiones con sus docentes ({ id, name }), como las pide el servicio.
+async function materiasConDocentes(divisionIds) {
+  if (!divisionIds.length) return [];
+  const materias = await Course.find({ division: { $in: divisionIds.map(oid) } })
+    .select('name division owner coTeachers horarioClases').lean();
+  const ids = [...new Set(materias.flatMap(m => [m.owner, ...(m.coTeachers || [])]).filter(Boolean).map(String))];
+  const nombre = new Map();
+  if (ids.length) for (const u of await User.find({ _id: { $in: ids.map(oid) } }).select('name').lean()) nombre.set(String(u._id), u.name);
+  return materias.map(m => ({
+    id: String(m._id), name: m.name, division: String(m.division), horarioClases: m.horarioClases || [],
+    docentes: [...new Set([m.owner, ...(m.coTeachers || [])].filter(Boolean).map(String))]
+      .filter(id => nombre.has(id)).map(id => ({ id, name: nombre.get(id) })),
+  }));
+}
+
+// Arma el plan de los cursos oficiales que tienen división en la plataforma y están en el alcance.
+async function planesDelPase(req, school, { soloDivision = null } = {}) {
+  const [oficiales, divisiones, grilla] = await Promise.all([
+    HorarioOficial.find({ school }).sort({ curso: 1, division: 1 }).lean(),
+    Division.find({ school }).select('name').lean(),
+    Horario.findOne({ school }).lean(),
+  ]);
+  const divs = divisiones.map(d => ({ id: String(d._id), name: d.name }));
+  const nombreDiv = new Map(divs.map(d => [d.id, d.name]));
+  const cursos = oficiales.map(o => ({ oficial: o, divisionId: O.divisionDe(o, divs) }))
+    .filter(c => c.divisionId && inScope(req, c.divisionId))
+    .filter(c => !soloDivision || c.divisionId === String(soloDivision));
+  const materias = await materiasConDocentes(cursos.map(c => c.divisionId));
+  const hayGrilla = grillaSvc.horarioCargado(grilla);
+  for (const c of cursos) {
+    c.division = nombreDiv.get(c.divisionId);
+    c.plan = hayGrilla
+      ? O.planDePase({ oficial: c.oficial, grilla, materias: materias.filter(m => m.division === c.divisionId) })
+      : { grupos: [], fuera: 0 };
+    for (const g of c.plan.grupos) g.modulos = O.textoModulos(g.entradas, grilla);
+  }
+  return { cursos, hayGrilla, grilla, oficiales: oficiales.length };
+}
+
+// GET /secretaria/oficial/pasar — la vista previa de todos los cursos (no guarda nada).
+router.get('/oficial/pasar', async (req, res) => {
+  if (noScope(req, res)) return;
+  if (!puedeCargarHorario(res.locals.user)) return res.status(403).send('Acceso denegado');
+  try {
+    const { cursos, hayGrilla, oficiales } = await planesDelPase(req, res.locals.user.school);
+    const ultimos = cursos.length ? await PaseHorario.aggregate([
+      { $match: { school: res.locals.user.school, division: { $in: cursos.map(c => oid(c.divisionId)) }, deshecho: false } },
+      { $sort: { createdAt: -1 } },
+      { $group: { _id: '$division', id: { $first: '$_id' }, fecha: { $first: '$createdAt' }, n: { $first: { $size: '$cambios' } } } },
+    ]) : [];
+    const ultimo = new Map(ultimos.map(u => [String(u._id), u]));
+    for (const c of cursos) c.ultimoPase = ultimo.get(c.divisionId) || null;
+    const total = (est) => cursos.reduce((a, c) => a + c.plan.grupos.filter(g => g.estado === est).length, 0);
+    res.render('secretaria/pasar', {
+      activePage: 'oficial', cursos, hayGrilla, oficiales,
+      totales: { segura: total('segura'), dudosa: total('dudosa'), yaTiene: total('yaTiene'), sinMateria: total('sinMateria') },
+    });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).send('Error del servidor');
+  }
+});
+
+// POST /secretaria/oficial/pasar/:divisionId — body { elecciones: [{ clave, courseId }] }.
+router.post('/oficial/pasar/:divisionId', async (req, res) => {
+  if (idMalo(req, res, 'Acceso denegado', { como: 'json', param: 'divisionId' })) return;
+  if (!puedeCargarHorario(res.locals.user)) return res.status(403).json({ error: 'No tenés permiso para cargar horarios.' });
+  const school = res.locals.user.school;
+  if (!school || !inScope(req, req.params.divisionId)) return res.status(403).json({ error: 'Acceso denegado' });
+  try {
+    const { cursos } = await planesDelPase(req, school, { soloDivision: req.params.divisionId });
+    const c = cursos[0];
+    if (!c) return res.status(404).json({ error: 'Ese curso no está en el horario oficial.' });
+    const { cambios, rechazados } = O.aplicarPase(c.plan, (req.body || {}).elecciones);
+    if (!cambios.length) return res.status(400).json({ error: 'No hay nada para cargar.', rechazados });
+
+    // Última barrera contra carreras: se escribe solo si la materia SIGUE sin horario.
+    const escritos = [];
+    for (const ch of cambios) {
+      const r = await Course.updateOne(
+        { _id: oid(ch.id), division: oid(c.divisionId), $or: [{ horarioClases: { $exists: false } }, { horarioClases: { $size: 0 } }] },
+        { $set: { horarioClases: ch.horarioClases } });
+      if (r.modifiedCount) escritos.push(ch);
+    }
+    if (!escritos.length) return res.status(409).json({ error: 'Esas materias ya tienen horario. Recargá la página.' });
+    const nombre = new Map(c.plan.grupos.flatMap(g => g.candidatos).map(x => [x.id, x.name]));
+    const pase = await PaseHorario.create({
+      school, division: oid(c.divisionId), por: res.locals.user._id,
+      cambios: escritos.map(ch => ({ course: oid(ch.id), nombre: nombre.get(ch.id) || '', antes: [], despues: ch.horarioClases })),
+    });
+    logAudit(req, 'secretaria.horario_pasar',
+      escritos.map(ch => ({ type: 'course', id: ch.id, name: nombre.get(ch.id) || '' })),
+      { division: c.division, materias: escritos.length, pase: String(pase._id) });
+    res.json({ ok: true, materias: escritos.length, rechazados });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).json({ error: 'No se pudo cargar el horario' });
+  }
+});
+
+// POST /secretaria/oficial/pasar/:divisionId/deshacer — deshace el último pase de ese curso.
+// Solo vuelve atrás las materias que siguen EXACTAMENTE como las dejó el pase: si alguien las
+// tocó después a mano, esas se dejan como están y se avisa.
+router.post('/oficial/pasar/:divisionId/deshacer', async (req, res) => {
+  if (idMalo(req, res, 'Acceso denegado', { como: 'json', param: 'divisionId' })) return;
+  if (!puedeCargarHorario(res.locals.user)) return res.status(403).json({ error: 'No tenés permiso para cargar horarios.' });
+  const school = res.locals.user.school;
+  if (!school || !inScope(req, req.params.divisionId)) return res.status(403).json({ error: 'Acceso denegado' });
+  try {
+    const pase = await PaseHorario.findOne({ school, division: oid(req.params.divisionId), deshecho: false }).sort({ createdAt: -1 });
+    if (!pase) return res.status(404).json({ error: 'No hay nada para deshacer en ese curso.' });
+    const clave = (l) => JSON.stringify((l || []).map(e => [Number(e.dia), String(e.turno), Number(e.orden)]));
+    const materias = await Course.find({ _id: { $in: pase.cambios.map(c => c.course) } }).select('name horarioClases').lean();
+    const porId = new Map(materias.map(m => [String(m._id), m]));
+    let vueltas = 0; const tocadas = [];
+    for (const ch of pase.cambios) {
+      const m = porId.get(String(ch.course));
+      if (!m) continue;
+      if (clave(m.horarioClases) !== clave(ch.despues)) { tocadas.push(m.name); continue; }
+      await Course.updateOne({ _id: ch.course }, { $set: { horarioClases: ch.antes.map(e => ({ dia: e.dia, turno: e.turno, orden: e.orden })) } });
+      vueltas++;
+    }
+    pase.deshecho = true; pase.deshechoPor = res.locals.user._id; pase.deshechoEl = new Date();
+    await pase.save();
+    logAudit(req, 'secretaria.horario_pasar_deshacer', pase.cambios.map(c => ({ type: 'course', id: String(c.course), name: c.nombre })),
+      { materias: vueltas, tocadas: tocadas.length, pase: String(pase._id) });
+    res.json({ ok: true, materias: vueltas, tocadas });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).json({ error: 'No se pudo deshacer' });
+  }
+});
+
+// ── Libro de temas: revisión y calendario (specs/libro-de-temas.spec.md, secciones 3 y 4) ─────
+
+// GET /secretaria/libro?curso=&estado=atrasado|alDia|sinHorario|todos — el estado de los libros
+// de las materias del alcance. Cada fila lleva a /libro/:courseId, donde se observa y se visa.
+router.get('/libro', requireModulo('libro'), async (req, res) => {
+  if (noScope(req, res)) return;
+  try {
+    const school = res.locals.user.school;
+    const hoy = LT.hoyEscuela();
+    const [divisiones, grilla, calDocs] = await Promise.all([
+      Division.find({ _id: { $in: req.scopeDivisionIds.map(oid) } }).select('name').sort({ name: 1 }).lean(),
+      Horario.findOne({ school }).lean(),
+      CalendarioEscolar.find({ school }).lean(),
+    ]);
+    const ciclo = calDocs.find(d => d.tipo === 'ciclo') || {};
+    const desde = LT.fechaValida(ciclo.inicio) ? ciclo.inicio : LT.inicioPorDefecto(hoy);
+    const hasta = LT.fechaValida(ciclo.fin) && ciclo.fin < hoy ? ciclo.fin : hoy;
+    const calendario = calDocs.filter(d => d.tipo !== 'ciclo');
+
+    const curso = String(req.query.curso || '');
+    const ids = curso && req.scopeDivisionIds.includes(curso) ? [curso] : req.scopeDivisionIds;
+    const materias = await materiasConDocentes(ids);
+    const courseIds = materias.map(m => oid(m.id));
+    const [guardadas, visados] = await Promise.all([
+      courseIds.length ? LibroTemaFila.find({ course: { $in: courseIds } }).select('course fecha turno orden tipo objetivo contenido actividades').lean() : [],
+      courseIds.length ? LibroVisado.aggregate([
+        { $match: { course: { $in: courseIds }, activo: true } }, { $sort: { createdAt: -1 } },
+        { $group: { _id: '$course', hasta: { $first: '$hasta' } } }]) : [],
+    ]);
+    const porCurso = new Map();
+    for (const g of guardadas) { const k = String(g.course); if (!porCurso.has(k)) porCurso.set(k, []); porCurso.get(k).push(g); }
+    const visado = new Map(visados.map(v => [String(v._id), v.hasta]));
+    const nombreDiv = new Map(divisiones.map(d => [String(d._id), d.name]));
+
+    let filas = materias.map(m => ({
+      id: m.id, materia: m.name, curso: nombreDiv.get(m.division) || '', docentes: m.docentes.map(d => d.name),
+      ...LT.estadoMateria({ horarioClases: m.horarioClases, grilla, calendario, guardadas: porCurso.get(m.id) || [],
+        visadoHasta: visado.get(m.id) || null, desde, hoy: hasta }),
+    }));
+    const cuenta = {
+      total: filas.length,
+      alDia: filas.filter(f => !f.sinHorario && f.alDia).length,
+      atrasado: filas.filter(f => !f.sinHorario && !f.alDia).length,
+      sinHorario: filas.filter(f => f.sinHorario).length,
+    };
+    const estado = ['atrasado', 'alDia', 'sinHorario'].includes(req.query.estado) ? req.query.estado : 'todos';
+    if (estado === 'atrasado') filas = filas.filter(f => !f.sinHorario && !f.alDia);
+    if (estado === 'alDia') filas = filas.filter(f => !f.sinHorario && f.alDia);
+    if (estado === 'sinHorario') filas = filas.filter(f => f.sinHorario);
+    filas.sort((a, b) => (a.sinHorario - b.sinHorario) || ((b.pendientes || 0) - (a.pendientes || 0)) || a.curso.localeCompare(b.curso, 'es') || a.materia.localeCompare(b.materia, 'es'));
+
+    res.render('secretaria/libro', {
+      activePage: 'libro', filas, cuenta, estado, curso, divisiones, desde, hoy, fechaCorta: LT.fechaCorta,
+      puedeCalendario: puedeCargarHorario(res.locals.user),
+    });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).send('Error del servidor');
+  }
+});
+
+// GET /secretaria/libro/calendario — los días especiales y el ciclo lectivo.
+router.get('/libro/calendario', requireModulo('libro'), async (req, res) => {
+  try {
+    const school = res.locals.user.school;
+    if (!school) return res.render('secretaria/no-scope', { motivo: 'sin-escuela' });
+    const hoy = LT.hoyEscuela();
+    const docs = await CalendarioEscolar.find({ school }).sort({ fecha: 1 }).lean();
+    const ciclo = docs.find(d => d.tipo === 'ciclo') || {};
+    res.render('secretaria/libro-calendario', {
+      activePage: 'libro', dias: docs.filter(d => d.tipo !== 'ciclo'),
+      inicio: LT.fechaValida(ciclo.inicio) ? ciclo.inicio : LT.inicioPorDefecto(hoy),
+      fin: LT.fechaValida(ciclo.fin) ? ciclo.fin : '',
+      etiqueta: LT.ETIQUETA_CALENDARIO, fechaCorta: LT.fechaCorta,
+      puedeEditar: puedeCargarHorario(res.locals.user),
+    });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).send('Error del servidor');
+  }
+});
+
+// POST /secretaria/libro/calendario — body { desde, hasta?, tipo, nombre } | { ciclo: { inicio, fin } }
+router.post('/libro/calendario', requireModulo('libro'), async (req, res) => {
+  if (!puedeCargarHorario(res.locals.user)) return res.status(403).json({ error: 'Solo secretaría o administración cargan el calendario.' });
+  const school = res.locals.user.school;
+  if (!school) return res.status(400).json({ error: 'Tu usuario no tiene escuela asignada.' });
+  try {
+    const body = req.body || {};
+    if (body.ciclo) {
+      const inicio = String(body.ciclo.inicio || ''), fin = String(body.ciclo.fin || '');
+      if (!LT.fechaValida(inicio)) return res.status(400).json({ error: 'Fecha de inicio inválida.' });
+      if (fin && (!LT.fechaValida(fin) || fin < inicio)) return res.status(400).json({ error: 'Fecha de fin inválida.' });
+      await CalendarioEscolar.updateOne({ school, fecha: null }, { $set: { tipo: 'ciclo', inicio, fin: fin || null, por: res.locals.user._id } }, { upsert: true });
+      logAudit(req, 'libro.calendario', [], { ciclo: `${inicio} → ${fin || 'sin fin'}` });
+      return res.json({ ok: true });
+    }
+    const v = LT.validarDiaCalendario(body);
+    if (!v.ok) return res.status(400).json({ error: v.error });
+    await CalendarioEscolar.bulkWrite(v.fechas.map(fecha => ({
+      updateOne: { filter: { school, fecha }, update: { $set: { tipo: v.tipo, nombre: v.nombre, por: res.locals.user._id } }, upsert: true },
+    })));
+    logAudit(req, 'libro.calendario', [], { tipo: v.tipo, dias: v.fechas.length, desde: v.fechas[0] });
+    res.json({ ok: true, dias: v.fechas.length });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).json({ error: 'No se pudo guardar' });
+  }
+});
+
+// POST /secretaria/libro/calendario/borrar — body { fecha }
+router.post('/libro/calendario/borrar', requireModulo('libro'), async (req, res) => {
+  if (!puedeCargarHorario(res.locals.user)) return res.status(403).json({ error: 'Solo secretaría o administración cargan el calendario.' });
+  const school = res.locals.user.school;
+  const fecha = String((req.body || {}).fecha || '');
+  if (!school || !LT.fechaValida(fecha)) return res.status(400).json({ error: 'Fecha inválida.' });
+  try {
+    await CalendarioEscolar.deleteOne({ school, fecha });
+    logAudit(req, 'libro.calendario', [], { borrado: fecha });
+    res.json({ ok: true });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).json({ error: 'No se pudo borrar' });
   }
 });
 

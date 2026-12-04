@@ -1,0 +1,68 @@
+<%# Libro de temas listo para imprimir o guardar como PDF (specs/libro-de-temas.spec.md, F3).
+    Formato propio (D1): encabezado y las cuatro columnas. Al pie de lo visado, la leyenda (D2). %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Libro de temas - <%= course.name %> - <%= course.division ? course.division.name : '' %></title>
+  <style>
+    @page { size: A4 portrait; margin: 14mm 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; color:#111; margin:0; padding:16px; font-size:11.5pt; }
+    .barra { display:flex; gap:8px; justify-content:flex-end; margin-bottom:12px; }
+    .barra button { font:inherit; padding:8px 16px; border-radius:18px; border:1px solid #1a73e8; background:#1a73e8; color:#fff; cursor:pointer; }
+    header { border:2px solid #111; padding:8px 12px; margin-bottom:8px; }
+    header h1 { font-size:15pt; margin:0 0 4px; text-transform:uppercase; letter-spacing:.5px; }
+    header .d { display:flex; flex-wrap:wrap; gap:4px 24px; font-size:10.5pt; }
+    table { width:100%; border-collapse:collapse; table-layout:fixed; }
+    th, td { border:1px solid #111; padding:4px 6px; vertical-align:top; word-wrap:break-word; }
+    th { background:#eee; font-size:9.5pt; text-transform:uppercase; }
+    td { font-size:10pt; }
+    col.f { width:15%; } col.o { width:15%; } col.c { width:32%; } col.a { width:38%; }
+    tr { page-break-inside: avoid; }
+    .esp { font-style:italic; color:#444; }
+    .visado td { border:0; text-align:right; font-size:9.5pt; padding:6px 0 10px; font-style:italic; }
+    .pie { margin-top:10px; font-size:9pt; color:#555; }
+    @media print { .barra { display:none; } body { padding:0; } }
+  </style>
+</head>
+<body>
+  <div class="barra"><button onclick="window.print()">Imprimir / Guardar como PDF</button></div>
+  <header>
+    <h1>Libro de temas</h1>
+    <div class="d">
+      <span><b>Escuela:</b> <%= escuela %></span>
+      <span><b>Materia:</b> <%= course.name %></span>
+      <span><b>Curso:</b> <%= course.division ? course.division.name : '' %></span>
+      <span><b>Docente:</b> <%= docentes.join(', ') %></span>
+    </div>
+  </header>
+  <table>
+    <colgroup><col class="f"><col class="o"><col class="c"><col class="a"></colgroup>
+    <thead><tr><th>Fecha</th><th>Objetivo</th><th>Contenido</th><th>Actividades</th></tr></thead>
+    <tbody>
+      <% let visadoPuesto = false; %>
+      <% filas.forEach((f, i) => { %>
+        <tr>
+          <td><%= f.fechaCorta %>/<%= f.fecha.slice(2, 4) %><br><small><%= f.label %></small></td>
+          <% if (f.tipo === 'ausente' || f.tipo === 'sinActividad') { %>
+            <td colspan="3" class="esp"><%= etiquetaTipo[f.tipo] %><%= f.contenido ? ' — ' + f.contenido : '' %></td>
+          <% } else if (f.tipo) { %>
+            <td><%= f.objetivo %><%= f.tipo === 'virtual' ? ' (virtual)' : '' %></td>
+            <td><%= f.contenido %></td>
+            <td><%= f.tipo === 'evaluacion' && !/evalua|tp/i.test(f.actividades) ? 'Evaluación: ' : '' %><%= f.actividades %></td>
+          <% } else { %>
+            <td></td><td></td><td></td>
+          <% } %>
+        </tr>
+        <% const sig = filas[i + 1]; %>
+        <% if (visado && !visadoPuesto && f.fecha <= visado.hasta && (!sig || sig.fecha > visado.hasta)) { visadoPuesto = true; %>
+          <tr class="visado"><td colspan="4">Visado — <%= course.name %> · <%= course.division ? course.division.name : '' %> · hasta el <%= fechaCorta(visado.hasta) %>/<%= visado.hasta.slice(0, 4) %> (<%= visado.porNombre %>)</td></tr>
+        <% } %>
+      <% }) %>
+    </tbody>
+  </table>
+  <p class="pie">Generado por San José Conecta.</p>
+</body>
+</html>
