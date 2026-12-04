@@ -89,6 +89,66 @@ const NOVEDADES = [
       },
     ],
   },
+  {
+    // Libro de temas (specs/libro-de-temas.spec.md). La solapa solo se dibuja para la o el
+    // docente de la materia con el módulo prendido, así que iluminarla alcanza.
+    id: 'libro-de-temas',
+    desde: '2026-12-04',
+    hasta: null,
+    titulo: 'Tu libro de temas, en la materia',
+    para: 'Docentes (escuelas con el Libro de temas)',
+    roles: ['teacher', 'jefe', 'jefetaller', 'directivo', 'admin'],
+    modulo: 'libro',
+    pantalla: /^\/courses\/[0-9a-f]{24}\/?$/,
+    pasos: [
+      {
+        donde: '.tab[data-tab="libro"]',
+        titulo: 'Nuevo: el libro de temas',
+        texto: 'En **Libro** tenés el libro de temas de esta materia: las filas ya están armadas con tu '
+             + 'horario (una por módulo). Solo completás **objetivo, contenido y actividades**. Con '
+             + '**Llenar varios** completás muchos módulos de una vez, e **Igual que el anterior** copia la fila de arriba.',
+      },
+    ],
+  },
+  {
+    // Libro de temas, lado de la revisión (secciones 4 y 7 de la spec).
+    id: 'libro-de-temas-revision',
+    desde: '2026-12-04',
+    hasta: null,
+    titulo: 'Revisar los libros de temas',
+    para: 'Secretaría, dirección y administración (escuelas con el Libro de temas)',
+    roles: ['secretaria', 'directivo', 'admin'],
+    modulo: 'libro',
+    pantalla: /^\/secretaria(\/(dia|curso|oficial|horario))?\/?$/,
+    pasos: [
+      {
+        donde: 'a.admin-nav-item[href="/secretaria/libro"]',
+        titulo: 'Nuevo: libros de temas',
+        texto: 'Acá ves **qué libros están al día y cuáles atrasados**. Entrando a cada uno podés dejar '
+             + 'una **observación** y **visarlo** hasta una fecha. También está el **calendario escolar** '
+             + '(feriados, días virtuales por Zonda, eventos).',
+      },
+    ],
+  },
+  {
+    // El botón solo existe en Horario oficial y para quien carga horarios (secretaria, admin).
+    id: 'pasar-horario-oficial',
+    desde: '2026-12-04',
+    hasta: null,
+    titulo: 'Pasar el horario oficial a las materias',
+    para: 'Secretaría y administración (escuelas con el Libro de temas)',
+    roles: ['secretaria', 'admin'],
+    modulo: 'libro',
+    pantalla: /^\/secretaria\/oficial\/?$/,
+    pasos: [
+      {
+        donde: 'a[href="/secretaria/oficial/pasar"]',
+        titulo: 'Cargá los horarios de una vez',
+        texto: 'Con **Pasar a las materias** se cargan los horarios del horario oficial en todas las '
+             + 'materias, curso por curso. Revisás, tildás y confirmás: no se pisa nada y se puede deshacer.',
+      },
+    ],
+  },
 ];
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;

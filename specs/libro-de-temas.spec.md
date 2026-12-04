@@ -197,3 +197,13 @@ vivo* y *Hablar*. El administrador de la escuela **no** puede prenderlo (vive fu
 - Pruebas: `tests/unit/libroTemas.test.js` y `tests/unit/paseHorarioOficial.test.js`, más un
   recorrido real en Chrome con 8 roles (secretaria, docente PC y celular, directivo, admin,
   alumno, superadmin).
+
+## Novedades guiadas (D6 de specs/recorrido-novedades.spec.md) — Walter, 2026-12-04
+
+Sí lleva. Tres entradas en `config/novedades.js`, todas con `modulo: 'libro'` (solo aparecen
+donde el superadmin prendió el módulo):
+- `libro-de-temas` — docentes, en la materia: ilumina la solapa **Libro**.
+- `libro-de-temas-revision` — secretaría, dirección y administración, en el panel de Secretaría:
+  ilumina **Libro de temas**.
+- `pasar-horario-oficial` — secretaría y administración, en *Horario oficial*: ilumina
+  **Pasar a las materias**.
