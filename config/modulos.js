@@ -126,6 +126,18 @@ const MODULOS = [
                    + 'no se envían datos de alumnos. Necesita LIBRO_IA_API_KEY en el servidor.' },
     ],
   },
+  {
+    // Presentismo del personal (specs/presentismo.spec.md): marca en el establecimiento,
+    // presente virtual, licencias, suplencias, la línea del día y el rol Celador.
+    id:          'presentismo',
+    label:       'Presentismo del personal',
+    icon:        'how_to_reg',
+    localsKey:   'presentismoEnabled',
+    descripcion: 'Secretaría marca quién está en la escuela, carga licencias y suplencias; cada '
+               + 'persona ve su línea del día (entrada y salida). Habilita el rol Celador.',
+    secciones:   ['secretaria_presentismo'],
+    alcance:     'escuela',
+  },
 ];
 
 const MODULOS_BY_ID = Object.fromEntries(MODULOS.map(m => [m.id, m]));

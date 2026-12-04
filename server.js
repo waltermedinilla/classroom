@@ -72,6 +72,7 @@ const jefaturaRoutes     = require('./routes/jefatura');
 const soeRoutes          = require('./routes/soe');
 const secretariaRoutes   = require('./routes/secretaria');
 const libroRoutes        = require('./routes/libro');
+const presentismoRoutes  = require('./routes/presentismo');
 const tallerRoutes     = require('./routes/taller');
 const { BOTON_SUGERENCIAS_VISIBLE } = require('./config/sugerencias');
 const SALA_DISENOS_VISTA = require('./config/salaDisenos').paraVista();
@@ -448,6 +449,7 @@ app.use((req, res, next) => {
     jefe:       'Jefe de Sección',
     soe:        'SOE',
     secretaria: 'Secretaria',
+    celador:    'Celador',
     jefetaller: 'Jefe de Taller',
     student:    'Alumno',
   };
@@ -536,6 +538,44 @@ app.use((req, res, next) => {
   // de materias, detalle de curso, login, perfil, etc.
   const _sec = sectionForPath(req.originalUrl);
   res.locals.screenKey = _sec ? _sec.key : normalizePath(req.originalUrl);
+  next();
+});
+
+// ── Presentismo (specs/presentismo.spec.md) ─────────────────────────────────
+// Tres cosas, todas con el módulo `presentismo` prendido y nunca para alumnos:
+//   1. El celador solo entra a su presentismo, a su perfil y a lo imprescindible (403 al resto).
+//   2. Suplencias: las materias que la persona cubre HOY quedan en user._suplencia, que mira
+//      puedeGestionar() (services/cursoPermisos.js). Se calcula al vuelo: nada queda colgado.
+//   3. La línea del día, solo en las pantallas de entrada (GET), para el header.
+// Fail-open en errores de base: el presentismo nunca puede tumbar una pantalla.
+const presentismoDatos = require('./services/presentismoDatos');
+const presentismoLinea = require('./services/presentismoLinea');
+const CELADOR_PERMITIDO = /^\/(presentismo|logout|login|novedades|courses\/profile|messages|suggestions)(\/|$)|^\/$/;
+const PANTALLAS_CON_LINEA = /^\/(courses|directivo|secretaria|admin|preceptor|jefatura|soe|taller|presentismo)\/?$/;
+app.use(async (req, res, next) => {
+  const user = res.locals.user;
+  res.locals.lineaDelDia = null;
+  if (!user || user.role === 'student' || user.role === 'superadmin') return next();
+  if (!moduloActivo(res.locals.school, 'presentismo')) {
+    // El user viene de un cache compartido: sin el módulo, ninguna suplencia vale.
+    Object.defineProperty(user, '_suplencia', { value: [], writable: true, configurable: true, enumerable: false });
+    // Sin el módulo, un celador no tiene nada que ver en la plataforma.
+    if (user.role === 'celador' && !CELADOR_PERMITIDO.test(req.path)) return res.status(403).send('Acceso denegado');
+    return next();
+  }
+  if (user.role === 'celador' && !CELADOR_PERMITIDO.test(req.path)) {
+    if (req.accepts('json') && !req.accepts('html')) return res.status(403).json({ error: 'Acceso denegado' });
+    return res.status(403).send('Acceso denegado');
+  }
+  try {
+    const cursos = await presentismoDatos.materiasDeSuplencia(user._id);
+    Object.defineProperty(user, '_suplencia', { value: cursos, writable: true, configurable: true, enumerable: false });
+    if (req.method === 'GET' && PANTALLAS_CON_LINEA.test(req.path) && !res.locals.impersonating) {
+      res.locals.lineaDelDia = await presentismoLinea.lineaDe(user, res.locals.school);
+    }
+  } catch (err) {
+    logger.warn(`presentismo: ${err.message}`);
+  }
   next();
 });
 
@@ -763,6 +803,8 @@ app.get('/', (req, res) => {
   // La secretaria cae en "Docentes del día". Mismo motivo: en /courses no tiene nada suyo.
   if (res.locals.user.role === 'secretaria') return res.redirect('/secretaria');
   if (res.locals.user.role === 'jefetaller') return res.redirect('/taller');
+  // Celador (specs/presentismo.spec.md): solo su presentismo.
+  if (res.locals.user.role === 'celador') return res.redirect('/presentismo');
   // Admin/superadmin caen en su propio panel, no en /courses — ese dashboard
   // ("Tus clases") es para docente/alumno. Antes, si el admin también era
   // dueño de alguna materia (Course.owner puede serlo, ver routes/admin.js),
@@ -830,6 +872,9 @@ app.use('/preceptor',   preceptorRoutes);
 app.use('/asistencia',  attendanceRoutes.alumnoRouter);
 app.use('/jefatura',    jefaturaRoutes);
 app.use('/soe',         soeRoutes);
+// Presentismo (specs/presentismo.spec.md): el tablero va antes que el router de /secretaria.
+app.use('/secretaria/presentismo', presentismoRoutes.panel);
+app.use('/presentismo', presentismoRoutes.mio);
 app.use('/secretaria',  secretariaRoutes);
 // Libro de temas (specs/libro-de-temas.spec.md). Módulo `libro`: lo prende el superadmin.
 app.use('/libro',       libroRoutes);

@@ -44,6 +44,12 @@ function esDocente(curso, userId) {
   return (curso.coTeachers || []).some(t => idToString(t) === uid);
 }
 
+// ¿Cubre esta materia por una suplencia vigente? (specs/presentismo.spec.md, D6)
+function esSuplente(curso, user) {
+  if (!curso || !user || !Array.isArray(user._suplencia) || !user._suplencia.length) return false;
+  return user._suplencia.includes(idToString(curso._id || curso));
+}
+
 // "¿Puede gestionar esta materia?" — es esDocente() MÁS los admins de la escuela y el
 // superadmin, con los mismos permisos que un docente (crear/editar actividades, calificar,
 // publicar novedades, gestionar alumnos). Decisión del usuario 2026-07-31: el admin entraba
@@ -61,6 +67,9 @@ function esDocente(curso, userId) {
 function puedeGestionar(curso, user) {
   if (!curso || !user) return false;
   if (esDocente(curso, user._id)) return true;
+  // Suplencia vigente HOY (specs/presentismo.spec.md, D6): la deja server.js en user._suplencia,
+  // calculada al vuelo. Vencida la fecha, la lista ya no la trae y el acceso se corta solo.
+  if (esSuplente(curso, user)) return true;
   // El superadmin no tiene escuela asignada: llega a todas.
   if (user.role === 'superadmin') return true;
   if (user.role === 'admin') {
@@ -135,6 +144,7 @@ function puedeMirarEnVivo(curso, user, scopeDivisionIds = []) {
 module.exports = {
   idToString,
   esDocente,
+  esSuplente,
   puedeGestionar,
   puedeVer,
   puedeMirarEnVivo,

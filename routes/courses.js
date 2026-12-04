@@ -58,7 +58,9 @@ router.get('/', requireAuth, async (req, res) => {
       // Incluye materias donde el usuario es owner O co-docente (ver Course.coTeachers,
       // sumado al consolidar materias duplicadas — un co-docente debe ver la materia acá
       // igual que el owner original).
-      Course.find({ $or: [{ owner: req.userId }, { coTeachers: req.userId }] })
+      // + las que cubre por una suplencia vigente (specs/presentismo.spec.md, D6).
+      Course.find({ $or: [{ owner: req.userId }, { coTeachers: req.userId },
+        ...((res.locals.user && res.locals.user._suplencia || []).length ? [{ _id: { $in: res.locals.user._suplencia } }] : [])] })
         .populate('owner', 'name email')
         .populate('division', 'name'),
       Course.find({ students: req.userId })

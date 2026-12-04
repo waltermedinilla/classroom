@@ -1,0 +1,66 @@
+<%# La línea del día (specs/presentismo.spec.md). La calcula server.js solo en las pantallas de
+    entrada; acá se dibuja y se mueve al principio del <main>. %>
+<% if (locals.lineaDelDia) { const l = lineaDelDia; %>
+<style>
+  .ldd { display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; background:var(--surface); border:1px solid var(--border);
+         border-left:4px solid var(--ldd, #9aa0a6); border-radius:12px; padding:10px 14px; margin:0 0 16px; font-size:14px; }
+  .ldd .t { font-weight:600; }
+  .ldd .s { color:var(--text-secondary); }
+  .ldd .s b { color:var(--text); }
+  .ldd .chip { margin-left:auto; font-size:12.5px; font-weight:600; padding:3px 10px; border-radius:12px; background:var(--ldd-bg, #f1f3f4); color:var(--ldd, #5f6368); white-space:nowrap; }
+  .ldd .av { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .ldd button, .ldd select { font:inherit; font-size:13px; padding:5px 12px; border:1px solid var(--border); border-radius:16px; background:var(--surface); color:var(--text); cursor:pointer; }
+  .ldd.establecimiento { --ldd:#188038; --ldd-bg:#e6f4ea; }
+  .ldd.virtual { --ldd:#1a73e8; --ldd-bg:#e8f0fe; }
+  .ldd.licencia { --ldd:#8430ce; --ldd-bg:#f3e8fd; }
+  .ldd.ausente { --ldd:#b3261e; --ldd-bg:#fce8e6; }
+  .ldd.tarde { --ldd:#e8710a; --ldd-bg:#fef4ea; }
+</style>
+<div class="ldd <%= l.estado %><%= l.tardeMin ? ' tarde' : '' %>" id="lineaDelDia" role="status" hidden>
+  <span class="t">Hoy, <%= l.fechaCorta %></span>
+  <% if (l.horario) { %><span class="s">Horario <b><%= l.horario.inicio %> – <%= l.horario.fin %></b></span><% } %>
+  <% if (l.estado !== 'licencia') { %>
+    <span class="s">Entrada <b><%= l.entrada || '—' %></b><%= l.fuente === 'virtual' ? ' (virtual)' : (l.entrada ? ' (establecimiento)' : '') %></span>
+    <span class="s">Salida <b><%= l.salida || '—' %></b></span>
+  <% } %>
+  <span class="chip">
+    <% if (l.estado === 'establecimiento') { %>● <%= l.tardeMin ? 'Llegaste ' + l.tardeMin + ' min tarde' : 'En el establecimiento' %>
+    <% } else if (l.estado === 'licencia') { %>Licencia · <%= l.licenciaTexto %>
+    <% } else if (l.estado === 'sinRegistro') { %>Todavía no registramos tu entrada
+    <% } else { %><%= l.etiqueta %><% } %>
+  </span>
+  <% if (l.estado === 'sinRegistro' || l.estado === 'todavia') { %>
+    <span class="av" id="lddAvisar">
+      <% if (l.avisado) { %><span class="s">Avisaste: <b><%= l.avisado %></b></span><% } else { %>
+      <select id="lddMotivo" aria-label="Motivo">
+        <option>Olvidé fichar / ya estoy en la escuela</option>
+        <option>Llego tarde</option>
+        <option>Estoy en otra sede o comisión</option>
+      </select>
+      <button type="button" id="lddBtn"><span class="material-symbols-outlined" style="font-size:16px;vertical-align:-3px">campaign</span> Avisar a secretaría</button>
+      <% } %>
+    </span>
+  <% } %>
+</div>
+<script>
+  (function () {
+    var el = document.getElementById('lineaDelDia');
+    function ubicar() {
+      var main = document.querySelector('main.main-content, main');
+      if (main) { var nav = main.querySelector(':scope > nav.admin-nav'); main.insertBefore(el, nav ? nav.nextSibling : main.firstChild); }
+      el.hidden = false;
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ubicar); else ubicar();
+    var b = document.getElementById('lddBtn');
+    if (b) b.addEventListener('click', async function () {
+      b.disabled = true;
+      try {
+        var r = await fetch('/presentismo/avisar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ texto: document.getElementById('lddMotivo').value }) });
+        var d = await r.json().catch(function () { return {}; });
+        document.getElementById('lddAvisar').textContent = r.ok ? 'Listo: le avisamos a secretaría.' : (d.error || 'No se pudo avisar.');
+      } catch (e) { b.disabled = false; }
+    });
+  })();
+</script>
+<% } %>

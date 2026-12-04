@@ -66,6 +66,11 @@ const LibroTemaFila       = require('../models/LibroTemaFila');
 const LibroVisado         = require('../models/LibroVisado');
 const CalendarioEscolar   = require('../models/CalendarioEscolar');
 const LibroIAPedido       = require('../models/LibroIAPedido');
+const PresenciaDia        = require('../models/PresenciaDia');
+const Licencia            = require('../models/Licencia');
+const Suplencia           = require('../models/Suplencia');
+const HorarioLaboral      = require('../models/HorarioLaboral');
+const AsignacionVirtual   = require('../models/AsignacionVirtual');
 const GruposTaller        = require('../models/GruposTaller');
 const RotacionTaller      = require('../models/RotacionTaller');
 const TemplateAssignment  = require('../models/TemplateAssignment');
@@ -266,6 +271,13 @@ const COLLECTIONS = [
   { name: 'calendarioescolars', model: CalendarioEscolar, optional: true },
   { name: 'pasehorarios',      model: PaseHorario,       optional: true },
   { name: 'libroiapedidos',    model: LibroIAPedido,     optional: true },
+  // Presentismo (specs/presentismo.spec.md): marcas, licencias y suplencias son registro
+  // administrativo de la escuela; no se reconstruyen de ningún otro lado.
+  { name: 'presenciadias',      model: PresenciaDia,      optional: true },
+  { name: 'licencias',          model: Licencia,          optional: true },
+  { name: 'suplencias',         model: Suplencia,         optional: true },
+  { name: 'horariolaborals',    model: HorarioLaboral,    optional: true },
+  { name: 'asignacionvirtuals', model: AsignacionVirtual, optional: true },
 
   // Auditoría. Es un registro, no datos de la escuela, pero es el único lugar donde queda
   // asentado quién hizo qué — incluida la lectura de un legajo del SOE. Si se pierde, no

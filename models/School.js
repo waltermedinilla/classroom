@@ -178,6 +178,11 @@ const schoolSchema = new Schema({
       enabled: { type: Boolean, default: false },
       ia:      { type: Boolean, default: false },
     },
+
+    // Presentismo del personal (specs/presentismo.spec.md).
+    presentismo: {
+      enabled: { type: Boolean, default: false },
+    },
   },
 }, { timestamps: true });
 

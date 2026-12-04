@@ -149,6 +149,43 @@ const NOVEDADES = [
       },
     ],
   },
+  {
+    // Presentismo (specs/presentismo.spec.md): la línea del día, para todo el personal.
+    id: 'presentismo-linea',
+    desde: '2026-12-04',
+    hasta: null,
+    titulo: 'Tu línea del día',
+    para: 'Todo el personal (escuelas con Presentismo)',
+    roles: ['teacher', 'jefe', 'jefetaller', 'directivo', 'admin', 'preceptor', 'soe', 'secretaria', 'celador'],
+    modulo: 'presentismo',
+    pantalla: /^\/(courses|directivo|secretaria|admin|preceptor|jefatura|soe|taller|presentismo)\/?$/,
+    pasos: [
+      {
+        donde: '#lineaDelDia',
+        titulo: 'Nuevo: tu línea del día',
+        texto: 'Acá ves **tu horario de hoy**, a qué hora **entraste** y a qué hora **saliste**. La presencia '
+             + 'en la escuela la marca secretaría. Si todavía no figura tu entrada, tocá **Avisar a secretaría**.',
+      },
+    ],
+  },
+  {
+    id: 'presentismo-tablero',
+    desde: '2026-12-04',
+    hasta: null,
+    titulo: 'Presentismo del personal',
+    para: 'Secretaría, dirección y administración (escuelas con Presentismo)',
+    roles: ['secretaria', 'directivo', 'admin'],
+    modulo: 'presentismo',
+    pantalla: /^\/secretaria(\/(dia|curso|oficial|horario|libro))?\/?$/,
+    pasos: [
+      {
+        donde: 'a.admin-nav-item[href="/secretaria/presentismo"]',
+        titulo: 'Nuevo: Presentismo',
+        texto: 'Desde acá **marcás quién está en la escuela**, cargás **licencias** y asignás la **suplencia**, '
+             + 'y confirmás los ausentes. "Sin registro" nunca es ausente hasta que vos lo confirmás.',
+      },
+    ],
+  },
 ];
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;

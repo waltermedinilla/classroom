@@ -1,0 +1,276 @@
+<%# Presentismo del día — Secretaria, Directivo y Admin (specs/presentismo.spec.md).
+    Marcar presente (D1), confirmar ausente, licencias (D3), suplencias (D6) y día virtual. %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Presentismo - Secretaría - Classroom</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('../partials/header') %>
+  <main class="main-content">
+    <%- include('../partials/secretaria-nav', { activePage }) %>
+    <%- include('_estilos') %>
+    <style>
+      .pr-chip { display:inline-block; font-size:12px; font-weight:600; padding:2px 9px; border-radius:10px; white-space:nowrap; background:#f1f3f4; color:#5f6368; }
+      .pr-chip.establecimiento { background:#e6f4ea; color:#137333; } .pr-chip.virtual { background:#e8f0fe; color:#174ea6; }
+      .pr-chip.licencia { background:#f3e8fd; color:#8430ce; } .pr-chip.ausente { background:#fce8e6; color:#b3261e; }
+      .pr-chip.tarde { background:#fef4ea; color:#b45309; } .pr-chip.aviso { background:#fef7e0; color:#8a5300; font-weight:500; }
+      .pr-acc { display:flex; gap:6px; flex-wrap:wrap; }
+      .pr-acc button, .pr-acc a { font:inherit; font-size:12.5px; padding:4px 10px; border:1px solid #dadce0; border-radius:14px; background:#fff; color:#1a73e8; cursor:pointer; text-decoration:none; white-space:nowrap; }
+      .pr-form { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; }
+      .pr-form label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:#5f6368; }
+      .pr-dlg { position:fixed; inset:0; background:rgba(32,33,36,.45); display:flex; align-items:center; justify-content:center; z-index:2000; padding:16px; }
+      .pr-dlg[hidden] { display:none; }
+      .pr-dlg > div { background:#fff; border-radius:14px; padding:18px; width:min(520px, 100%); max-height:90vh; overflow:auto; }
+      .pr-dlg h3 { margin:0 0 10px; font-size:17px; }
+      .pr-dlg .pr-form label { flex:1 1 140px; }
+      .pr-mats { max-height:160px; overflow:auto; border:1px solid #dadce0; border-radius:8px; padding:6px 10px; margin:8px 0; font-size:13px; }
+      .pr-mats label { display:flex; gap:6px; align-items:center; padding:3px 0; }
+      .pr-falta { border:1px solid #f9ab00; background:#fef7e0; }
+      tr.pr-tarde > td { background:#fef4ea; }
+      @media (max-width: 700px) {
+        .pr-tabla thead { display:none; }
+        .pr-tabla tr { display:block; border-bottom:1px solid #f1f3f4; padding:8px 0; }
+        .pr-tabla td { display:block; border:0; padding:2px 4px; }
+        .pr-tabla td[data-l]::before { content: attr(data-l) ": "; color:#5f6368; font-size:12px; }
+      }
+    </style>
+
+    <div class="sd-barra">
+      <div>
+        <h1 style="font-size:20px;margin:0">Presentismo del día</h1>
+        <div class="sd-mats"><%= fechaCorta(fecha) %> · <%= user.role === 'secretaria' ? 'el personal a tu cargo' : 'todo el personal' %></div>
+      </div>
+      <form method="get" class="pr-form">
+        <input type="date" name="fecha" value="<%= fecha %>" max="<%= hoy %>" class="sd-input" onchange="this.form.submit()" aria-label="Fecha">
+        <select name="rol" class="sd-select" onchange="this.form.submit()" aria-label="Rol">
+          <option value="">Rol: todos</option>
+          <% roles.forEach(r => { %><option value="<%= r %>" <%= r === rol ? 'selected' : '' %>><%= roleNames[r] || r %></option><% }) %>
+        </select>
+        <% if (puedeMarcar) { %><button type="button" class="btn btn-primary" data-abrir="dlgLicencia"><span class="material-symbols-outlined" style="font-size:18px;vertical-align:-4px">event_busy</span> Cargar licencia</button><% } %>
+      </form>
+    </div>
+
+    <div class="sd-resumen">
+      <div class="sd-cont"><div class="n" style="color:#137333"><%= resumen.establecimiento %></div><div class="t">en el establecimiento</div></div>
+      <div class="sd-cont"><div class="n" style="color:#1a73e8"><%= resumen.virtual %></div><div class="t">presentes virtuales</div></div>
+      <div class="sd-cont"><div class="n" style="color:#8430ce"><%= resumen.licencia %></div><div class="t">con licencia</div></div>
+      <div class="sd-cont"><div class="n" style="color:#5f6368"><%= resumen.sinRegistro %></div><div class="t">sin registro</div></div>
+      <% if (resumen.ausente) { %><div class="sd-cont"><div class="n" style="color:#b3261e"><%= resumen.ausente %></div><div class="t">ausentes</div></div><% } %>
+    </div>
+    <div class="sd-aviso" style="background:#e8f0fe;color:#174ea6;border-color:#d2e3fc">
+      El reloj todavía no está conectado: la presencia en el establecimiento se marca a mano desde acá.
+      <b>Sin registro</b> no es ausente: pasa a ausente solo si lo confirmás.
+    </div>
+
+    <% const faltan = licenciasDia.filter(l => l.tieneMaterias && !l.suplencias.length); %>
+    <% if (licenciasDia.length) { %>
+      <section class="sd-card" style="margin-bottom:14px">
+        <h2 style="font-size:15px;margin:0 0 8px">Licencias y suplencias</h2>
+        <table class="sd-tabla pr-tabla">
+          <thead><tr><th>Persona</th><th>Licencia</th><th>Suplencia</th><th></th></tr></thead>
+          <tbody>
+            <% licenciasDia.forEach(l => { %>
+              <tr class="<%= l.tieneMaterias && !l.suplencias.length ? 'pr-falta' : '' %>">
+                <td><b><%= l.persona.name %></b></td>
+                <td data-l="Licencia"><span class="pr-chip licencia"><%= etiquetaLicencia[l.tipo] %></span> <span class="sd-mats"><%= fechaCorta(l.desde) %> al <%= fechaCorta(l.hasta) %><%= l.nota ? ' · ' + l.nota : '' %></span></td>
+                <td data-l="Suplencia">
+                  <% if (!l.tieneMaterias) { %><span class="sd-off">No dicta materias</span>
+                  <% } else if (!l.suplencias.length) { %><b style="color:#b45309">Falta asignar suplencia</b>
+                  <% } else { l.suplencias.forEach(s => { %>
+                    <div><b><%= s.suplente.name %></b> <span class="sd-mats"><%= fechaCorta(s.desde) %> al <%= fechaCorta(s.hasta) %> · <%= s.materias.map(m => m.name).join(', ') %></span>
+                      <% if (puedeMarcar) { %><span class="pr-acc" style="display:inline-flex"><button type="button" data-sup-terminar="<%= s._id %>">Terminar</button><button type="button" data-sup-extender="<%= s._id %>" data-hasta="<%= s.hasta %>">Extender</button></span><% } %></div>
+                  <% }) } %>
+                </td>
+                <td><% if (puedeMarcar) { %><span class="pr-acc">
+                  <% if (l.tieneMaterias) { %><button type="button" data-suplencia="<%= l._id %>" data-titular="<%= l.persona.name %>">Asignar suplente</button><% } %>
+                  <button type="button" data-anular="<%= l._id %>">Anular licencia</button></span><% } %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </section>
+    <% } %>
+
+    <section class="sd-card" style="padding:0;overflow-x:auto">
+      <% if (!filas.length) { %><p class="sd-ayuda" style="padding:16px;margin:0">Nadie tiene horario este día.</p><% } else { %>
+      <table class="sd-tabla pr-tabla">
+        <thead><tr><th>Persona</th><th>Rol</th><th>Horario</th><th>Entrada</th><th>Salida</th><th>Estado</th><th></th></tr></thead>
+        <tbody>
+          <% filas.forEach(f => { const p = f.persona; %>
+            <tr class="<%= f.tardeMin ? 'pr-tarde' : '' %>" data-persona="<%= p._id %>" data-nombre="<%= p.name %>">
+              <td><b><%= p.name %></b>
+                <% (f.avisos || []).forEach(a => { %><div><span class="pr-chip aviso">Avisó: <%= a.texto %></span></div><% }) %></td>
+              <td data-l="Rol"><%= roleNames[p.role] || p.role %></td>
+              <td data-l="Horario"><%= f.horario ? f.horario.inicio + ' – ' + f.horario.fin : '—' %></td>
+              <td data-l="Entrada"><%= f.entrada || '—' %><%= f.fuente === 'virtual' ? ' (virtual)' : '' %></td>
+              <td data-l="Salida"><%= f.salida || '—' %></td>
+              <td data-l="Estado">
+                <span class="pr-chip <%= f.tardeMin ? 'tarde' : f.estado %>"><%= f.tardeMin ? 'Llegó tarde · ' + f.tardeMin + ' min' : (f.estado === 'licencia' ? 'Licencia · ' + etiquetaLicencia[f.licencia.tipo] : etiqueta[f.estado]) %></span>
+                <% if (f.asignadoVirtual) { %><span class="sd-mats">virtual asignado</span><% } %>
+                <% if (f.motivo) { %><div class="sd-mats"><%= f.motivo %></div><% } %>
+              </td>
+              <td><span class="pr-acc">
+                <% if (puedeMarcar && f.estado !== 'licencia') { %>
+                  <% if (!f.entrada || f.fuente === 'virtual') { %><button type="button" data-marcar="entrada">Marcar presente</button><% } %>
+                  <% if (f.entrada && f.fuente === 'manual' && !f.salida) { %><button type="button" data-marcar="salida">Marcar salida</button><% } %>
+                  <% if (f.entrada && f.fuente === 'manual') { %><button type="button" data-marcar="corregir" data-entrada="<%= f.entrada %>" data-salida="<%= f.salida || '' %>">Corregir</button><% } %>
+                  <% if (f.estado === 'sinRegistro') { %><button type="button" data-ausente="1">Confirmar ausente</button><% } %>
+                  <% if (f.estado === 'ausente') { %><button type="button" data-ausente="deshacer">Deshacer ausente</button><% } %>
+                <% } %>
+                <a href="/secretaria/presentismo/persona/<%= p._id %>">Ver mes</a>
+              </span></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+      <% } %>
+    </section>
+    <p class="sd-ayuda" id="prEstado" role="status"></p>
+
+    <%# ── Diálogos ── %>
+    <div class="pr-dlg" id="dlgMarcar" hidden><div>
+      <h3 id="mTitulo">Marcar presente</h3>
+      <div class="pr-form">
+        <label>Entrada <input type="time" id="mEntrada" class="sd-input"></label>
+        <label>Salida <input type="time" id="mSalida" class="sd-input"></label>
+        <label style="flex-basis:100%">Motivo (opcional) <input type="text" id="mMotivo" class="sd-input" maxlength="200" placeholder="Ej.: olvidó fichar"></label>
+      </div>
+      <div class="pr-acc" style="justify-content:flex-end;margin-top:12px"><button type="button" data-cerrar>Cancelar</button><button type="button" class="btn btn-primary" id="mOk" style="color:#fff">Guardar</button></div>
+    </div></div>
+
+    <div class="pr-dlg" id="dlgLicencia" hidden><div>
+      <h3>Cargar licencia</h3>
+      <div class="pr-form">
+        <label style="flex-basis:100%">Persona
+          <select id="lPersona" class="sd-select"><% personas.forEach(p => { %><option value="<%= p._id %>"><%= p.name %> (<%= roleNames[p.role] || p.role %>)</option><% }) %></select></label>
+        <label>Tipo <select id="lTipo" class="sd-select"><% tiposLicencia.forEach(t => { %><option value="<%= t %>"><%= etiquetaLicencia[t] %></option><% }) %></select></label>
+        <label>Desde <input type="date" id="lDesde" class="sd-input" value="<%= fecha %>"></label>
+        <label>Hasta <input type="date" id="lHasta" class="sd-input" value="<%= fecha %>"></label>
+        <label style="flex-basis:100%">Nota (opcional) <input type="text" id="lNota" class="sd-input" maxlength="200" placeholder="Ej.: art. 40"></label>
+      </div>
+      <div class="pr-acc" style="justify-content:flex-end;margin-top:12px"><button type="button" data-cerrar>Cancelar</button><button type="button" class="btn btn-primary" id="lOk" style="color:#fff">Cargar licencia</button></div>
+    </div></div>
+
+    <div class="pr-dlg" id="dlgSuplencia" hidden><div>
+      <h3>Asignar suplente de <span id="sTitular"></span></h3>
+      <div class="pr-form">
+        <label style="flex-basis:100%">Suplente <select id="sSuplente" class="sd-select"></select></label>
+        <label>Desde <input type="date" id="sDesde" class="sd-input"></label>
+        <label>Hasta <input type="date" id="sHasta" class="sd-input"></label>
+      </div>
+      <div class="sd-mats" style="margin-top:10px">Materias que cubre:</div>
+      <div class="pr-mats" id="sMaterias"></div>
+      <p class="sd-ayuda" style="margin-top:4px">Mientras dure, el suplente ve y trabaja esas materias como co-docente. Al terminar, el acceso se cierra solo.
+        Si el suplente no está en la lista, primero el administrador tiene que crearle la cuenta.</p>
+      <div class="pr-acc" style="justify-content:flex-end;margin-top:12px"><button type="button" data-cerrar>Cancelar</button><button type="button" class="btn btn-primary" id="sOk" style="color:#fff">Asignar</button></div>
+    </div></div>
+
+    <script>
+      (function () {
+        var FECHA = '<%= fecha %>', AHORA = '<%= ahora %>';
+        var est = document.getElementById('prEstado');
+        async function enviar(url, body) {
+          var r = await fetch(url, { method: body === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+          var d = await r.json().catch(function () { return {}; });
+          if (!r.ok) throw new Error(d.error || 'No se pudo.');
+          return d;
+        }
+        function abrir(id) { document.getElementById(id).hidden = false; }
+        document.querySelectorAll('[data-cerrar]').forEach(function (b) { b.onclick = function () { b.closest('.pr-dlg').hidden = true; }; });
+        document.querySelectorAll('[data-abrir]').forEach(function (b) { b.onclick = function () { abrir(b.getAttribute('data-abrir')); }; });
+        var hecho = function () { location.reload(); };
+        var falla = function (e) { est.textContent = e.message; window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); };
+
+        // Marcar presente / salida / corregir
+        var actual = null;
+        document.querySelectorAll('[data-marcar]').forEach(function (b) {
+          b.onclick = function () {
+            var tr = b.closest('tr'), modo = b.getAttribute('data-marcar');
+            actual = { persona: tr.getAttribute('data-persona'), modo: modo };
+            document.getElementById('mTitulo').textContent = (modo === 'salida' ? 'Marcar salida de ' : modo === 'corregir' ? 'Corregir horas de ' : 'Marcar presente a ') + tr.getAttribute('data-nombre');
+            var esHoy = FECHA === '<%= hoy %>';
+            document.getElementById('mEntrada').value = modo === 'corregir' ? b.getAttribute('data-entrada') : (modo === 'entrada' && esHoy ? AHORA : '');
+            document.getElementById('mSalida').value = modo === 'corregir' ? b.getAttribute('data-salida') : (modo === 'salida' && esHoy ? AHORA : '');
+            document.getElementById('mEntrada').parentElement.hidden = modo === 'salida';
+            document.getElementById('mSalida').parentElement.hidden = modo === 'entrada';
+            abrir('dlgMarcar');
+          };
+        });
+        document.getElementById('mOk').onclick = async function () {
+          var body = { persona: actual.persona, fecha: FECHA, motivo: document.getElementById('mMotivo').value };
+          if (actual.modo !== 'salida') body.entrada = document.getElementById('mEntrada').value;
+          if (actual.modo !== 'entrada') body.salida = document.getElementById('mSalida').value;
+          try { await enviar('/secretaria/presentismo/marcar', body); hecho(); } catch (e) { document.getElementById('dlgMarcar').hidden = true; falla(e); }
+        };
+        document.querySelectorAll('[data-ausente]').forEach(function (b) {
+          b.onclick = async function () {
+            var tr = b.closest('tr');
+            try { await enviar('/secretaria/presentismo/ausente', { persona: tr.getAttribute('data-persona'), fecha: FECHA, deshacer: b.getAttribute('data-ausente') === 'deshacer' }); hecho(); } catch (e) { falla(e); }
+          };
+        });
+
+        // Licencias
+        var lOk = document.getElementById('lOk');
+        if (lOk) lOk.onclick = async function () {
+          try {
+            await enviar('/secretaria/presentismo/licencia', { persona: document.getElementById('lPersona').value, tipo: document.getElementById('lTipo').value,
+              desde: document.getElementById('lDesde').value, hasta: document.getElementById('lHasta').value, nota: document.getElementById('lNota').value });
+            hecho();
+          } catch (e) { document.getElementById('dlgLicencia').hidden = true; falla(e); }
+        };
+        document.querySelectorAll('[data-anular]').forEach(function (b) {
+          b.onclick = async function () { try { await enviar('/secretaria/presentismo/licencia/' + b.getAttribute('data-anular') + '/anular', {}); hecho(); } catch (e) { falla(e); } };
+        });
+
+        // Suplencias
+        var licSup = null;
+        document.querySelectorAll('[data-suplencia]').forEach(function (b) {
+          b.onclick = async function () {
+            licSup = b.getAttribute('data-suplencia');
+            try {
+              var d = await enviar('/secretaria/presentismo/licencia/' + licSup + '/suplencia');
+              document.getElementById('sTitular').textContent = b.getAttribute('data-titular');
+              var sel = document.getElementById('sSuplente'); sel.innerHTML = '';
+              d.candidatos.forEach(function (c) { var o = document.createElement('option'); o.value = c.id; o.textContent = c.name; sel.appendChild(o); });
+              document.getElementById('sDesde').value = d.licencia.desde; document.getElementById('sHasta').value = d.licencia.hasta;
+              var box = document.getElementById('sMaterias'); box.innerHTML = '';
+              d.materias.forEach(function (m) {
+                var l = document.createElement('label'), c = document.createElement('input');
+                c.type = 'checkbox'; c.value = m.id; c.checked = true; l.appendChild(c); l.appendChild(document.createTextNode(m.name)); box.appendChild(l);
+              });
+              abrir('dlgSuplencia');
+            } catch (e) { falla(e); }
+          };
+        });
+        var sOk = document.getElementById('sOk');
+        if (sOk) sOk.onclick = async function () {
+          var mats = Array.prototype.map.call(document.querySelectorAll('#sMaterias input:checked'), function (c) { return c.value; });
+          try {
+            await enviar('/secretaria/presentismo/suplencia', { licencia: licSup, suplente: document.getElementById('sSuplente').value,
+              desde: document.getElementById('sDesde').value, hasta: document.getElementById('sHasta').value, materias: mats });
+            hecho();
+          } catch (e) { document.getElementById('dlgSuplencia').hidden = true; falla(e); }
+        };
+        document.querySelectorAll('[data-sup-terminar]').forEach(function (b) {
+          b.onclick = async function () { try { await enviar('/secretaria/presentismo/suplencia/' + b.getAttribute('data-sup-terminar'), { terminar: true }); hecho(); } catch (e) { falla(e); } };
+        });
+        document.querySelectorAll('[data-sup-extender]').forEach(function (b) {
+          b.onclick = function () {
+            var i = document.createElement('input'); i.type = 'date'; i.className = 'sd-input'; i.value = b.getAttribute('data-hasta');
+            var ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Guardar';
+            b.replaceWith(i); i.after(ok);
+            ok.onclick = async function () { try { await enviar('/secretaria/presentismo/suplencia/' + b.getAttribute('data-sup-extender'), { hasta: i.value }); hecho(); } catch (e) { falla(e); } };
+          };
+        });
+      })();
+    </script>
+  </main>
+  <%- include('../partials/footer') %>
+</body>
+</html>

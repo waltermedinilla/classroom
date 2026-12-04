@@ -83,7 +83,7 @@ test('LT-07 · sugerencias: TP y evaluación sin duplicar el prefijo; sala en vi
 test('LT-08 · rutas: módulo libro fail-closed, permisos y visado', () => {
   const r = leer('routes', 'libro.js');
   assert.match(r, /router\.use\(requireAuth, requireModulo\('libro'\)/);
-  assert.match(r, /const editar = course\.isTeacher\(user\._id\)/);
+  assert.match(r, /const editar = course\.dicta\(user\)/);
   assert.match(r, /ROLES_REABREN = \['directivo', 'admin'\]/);
   assert.match(r, /f\.visada\) return res\.status\(409\)/);
   assert.match(r, /opcionActiva\(res\.locals\.school, 'libro', 'ia'\)/);

@@ -9,7 +9,7 @@
 // Quien nunca tuvo más de un rol no tiene `roles` (o lo tiene con uno solo): para todo el
 // sistema es exactamente igual que antes (RN-4). No hace falta migrar nada.
 
-const ROLES_DEL_SISTEMA = ['superadmin', 'admin', 'directivo', 'jefetaller', 'teacher', 'preceptor', 'jefe', 'soe', 'secretaria', 'student'];
+const ROLES_DEL_SISTEMA = ['superadmin', 'admin', 'directivo', 'jefetaller', 'teacher', 'preceptor', 'jefe', 'soe', 'secretaria', 'celador', 'student'];
 
 // Qué ve cada rol, con su color y su ícono (D3). El orden es el de "más alcance primero": se
 // usa para elegir con qué rol queda alguien al que le sacan el que tenía activo.
@@ -21,6 +21,7 @@ const CATALOGO = {
   soe:        { nombre: 'SOE',              icono: 'psychology',           color: '#d01884', ve: 'Los legajos y el seguimiento de los alumnos.' },
   jefe:       { nombre: 'Jefe de Sección',  icono: 'account_tree',         color: '#3f51b5', ve: 'Las actividades de tus secciones.' },
   preceptor:  { nombre: 'Preceptor',        icono: 'how_to_reg',           color: '#e8710a', ve: 'Asistencia y seguimiento de tus cursos a cargo.' },
+  celador:    { nombre: 'Celador',          icono: 'badge',                color: '#6d4c41', ve: 'Tu horario y tu presencia del día.' },
   teacher:    { nombre: 'Docente',          icono: 'school',               color: '#1a73e8', ve: 'Tus materias, tus alumnos y la sala en vivo.' },
   student:    { nombre: 'Alumno',           icono: 'backpack',             color: '#188038', ve: 'Tus materias y tus tareas.' },
   superadmin: { nombre: 'Superadmin',       icono: 'shield_person',        color: '#6200ea', ve: 'Toda la plataforma.' },

@@ -283,6 +283,15 @@ const ACTIONS = {
   // Libro de temas (specs/libro-de-temas.spec.md).
   'libro.visar':     { label: 'visó el libro de temas de',      icon: 'verified',     color: '#137333', category: 'course' },
   'libro.reabrir':   { label: 'reabrió el libro de temas de',   icon: 'lock_open',    color: '#b45309', category: 'course' },
+  // Presentismo (specs/presentismo.spec.md).
+  'presentismo.marcar':     { label: 'marcó la presencia de',        icon: 'how_to_reg',   color: '#188038', category: 'secretaria' },
+  'presentismo.ausente':    { label: 'confirmó ausente a',           icon: 'person_off',   color: '#b3261e', category: 'secretaria' },
+  'presentismo.licencia':   { label: 'cargó una licencia de',        icon: 'event_busy',   color: '#8430ce', category: 'secretaria' },
+  'presentismo.licencia_anular': { label: 'anuló una licencia de',   icon: 'event_available', color: '#b45309', category: 'secretaria' },
+  'presentismo.suplencia':  { label: 'asignó una suplencia a',       icon: 'swap_horiz',   color: '#1a73e8', category: 'secretaria' },
+  'presentismo.suplencia_cambiar': { label: 'cambió la suplencia de', icon: 'swap_horiz',  color: '#b45309', category: 'secretaria' },
+  'presentismo.horario':    { label: 'cargó el horario laboral de',  icon: 'schedule',     color: '#1a73e8', category: 'secretaria' },
+  'presentismo.virtual':    { label: 'asignó trabajo virtual a',     icon: 'laptop_chromebook', color: '#1a73e8', category: 'secretaria' },
   'libro.calendario':{ label: 'cambió el calendario escolar',   icon: 'calendar_month', color: '#1a73e8', category: 'secretaria' },
 };
 

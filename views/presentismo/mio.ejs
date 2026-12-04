@@ -1,0 +1,48 @@
+<%# Mi presentismo (specs/presentismo.spec.md): la línea del día (header) y las últimas dos
+    semanas. Es todo lo que ve un Celador. %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mi presentismo - Classroom</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .pm-caja { max-width:760px; margin:0 auto; }
+    .pm-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+    .pm-fila { display:grid; grid-template-columns: 110px 1fr 1fr auto; gap:8px 14px; padding:10px 14px; border-top:1px solid var(--border); font-size:14px; align-items:center; }
+    .pm-fila:first-child { border-top:0; }
+    .pm-s { color:var(--text-secondary); font-size:13px; }
+    .pm-chip { font-size:12px; font-weight:600; padding:2px 9px; border-radius:10px; white-space:nowrap; background:#f1f3f4; color:#5f6368; }
+    .pm-chip.establecimiento { background:#e6f4ea; color:#137333; } .pm-chip.virtual { background:#e8f0fe; color:#174ea6; }
+    .pm-chip.licencia { background:#f3e8fd; color:#8430ce; } .pm-chip.ausente { background:#fce8e6; color:#b3261e; }
+    .pm-chip.tarde { background:#fef4ea; color:#b45309; }
+    @media (max-width:600px) { .pm-fila { grid-template-columns: 1fr auto; } .pm-fila .pm-s { grid-column: 1 / -1; } }
+  </style>
+</head>
+<body>
+  <%- include('../partials/header') %>
+  <main class="main-content">
+    <div class="pm-caja">
+      <h1 style="font-size:22px;margin:0 0 4px">Hola, <%= (user.name.split(',')[1] || user.name).trim() %></h1>
+      <p class="pm-s" style="margin:0 0 14px"><%= roleNames[user.role] || user.role %> · <%= locals.school ? school.name : '' %></p>
+      <h2 style="font-size:16px;margin:18px 0 8px"><span class="material-symbols-outlined" style="vertical-align:-5px">calendar_month</span> Últimos días</h2>
+      <div class="pm-card">
+        <% if (!dias.length) { %><p class="pm-s" style="padding:14px;margin:0">Todavía no hay registros.</p><% } %>
+        <% dias.forEach(d => { %>
+          <div class="pm-fila">
+            <b><%= fechaCorta(d.fecha) %></b>
+            <span class="pm-s">Entrada <b style="color:var(--text)"><%= d.entrada || '—' %></b></span>
+            <span class="pm-s">Salida <b style="color:var(--text)"><%= d.salida || '—' %></b></span>
+            <span class="pm-chip <%= d.tardeMin ? 'tarde' : d.estado %>"><%= d.tardeMin ? 'Tarde · ' + d.tardeMin + ' min' : (d.estado === 'licencia' ? 'Licencia · ' + etiquetaLicencia[d.licencia.tipo] : etiqueta[d.estado]) %></span>
+          </div>
+        <% }) %>
+      </div>
+      <p class="pm-s" style="text-align:center;margin-top:14px">¿Algún dato no coincide? Avisale a secretaría.</p>
+    </div>
+  </main>
+  <%- include('../partials/footer') %>
+</body>
+</html>

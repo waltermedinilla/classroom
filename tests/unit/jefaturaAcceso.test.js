@@ -43,7 +43,7 @@ const { SECTIONS } = require('../../config/sections');
 // ═════════════════════════════════════════════════════════════════════════
 
 describe('modoJefatura', () => {
-  test('clasifica los 10 roles de User.getRoles() sin dejar ninguno afuera', () => {
+  test('clasifica los 11 roles de User.getRoles() sin dejar ninguno afuera', () => {
     // Tabla espejo de la de RN-02. Si mañana se agrega un rol nuevo a models/User.js y
     // nadie lo suma acá, `esperado[rol]` da undefined y el test avisa ANTES de que el rol
     // nuevo quede sin clasificar en producción (fail-closed silencioso).
@@ -60,6 +60,8 @@ describe('modoJefatura', () => {
       secretaria: null,
       // El Jefe de Taller ve las actividades de TODAS las materias de taller (specs/jefe-de-taller.spec.md).
       jefetaller: 'por-taller',
+      // El Celador (specs/presentismo.spec.md) solo ve su presentismo.
+      celador: null,
       student: null,
     };
     const roles = User.getRoles();

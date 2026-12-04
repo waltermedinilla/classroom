@@ -162,6 +162,8 @@ const SECTIONS = [
   { key: 'secretaria_curso', panel: 'secretaria', label: 'Horario del curso', icon: 'grid_view', path: '/secretaria/curso', roles: ['secretaria', 'directivo', 'admin', 'superadmin'] },
   // Libro de temas (specs/libro-de-temas.spec.md): el estado de los libros de los docentes y el
   // calendario escolar. Solo existe con el módulo `libro` prendido (flag libroEnabled).
+  // Presentismo del personal (specs/presentismo.spec.md): módulo `presentismo`.
+  { key: 'secretaria_presentismo', panel: 'secretaria', label: 'Presentismo', icon: 'how_to_reg', path: '/secretaria/presentismo', roles: ['secretaria', 'directivo', 'admin', 'superadmin'], flag: 'presentismoEnabled', needsSchool: true },
   { key: 'secretaria_libro', panel: 'secretaria', label: 'Libro de temas', icon: 'menu_book', path: '/secretaria/libro', roles: ['secretaria', 'directivo', 'admin', 'superadmin'], flag: 'libroEnabled', needsSchool: true },
   { key: 'secretaria_horario', panel: 'secretaria', label: 'Horario de materias', icon: 'calendar_view_week', path: '/secretaria/horario', roles: ['secretaria', 'directivo', 'admin', 'superadmin'] },
 

@@ -1,0 +1,121 @@
+<%# Presentismo: el mes de una persona (specs/presentismo.spec.md, F3). Sin horas trabajadas (D4).
+    Desde acá también se carga su horario laboral y (directivo/admin) un día de trabajo virtual. %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= persona.name %> - Presentismo - Classroom</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('../partials/header') %>
+  <main class="main-content">
+    <%- include('../partials/secretaria-nav', { activePage }) %>
+    <%- include('_estilos') %>
+    <style>
+      .pr-chip { display:inline-block; font-size:12px; font-weight:600; padding:2px 9px; border-radius:10px; white-space:nowrap; background:#f1f3f4; color:#5f6368; }
+      .pr-chip.establecimiento { background:#e6f4ea; color:#137333; } .pr-chip.virtual { background:#e8f0fe; color:#174ea6; }
+      .pr-chip.licencia { background:#f3e8fd; color:#8430ce; } .pr-chip.ausente { background:#fce8e6; color:#b3261e; }
+      .pr-chip.tarde { background:#fef4ea; color:#b45309; }
+      .pr-form { display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; }
+      .pr-form label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:#5f6368; }
+      .hl { display:grid; grid-template-columns: 90px 1fr 1fr; gap:6px 10px; align-items:center; max-width:420px; font-size:13px; }
+    </style>
+
+    <div class="sd-barra">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <a class="sd-btn" href="/secretaria/presentismo"><span class="material-symbols-outlined" style="font-size:18px;vertical-align:-4px">arrow_back</span> Presentismo</a>
+        <div><h1 style="font-size:20px;margin:0"><%= persona.name %> · <%= mes.slice(5, 7) %>/<%= mes.slice(0, 4) %></h1>
+          <div class="sd-mats"><%= roleNames[persona.role] || persona.role %></div></div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <a class="sd-nav" href="?mes=<%= anterior %>" aria-label="Mes anterior"><span class="material-symbols-outlined">chevron_left</span></a>
+        <% if (siguiente) { %><a class="sd-nav" href="?mes=<%= siguiente %>" aria-label="Mes siguiente"><span class="material-symbols-outlined">chevron_right</span></a><% } %>
+        <a class="sd-btn" href="?mes=<%= mes %>&csv=1"><span class="material-symbols-outlined" style="font-size:18px;vertical-align:-4px">download</span> Planilla</a>
+      </div>
+    </div>
+
+    <div class="sd-resumen">
+      <div class="sd-cont"><div class="n" style="color:#137333"><%= resumen.establecimiento %></div><div class="t">días en el establecimiento</div></div>
+      <div class="sd-cont"><div class="n" style="color:#b45309"><%= resumen.tarde %></div><div class="t">llegadas tarde</div></div>
+      <div class="sd-cont"><div class="n" style="color:#1a73e8"><%= resumen.virtual %></div><div class="t">virtuales</div></div>
+      <div class="sd-cont"><div class="n" style="color:#8430ce"><%= resumen.licencia %></div><div class="t">con licencia</div></div>
+      <div class="sd-cont"><div class="n" style="color:#5f6368"><%= resumen.sinRegistro + resumen.ausente %></div><div class="t">sin registro o ausente</div></div>
+    </div>
+
+    <section class="sd-card" style="padding:0;overflow-x:auto;margin-bottom:14px">
+      <table class="sd-tabla">
+        <thead><tr><th>Día</th><th>Horario</th><th>Entrada</th><th>Salida</th><th>Estado</th><th>Nota</th></tr></thead>
+        <tbody>
+          <% if (!filas.length) { %><tr><td colspan="6" class="sd-ayuda">Sin días con horario en este mes.</td></tr><% } %>
+          <% filas.forEach(f => { %>
+            <tr>
+              <td style="white-space:nowrap"><%= fechaCorta(f.fecha) %></td>
+              <td><%= f.horario ? f.horario.inicio + ' – ' + f.horario.fin : '—' %></td>
+              <td><%= f.entrada || '—' %></td><td><%= f.salida || '—' %></td>
+              <td><span class="pr-chip <%= f.tardeMin ? 'tarde' : f.estado %>"><%= f.tardeMin ? 'Tarde · ' + f.tardeMin + ' min' : (f.estado === 'licencia' ? 'Licencia · ' + etiquetaLicencia[f.licencia.tipo] : etiqueta[f.estado]) %></span></td>
+              <td class="sd-mats"><%= f.licencia ? f.licencia.nota : f.motivo %><%= f.asignadoVirtual ? ' (virtual asignado)' : '' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </section>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
+      <section class="sd-card">
+        <h2 style="font-size:15px;margin:0 0 6px">Horario laboral</h2>
+        <p class="sd-ayuda" style="margin-top:0">Para quien no tiene materias (celador, preceptor…). Si se carga para un docente, reemplaza al de sus materias.</p>
+        <% const N = { 1: 'Lunes', 2: 'Martes', 3: 'Miércoles', 4: 'Jueves', 5: 'Viernes', 6: 'Sábado' }; const dh = (d) => ((horario && horario.dias) || []).find(x => x.dia === d) || {}; %>
+        <div class="hl" id="hl">
+          <% [1, 2, 3, 4, 5, 6].forEach(d => { %>
+            <span><%= N[d] %></span>
+            <input type="time" class="sd-input" data-dia="<%= d %>" data-k="entrada" value="<%= dh(d).entrada || '' %>" aria-label="<%= N[d] %> entrada" <%= puedeMarcar ? '' : 'disabled' %>>
+            <input type="time" class="sd-input" data-dia="<%= d %>" data-k="salida" value="<%= dh(d).salida || '' %>" aria-label="<%= N[d] %> salida" <%= puedeMarcar ? '' : 'disabled' %>>
+          <% }) %>
+        </div>
+        <% if (puedeMarcar) { %><div style="margin-top:10px"><button class="btn btn-primary" id="hlOk" type="button">Guardar horario</button></div><% } %>
+      </section>
+      <% if (puedeVirtual) { %>
+      <section class="sd-card">
+        <h2 style="font-size:15px;margin:0 0 6px">Asignar día virtual</h2>
+        <p class="sd-ayuda" style="margin-top:0">Ese día, su actividad en la plataforma cuenta como <b>presente virtual</b>.</p>
+        <div class="pr-form">
+          <label>Fecha <input type="date" id="vFecha" class="sd-input" value="<%= hoy %>"></label>
+          <label style="flex:1">Nota <input type="text" id="vNota" class="sd-input" maxlength="120" placeholder="Ej.: comisión de servicio"></label>
+          <button class="btn btn-primary" id="vOk" type="button">Asignar</button>
+          <button class="sd-btn" id="vBorrar" type="button">Quitar</button>
+        </div>
+      </section>
+      <% } %>
+    </div>
+    <p class="sd-ayuda" id="pEstado" role="status"></p>
+
+    <script>
+      (function () {
+        var PID = '<%= persona._id %>', est = document.getElementById('pEstado');
+        async function enviar(url, body) {
+          var r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          var d = await r.json().catch(function () { return {}; });
+          if (!r.ok) throw new Error(d.error || 'No se pudo.');
+        }
+        var hl = document.getElementById('hlOk');
+        if (hl) hl.onclick = async function () {
+          var dias = [1, 2, 3, 4, 5, 6].map(function (d) {
+            return { dia: d, entrada: document.querySelector('[data-dia="' + d + '"][data-k="entrada"]').value, salida: document.querySelector('[data-dia="' + d + '"][data-k="salida"]').value };
+          });
+          try { await enviar('/secretaria/presentismo/horario/' + PID, { dias: dias }); location.reload(); } catch (e) { est.textContent = e.message; }
+        };
+        var v = document.getElementById('vOk');
+        if (v) {
+          v.onclick = async function () { try { await enviar('/secretaria/presentismo/virtual', { persona: PID, fecha: document.getElementById('vFecha').value, nota: document.getElementById('vNota').value }); location.reload(); } catch (e) { est.textContent = e.message; } };
+          document.getElementById('vBorrar').onclick = async function () { try { await enviar('/secretaria/presentismo/virtual', { persona: PID, fecha: document.getElementById('vFecha').value, borrar: true }); location.reload(); } catch (e) { est.textContent = e.message; } };
+        }
+      })();
+    </script>
+  </main>
+  <%- include('../partials/footer') %>
+</body>
+</html>

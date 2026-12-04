@@ -21,6 +21,9 @@ const Horario           = require('../models/Horario');
 const LibroTemaFila     = require('../models/LibroTemaFila');
 const LibroVisado       = require('../models/LibroVisado');
 const CalendarioEscolar = require('../models/CalendarioEscolar');
+const Licencia          = require('../models/Licencia');
+const Suplencia         = require('../models/Suplencia');
+const AsignacionVirtual = require('../models/AsignacionVirtual');
 
 const { requireAuth }       = require('../middleware/auth');
 const { requireModulo }     = require('../middleware/modulos');
@@ -28,7 +31,7 @@ const { loadPreceptorScope } = require('../middleware/preceptor');
 const { logAudit }          = require('../middleware/audit');
 const { logDeRuta }         = require('../middleware/route-log');
 const { idMalo }            = require('../middleware/objectId');
-const { opcionActiva }      = require('../config/modulos');
+const { opcionActiva, moduloActivo } = require('../config/modulos');
 const L  = require('../services/libroTemas');
 const IA = require('../services/libroIA');
 
@@ -49,7 +52,7 @@ const ROLES_REVISAN = ['secretaria', 'directivo', 'admin'];
 const ROLES_REABREN = ['directivo', 'admin'];
 
 function permisos(course, user, scopeDivisionIds = []) {
-  const editar = course.isTeacher(user._id);
+  const editar = course.dicta(user);
   let revisar = false;
   const mismaEscuela = user.school && course.school && String(user.school) === String(course.school);
   if (mismaEscuela && ROLES_REVISAN.includes(user.role)) {
@@ -91,7 +94,29 @@ async function visadoActual(courseId) {
 }
 
 // Arma el libro completo de una materia (lo usan /data, /imprimir y los POST para validar).
-async function armar(course, hoy = L.hoyEscuela()) {
+// Con Presentismo prendido (specs/presentismo.spec.md, F3), el tipo SUGERIDO de una fila sale
+// también de la presencia del titular: licencia sin suplente → "Docente ausente"; día virtual
+// asignado → "Virtual". Es solo sugerencia: el docente decide qué guarda.
+async function sugerirPorPresentismo(course, esperadas) {
+  if (!esperadas.length) return;
+  const titular = course.owner && (course.owner._id || course.owner);
+  if (!titular) return;
+  const desde = esperadas[0].fecha, hasta = esperadas[esperadas.length - 1].fecha;
+  const [lics, virt] = await Promise.all([
+    Licencia.find({ persona: titular, anulada: false, desde: { $lte: hasta }, hasta: { $gte: desde } }).lean(),
+    AsignacionVirtual.find({ persona: titular, fecha: { $gte: desde, $lte: hasta } }).select('fecha').lean(),
+  ]);
+  const sups = lics.length ? await Suplencia.find({ licencia: { $in: lics.map(l => l._id) }, materias: course._id }).lean() : [];
+  const virtuales = new Set(virt.map(v => v.fecha));
+  for (const e of esperadas) {
+    const lic = lics.find(l => l.desde <= e.fecha && e.fecha <= l.hasta);
+    const cubierta = sups.some(s => s.desde <= e.fecha && e.fecha <= s.hasta && (!s.terminadaEl || L.hoyEscuela(s.terminadaEl) >= e.fecha));
+    if (lic && !cubierta) e.tipoSugerido = 'ausente';
+    else if (virtuales.has(e.fecha)) e.tipoSugerido = 'virtual';
+  }
+}
+
+async function armar(course, hoy = L.hoyEscuela(), { presentismo = false } = {}) {
   const [grilla, cc, guardadas, visado] = await Promise.all([
     Horario.findOne({ school: course.school }).lean(),
     cicloYCalendario(course.school, hoy),
@@ -100,6 +125,7 @@ async function armar(course, hoy = L.hoyEscuela()) {
   ]);
   const hasta = cc.fin && cc.fin < hoy ? cc.fin : hoy;
   const esperadas = L.filasEsperadas({ horarioClases: course.horarioClases, grilla, calendario: cc.calendario, desde: cc.inicio, hasta });
+  if (presentismo) await sugerirPorPresentismo(course, esperadas);
   const libro = L.armarLibro({ esperadas, guardadas, visadoHasta: visado ? visado.hasta : null, hoy, desde: cc.inicio, hasta });
   return { ...libro, visado, grilla, inicio: cc.inicio, fin: cc.fin, hoy, sinHorario: !(course.horarioClases || []).length };
 }
@@ -123,7 +149,7 @@ router.get('/:courseId/data', async (req, res) => {
   try {
     const c = await cargar(req, res);
     if (!c) return;
-    const libro = await armar(c.course);
+    const libro = await armar(c.course, undefined, { presentismo: moduloActivo(res.locals.school, 'presentismo') });
     res.json({
       materia: c.course.name, curso: c.course.division ? c.course.division.name : '',
       docentes: docentesDe(c.course),

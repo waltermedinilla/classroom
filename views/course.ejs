@@ -115,7 +115,7 @@
         En vivo
       </button>
       <%# Libro de temas (specs/libro-de-temas.spec.md): módulo `libro`, solo para la o el docente. %>
-      <% if (locals.libroEnabled && course.isTeacher(user._id)) { %>
+      <% if (locals.libroEnabled && course.dicta(user)) { %>
       <button class="tab" data-tab="libro">
         <span class="material-symbols-outlined">menu_book</span>
         Libro
@@ -346,7 +346,7 @@
     </div>
     <% } %>
 
-    <% if (locals.libroEnabled && course.isTeacher(user._id)) { %>
+    <% if (locals.libroEnabled && course.dicta(user)) { %>
     <!-- Tab: Libro de temas (se carga al abrir la solapa) -->
     <div class="tab-content hidden" id="libroTab">
       <%- include('partials/libro-panel', { courseId: String(course._id), auto: false }) %>

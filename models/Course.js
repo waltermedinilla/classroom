@@ -122,6 +122,8 @@ const courseSchema = new mongoose.Schema({
 const permisos = require('../services/cursoPermisos');
 
 courseSchema.methods.isTeacher    = function (userId) { return permisos.esDocente(this, userId); };
+// Dicta la materia: docente de la materia o suplente vigente (specs/presentismo.spec.md, D6).
+courseSchema.methods.dicta        = function (user)   { return !!user && (permisos.esDocente(this, user._id) || permisos.esSuplente(this, user)); };
 courseSchema.methods.canManage    = function (user)   { return permisos.puedeGestionar(this, user); };
 courseSchema.methods.canView      = function (user)   { return permisos.puedeVer(this, user); };
 courseSchema.methods.canWatchLive = function (user, scopeDivisionIds = []) {

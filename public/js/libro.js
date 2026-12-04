@@ -135,7 +135,7 @@
         + (f.aviso ? ' <span class="lb-warn" title="' + esc(f.aviso) + '">⚠</span>' : '') + '</span>'
         + '<span data-l="Contenido">' + esc(f.contenido) + '</span><span data-l="Actividades">' + esc(f.actividades) + '</span>';
     } else {
-      h += '<span class="lb-span3 lb-pendtxt">' + (f.tipoSugerido === 'virtual' ? 'Pendiente · día virtual' : 'Pendiente') + '</span>';
+      h += '<span class="lb-span3 lb-pendtxt">' + (f.tipoSugerido === 'virtual' ? 'Pendiente · día virtual' : f.tipoSugerido === 'ausente' ? 'Pendiente · licencia del docente' : 'Pendiente') + '</span>';
     }
     h += '<span class="lb-acciones">';
     if (f.visada) h += '<span class="lb-chip vis" title="Visado">✓ visado</span>';
