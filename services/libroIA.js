@@ -19,7 +19,7 @@ const L = require('./libroTemas');
 const TOPE_DIARIO = 30;
 const TIMEOUT_MS = 20000;
 
-const configurada = () => !!process.env.LIBRO_IA_API_KEY;
+const configurada = () => require('./ia/texto').configurada();
 
 async function pedidosDeHoy(userId, ahora = new Date()) {
   const hoy = L.hoyEscuela(ahora);
@@ -54,15 +54,15 @@ function normalizar(r = {}) {
 }
 
 async function redactar({ texto, materia, tipo, user, course }, { fetchImpl = global.fetch } = {}) {
-  const base = (process.env.LIBRO_IA_BASE_URL || 'https://api.deepseek.com').replace(/\/+$/, '');
-  const modelo = process.env.LIBRO_IA_MODELO || 'deepseek-chat';
+  const base = (process.env.IA_TEXTO_BASE_URL || process.env.LIBRO_IA_BASE_URL || 'https://api.deepseek.com').replace(/\/+$/, '');
+  const modelo = process.env.IA_TEXTO_MODELO || process.env.LIBRO_IA_MODELO || 'deepseek-chat';
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   let propuesta = null, error = null, uso = null;
   try {
     const r = await fetchImpl(`${base}/chat/completions`, {
       method: 'POST', signal: ctrl.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.LIBRO_IA_API_KEY}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.IA_TEXTO_API_KEY || process.env.LIBRO_IA_API_KEY}` },
       body: JSON.stringify({ model: modelo, messages: prompt({ texto, materia, tipo }), temperature: 0.3, max_tokens: 300,
         response_format: { type: 'json_object' } }),
     });

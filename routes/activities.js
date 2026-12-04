@@ -577,6 +577,12 @@ router.post('/create', requireAuth, uploadLimiter, subirAdjuntosDeActividad, asy
 
     await activity.populate('author', 'name');
 
+    // Motor de documentos (specs/motor-documentos.spec.md): con Ideas con IA prendido, los
+    // archivos nuevos se leen solos en segundo plano. Nunca frena ni rompe la creación.
+    if (attachments.some(a => a.type === 'file') && require('../config/modulos').moduloActivo(res.locals.school, 'ideas')) {
+      require('../services/motor').registrarAdjuntos(activity, course.school).catch(() => {});
+    }
+
     // Creada desde el botón de la sala en vivo: la clase se entera en el chat, en el momento.
     //
     // La sesión se resuelve ACÁ y no se toma del body: el cliente puede mandar cualquier id, y

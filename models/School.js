@@ -183,6 +183,17 @@ const schoolSchema = new Schema({
     presentismo: {
       enabled: { type: Boolean, default: false },
     },
+
+    // Ideas con IA (specs/ideas-con-ia.spec.md): dos ejes (escuela + docentes) y los topes que
+    // fija el superadmin (D3). Los topes se miden con IdeaPedido + fichas + OCR del proveedor.
+    ideas: {
+      enabled:  { type: Boolean, default: false },
+      alcance:  { type: String, enum: ['todos', 'lista'], default: 'lista' },
+      personas: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+      topeDiario:     { type: Number, default: 30, min: 1, max: 500 },
+      topeMensualUsd: { type: Number, default: 20, min: 0, max: 1000 },
+      ocrMensualUsd:  { type: Number, default: 2, min: 0, max: 100 },
+    },
   },
 }, { timestamps: true });
 

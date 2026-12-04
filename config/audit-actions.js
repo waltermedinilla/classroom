@@ -292,6 +292,10 @@ const ACTIONS = {
   'presentismo.suplencia_cambiar': { label: 'cambió la suplencia de', icon: 'swap_horiz',  color: '#b45309', category: 'secretaria' },
   'presentismo.horario':    { label: 'cargó el horario laboral de',  icon: 'schedule',     color: '#1a73e8', category: 'secretaria' },
   'presentismo.virtual':    { label: 'asignó trabajo virtual a',     icon: 'laptop_chromebook', color: '#1a73e8', category: 'secretaria' },
+  // Ideas con IA (specs/ideas-con-ia.spec.md).
+  'ideas.topes':      { label: 'cambió los topes de Ideas con IA',        icon: 'tune',         color: '#1a73e8', category: 'system' },
+  'ideas.procesar':   { label: 'mandó a leer los archivos ya subidos',    icon: 'description',  color: '#1a73e8', category: 'system' },
+  'ideas.curricular': { label: 'subió un diseño curricular',              icon: 'menu_book',    color: '#1a73e8', category: 'system' },
   'libro.calendario':{ label: 'cambió el calendario escolar',   icon: 'calendar_month', color: '#1a73e8', category: 'secretaria' },
 };
 

@@ -115,6 +115,13 @@
         En vivo
       </button>
       <%# Libro de temas (specs/libro-de-temas.spec.md): módulo `libro`, solo para la o el docente. %>
+      <%# Ideas con IA (specs/ideas-con-ia.spec.md): docente habilitado que dicta la materia. %>
+      <% if (locals.ideasParaMi && course.dicta(user)) { %>
+      <button class="tab" data-tab="ideas">
+        <span class="material-symbols-outlined">lightbulb</span>
+        Ideas
+      </button>
+      <% } %>
       <% if (locals.libroEnabled && course.dicta(user)) { %>
       <button class="tab" data-tab="libro">
         <span class="material-symbols-outlined">menu_book</span>
@@ -343,6 +350,22 @@
           <p>Cargando...</p>
         </div>
       </div>
+    </div>
+    <% } %>
+
+    <% if (locals.ideasParaMi && course.dicta(user)) { %>
+    <!-- Tab: Ideas con IA (se carga al abrir la solapa) -->
+    <div class="tab-content hidden" id="ideasTab">
+      <div class="ideas-ia" data-course="<%= course._id %>"><p style="color:var(--text-secondary)">Cargando…</p></div>
+      <link rel="stylesheet" href="/css/ideas.css?v=<%= appVersion %>">
+      <script src="/js/ideas.js?v=<%= appVersion %>" defer></script>
+      <script>
+        document.addEventListener('DOMContentLoaded', function () {
+          var t = document.querySelector('.tab[data-tab="ideas"]');
+          if (t) t.addEventListener('click', function () { if (window.IdeasIA) window.IdeasIA.iniciar(document.querySelector('#ideasTab .ideas-ia')); });
+          if (location.hash === '#ideas' && t) t.click();
+        });
+      </script>
     </div>
     <% } %>
 

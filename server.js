@@ -73,6 +73,8 @@ const soeRoutes          = require('./routes/soe');
 const secretariaRoutes   = require('./routes/secretaria');
 const libroRoutes        = require('./routes/libro');
 const presentismoRoutes  = require('./routes/presentismo');
+const ideasRoutes        = require('./routes/ideas');
+const superadminIdeas    = require('./routes/superadminIdeas');
 const tallerRoutes     = require('./routes/taller');
 const { BOTON_SUGERENCIAS_VISIBLE } = require('./config/sugerencias');
 const SALA_DISENOS_VISTA = require('./config/salaDisenos').paraVista();
@@ -487,6 +489,8 @@ app.use((req, res, next) => {
   for (const m of MODULOS) {
     res.locals[m.localsKey] = moduloActivo(res.locals.school, m.id);
   }
+  // Ideas con IA es de dos ejes: además, ¿ESTA persona está habilitada? (para la solapa).
+  res.locals.ideasParaMi = !!res.locals.user && require('./config/modulos').moduloActivoPara(res.locals.school, res.locals.user, 'ideas');
   // La regla de "¿este contacto está verificado?", para las vistas. Va por res.locals y no con
   // un require() dentro del .ejs porque en una plantilla EJS `require` no existe: el template
   // se compila a una función con `with(locals)` y no tiene el scope del módulo. Mismo camino
@@ -858,6 +862,7 @@ app.use('/superadmin/roles', rolesRoutes);
 if (process.env.MESSAGES_ENABLED !== 'false') {
   app.use('/superadmin/messages', messageRoutes);
 }
+app.use('/superadmin/ideas', superadminIdeas);
 app.use('/superadmin',  superadminRoutes);
 app.use('/directivo',   directivoRoutes);
 // La asistencia va ANTES de /preceptor, con el mismo criterio que /superadmin/backup y
@@ -875,6 +880,8 @@ app.use('/soe',         soeRoutes);
 // Presentismo (specs/presentismo.spec.md): el tablero va antes que el router de /secretaria.
 app.use('/secretaria/presentismo', presentismoRoutes.panel);
 app.use('/presentismo', presentismoRoutes.mio);
+// Ideas con IA (specs/ideas-con-ia.spec.md).
+app.use('/ideas', ideasRoutes);
 app.use('/secretaria',  secretariaRoutes);
 // Libro de temas (specs/libro-de-temas.spec.md). Módulo `libro`: lo prende el superadmin.
 app.use('/libro',       libroRoutes);
@@ -937,6 +944,12 @@ require('./config/verificacion').validarConfiguracion();
 
 // ── Inicio del servidor (espera a que MongoDB esté listo) ────────────────────
 connectDB().then(() => {
+  // Motor de documentos (specs/motor-documentos.spec.md): la cola en segundo plano, con los
+  // frenos de gasto de cada escuela (topes de Ideas con IA).
+  if (process.env.MOTOR_DOCUMENTOS !== 'off') {
+    const ideasSvc = require('./services/ideas');
+    require('./services/motor').iniciar({ puedeGastar: ideasSvc.puedeGastar, puedeOcr: ideasSvc.puedeOcr });
+  }
   const server = app.listen(PORT, () => {
     logger.info(`Servidor iniciado en puerto ${PORT} (PID ${process.pid})`);
   });

@@ -138,6 +138,18 @@ const MODULOS = [
     secciones:   ['secretaria_presentismo'],
     alcance:     'escuela',
   },
+  {
+    // Ideas con IA (specs/ideas-con-ia.spec.md) + motor de documentos (specs/motor-documentos.spec.md).
+    id:          'ideas',
+    label:       'Ideas con IA',
+    icon:        'lightbulb',
+    localsKey:   'ideasEnabled',
+    descripcion: 'Solapa "Ideas" en cada materia: perfil del programa y lo ya dado, y la IA arma '
+               + 'actividades completas (consignas, rúbrica y clave). Se habilita docente por docente.',
+    secciones:   [],
+    alcance:     'escuela+persona',
+    preguntaPersonas: '¿Qué docentes pueden pedir ideas?',
+  },
 ];
 
 const MODULOS_BY_ID = Object.fromEntries(MODULOS.map(m => [m.id, m]));

@@ -186,6 +186,26 @@ const NOVEDADES = [
       },
     ],
   },
+  {
+    // Ideas con IA (specs/ideas-con-ia.spec.md): docentes habilitados, en la materia.
+    id: 'ideas-con-ia',
+    desde: '2026-12-04',
+    hasta: null,
+    titulo: 'Ideas para tu clase con IA',
+    para: 'Docentes habilitados para Ideas con IA',
+    roles: ['teacher', 'jefe', 'jefetaller', 'directivo', 'admin'],
+    modulo: 'ideas',
+    pantalla: /^\/courses\/[0-9a-f]{24}\/?$/,
+    pasos: [
+      {
+        donde: '.tab[data-tab="ideas"]',
+        titulo: 'Nuevo: Ideas con IA',
+        texto: 'En **Ideas** subís el **programa** de la materia y ves qué ya diste y qué falta. Elegís un tema y la IA '
+             + 'te arma la **actividad completa**: consignas, rúbrica y clave de respuestas (solo para vos). '
+             + 'La revisás y la convertís en **actividad borrador** con un toque.',
+      },
+    ],
+  },
 ];
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
