@@ -206,6 +206,27 @@ const NOVEDADES = [
       },
     ],
   },
+  {
+    // Ideas con IA, ampliación (specs/ideas-con-ia.spec.md, "Ampliación: tipo, diseño y ejercicios").
+    id: 'ideas-ejercicios',
+    desde: '2026-12-04',
+    hasta: null,
+    titulo: 'Ideas: evaluaciones con diseño y ejercicios',
+    para: 'Docentes habilitados para Ideas con IA',
+    roles: ['teacher', 'jefe', 'jefetaller', 'directivo', 'admin'],
+    modulo: 'ideas',
+    pantalla: /^\/courses\/[0-9a-f]{24}\/?$/,
+    pasos: [
+      {
+        donde: '.tab[data-tab="ideas"]',
+        titulo: 'Nuevo en Ideas: armá evaluaciones con ejercicios',
+        texto: 'Ahora elegís el **tipo** (evaluación, examen, tarea…), el **diseño** de la hoja (Clásica, Visual o Misiones) '
+             + 'y los **ejercicios**: verdadero o falso, completar, opción múltiple, esquemas para rotular y más, '
+             + 'con los temas que ya diste en el período. Suma **10 puntos**, se imprime o se guarda en PDF, '
+             + 'y la **clave** queda solo para vos.',
+      },
+    ],
+  },
 ];
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;

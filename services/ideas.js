@@ -15,12 +15,13 @@ const LibroIAPedido = require('../models/LibroIAPedido');
 const IA = require('./ia/texto');
 const M = require('./motor/limpiar');
 const L = require('./libroTemas');
+const X = require('./ideasEjercicios');
 
 const str = (x) => (x == null ? '' : String(x));
 const norm = (s) => str(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const palabras = (s) => [...new Set(norm(s).split(/[^a-z0-9ñ]+/).filter(w => w.length > 3))];
 
-const TIPOS = { tp: 'Trabajo práctico', evaluacion: 'Evaluación', clase: 'Actividad de clase', proyecto: 'Proyecto', repaso: 'Repaso' };
+const TIPOS = X.TIPOS_ACTIVIDAD;
 const MODALIDADES = ['Individual', 'De a 2', 'Grupal', 'En máquina', 'En papel'];
 
 // ── Consumo y topes (D3) ─────────────────────────────────────────────────────────────────────
@@ -95,6 +96,17 @@ async function datosMateria(course) {
   return { actividades: actividades.map(a => ({ ...a, ficha: fichaDe.get(String(a._id)) || null })), docs };
 }
 
+// ¿En qué período cae una fecha? 1.º hasta el receso de invierno (20 de julio), 2.º después.
+const periodoDe = (fecha) => { const f = L.hoyEscuela(new Date(fecha)); return f.slice(5) < '07-20' ? '1' : '2'; };
+
+// Los ejes del programa dados en un período ('1', '2', 'integrador' = todo el año).
+function temasDelPeriodo({ programa, actividades = [], periodo }) {
+  const acts = periodo === '1' || periodo === '2' ? actividades.filter(a => periodoDe(a.createdAt) === periodo) : actividades;
+  const p = armarPerfil({ programa, actividades: acts });
+  if (p.ejes.length) return p.ejes.filter(e => e.dado).map(e => e.nombre);
+  return [...new Set(acts.map(a => (a.ficha && a.ficha.tema) || a.title))].slice(0, 8);   // sin programa: los títulos
+}
+
 // Materias "similares": mismo nombre normalizado en otras divisiones de la escuela (F2, resumen).
 async function similares(course) {
   const clave = norm(course.name).replace(/[^a-z0-9ñ ]/g, '').trim();
@@ -115,7 +127,11 @@ function validarPedido(b = {}) {
   const modulos = Math.min(12, Math.max(1, Number(b.modulos) || 2));
   const modalidad = MODALIDADES.includes(b.modalidad) ? b.modalidad : 'Individual';
   const indicaciones = str(b.indicaciones).replace(/\s+/g, ' ').trim().slice(0, 400);
-  return { ok: true, pedido: { tipo, tema, modulos, modalidad, indicaciones } };
+  const diseno = Object.keys(X.DISENOS).includes(b.diseno) ? b.diseno : 'visual';
+  const periodo = Object.keys(X.PERIODOS).includes(str(b.periodo)) ? str(b.periodo) : '';
+  const temaHoja = Object.keys(X.TEMAS).includes(str(b.temaHoja)) ? str(b.temaHoja) : '';
+  const ejercicios = X.validarEjercicios(b.ejercicios);
+  return { ok: true, pedido: { tipo, tema, modulos, modalidad, indicaciones, diseno, periodo, temaHoja, ejercicios } };
 }
 
 const SISTEMA = 'Sos un asistente pedagógico para docentes de una escuela secundaria técnica de Mendoza, Argentina. '
@@ -125,7 +141,7 @@ const SISTEMA = 'Sos un asistente pedagógico para docentes de una escuela secun
   + '"adaptada":"versión más guiada, en pocas líneas"}. Los puntos de la rúbrica suman 10. Sin nombres de personas.';
 
 // Arma los mensajes. Todo lo que va a la IA sale de acá (y se puede inspeccionar en los tests).
-function mensajes({ materia, curso, orientacion, programa, curricular, dados = [], correcciones = '', pedido }) {
+function mensajes({ materia, curso, orientacion, programa, curricular, dados = [], correcciones = '', pedido, temasPeriodo = [] }) {
   const partes = [`Materia: ${materia}${curso ? ` · ${curso}` : ''}${orientacion ? ` · ${orientacion}` : ''}`];
   if (programa && programa.ficha) partes.push('Ficha del programa: ' + JSON.stringify(programa.ficha));
   const secs = programa ? M.relevantes(programa.secciones || [], pedido.tema, { max: 2, maxTokens: 1500 }) : [];
@@ -133,12 +149,15 @@ function mensajes({ materia, curso, orientacion, programa, curricular, dados = [
   if (curricular && curricular.ficha) partes.push('Diseño curricular (resumen): ' + JSON.stringify(curricular.ficha).slice(0, 2500));
   if (dados.length) partes.push('Ya dio: ' + dados.slice(0, 25).map(d => d.titulo).join(' · '));
   if (correcciones) partes.push('Aclaración del docente sobre lo dado: ' + correcciones);
-  partes.push(`Pedido: ${TIPOS[pedido.tipo]} sobre "${pedido.tema}", ${pedido.modulos} módulos de 40 min, modalidad ${pedido.modalidad}.`
-    + (pedido.indicaciones ? ` Indicaciones: ${pedido.indicaciones}` : ''));
-  return [{ role: 'system', content: SISTEMA }, { role: 'user', content: partes.join('\n\n') }];
+  if (temasPeriodo && temasPeriodo.length) partes.push(`Temas dados en el ${X.PERIODOS[pedido.periodo] || 'año'}: ${temasPeriodo.join(' · ')}`);
+  partes.push(`Pedido: ${TIPOS[pedido.tipo]}${pedido.periodo ? ` del ${X.PERIODOS[pedido.periodo]}` : ''}${pedido.temaHoja ? ` (${X.TEMAS[pedido.temaHoja]})` : ''} sobre "${pedido.tema}", ${pedido.modulos} módulos de 40 min, modalidad ${pedido.modalidad}.`
+    + (pedido.indicaciones ? ` Indicaciones: ${pedido.indicaciones}` : '')
+    + ((pedido.ejercicios || []).length ? ' Es una hoja de ejercicios: las "consignas" son 1 o 2 indicaciones generales; el contenido va en "secciones".' : ''));
+  const extra = X.instruccionEjercicios(pedido.ejercicios || []);
+  return [{ role: 'system', content: SISTEMA + (extra ? ' ' + extra : '') }, { role: 'user', content: partes.join('\n\n') }];
 }
 
-function normalizarRespuesta(j = {}) {
+function normalizarRespuesta(j = {}, ejercicios = []) {
   const t = (x, n) => str(x).replace(/\s+\n/g, '\n').trim().slice(0, n);
   return {
     titulo: t(j.titulo, 140) || 'Actividad',
@@ -147,6 +166,7 @@ function normalizarRespuesta(j = {}) {
     materiales: t(j.materiales, 400), tiempo: t(j.tiempo, 80),
     rubrica: (Array.isArray(j.rubrica) ? j.rubrica : []).map(r => ({ criterio: t(r && r.criterio, 200), puntos: Number(r && r.puntos) || 0 })).filter(r => r.criterio).slice(0, 10),
     clave: t(j.clave, 4000), adaptada: t(j.adaptada, 1500),
+    secciones: ejercicios.length ? X.normalizarSecciones(j.secciones, ejercicios) : (Array.isArray(j.secciones) ? j.secciones : []),
   };
 }
 
@@ -158,10 +178,11 @@ function descripcionActividad(r) {
   if (r.materiales) l.push(`Materiales: ${r.materiales}`);
   if (r.tiempo) l.push(`Tiempo: ${r.tiempo}`);
   if (r.rubrica.length) { l.push('', 'Criterios de evaluación:'); r.rubrica.forEach(x => l.push(`- ${x.criterio} (${x.puntos} pts)`)); }
+  if ((r.secciones || []).length) l.push('', `La hoja con los ejercicios está adjunta (${r.secciones.length} bloques, total ${r.secciones.reduce((a, x) => a + x.puntos, 0)} pts).`);
   return l.join('\n').trim();
 }
 
 module.exports = {
   TIPOS, MODALIDADES, consumoMes, topes, puedeGastar, puedeOcr, pedidosHoy,
-  cubierto, armarPerfil, datosMateria, similares, validarPedido, mensajes, normalizarRespuesta, descripcionActividad, SISTEMA,
+  cubierto, armarPerfil, datosMateria, periodoDe, temasDelPeriodo, similares, validarPedido, mensajes, normalizarRespuesta, descripcionActividad, SISTEMA,
 };

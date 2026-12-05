@@ -10,6 +10,9 @@ const ideaPedidoSchema = new Schema({
   materia: { type: String, default: '' },
   pedido: {
     tipo: String, tema: String, modulos: Number, modalidad: String, indicaciones: String,
+    // Ampliación (Walter, 2026-12-04): diseño de la hoja, período, tema de la hoja y ejercicios.
+    diseno: String, periodo: String, temaHoja: String,
+    ejercicios: [{ tipo: String, cantidad: Number, puntos: Number, _id: false }],
   },
   // Ida y vuelta completo (lo que se mandó y lo que volvió), para el superadmin.
   conversacion: [{ rol: String, texto: String, _id: false }],

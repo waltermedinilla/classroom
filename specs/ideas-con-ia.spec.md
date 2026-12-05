@@ -187,3 +187,22 @@ Ninguna propia de Ideas: falta cerrar D-M2 y D-M3 en `specs/motor-documentos.spe
 - Motor de documentos (ver su spec) para leer los PDF: a la IA va la ficha + la sección relevante.
 - **Pendiente**: el correo semanal (con baja en un toque), la cobertura para jefes/directivos y
   "compartir con colegas" (D1).
+
+## Ampliación: tipo, diseño y ejercicios (Walter, 2026-12-04, con maquetas aprobadas)
+
+Pedir una actividad pasa a ser un recorrido de 4 pasos: **Tipo → Diseño → Ejercicios → Revisar**.
+
+1. **Tipo:** trabajo práctico, evaluación, examen/integrador, tarea, actividad de clase, proyecto, repaso.
+2. **Diseño** (miniaturas): **Clásica** (hoja institucional, en gris para fotocopiar), **Visual**
+   (colores, íconos, pasos numerados) y **Misiones** (niveles y puntos, tipo juego). Todas con
+   ilustraciones de un **banco propio** incluido en la plataforma (sin costo ni servicios externos).
+   El logo de la escuela se suma cuando lo haya.
+3. **Ejercicios:** se elige el **período** (1.º, 2.º, integrador) y el **tema** (Tema 1, Tema 2, un
+   solo tema). Se muestran los temas ya dados en ese período y una **mezcla sugerida** según la
+   materia: verdadero o falso (justificar las falsas), completar, opción múltiple, esquema
+   numerado (placa madre, gabinete, robot), unir con flechas, análisis de caso, ordenar pasos y
+   completar el código. Con − y + se ajusta la cantidad; total sobre 10, aprueba con 7.
+4. **Revisar:** la hoja armada en el diseño elegido, para imprimir o guardar como PDF, con la clave
+   aparte solo para el docente. Al crear el borrador, la hoja (sin clave) queda adjunta.
+
+No hay diseño curricular cargado todavía (D2): funciona igual con el programa de cada docente.
