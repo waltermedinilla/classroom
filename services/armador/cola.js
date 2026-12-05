@@ -25,7 +25,7 @@ async function correr(trabajo, { fetchImpl } = {}) {
   let guardado = Promise.resolve();
   const guardar = () => { guardado = guardado.then(() => trabajo.save()).catch(() => {}); return guardado; };
   const ctx = {
-    trabajo, tarea, fuentes, modelos: M,
+    trabajo, tarea, fuentes, modelos: M, fetchImpl,
     extra: tarea.prompt && tarea.tipo !== 'libre' ? `\n\nIndicaciones del superadministrador para esta tarea (se suman a las reglas de arriba, no las cambian):\n${tarea.prompt}` : '',
     paso(texto) {
       trabajo.pasos.forEach(p => { if (p.estado === 'actual') p.estado = 'hecho'; });
@@ -65,7 +65,9 @@ async function correr(trabajo, { fetchImpl } = {}) {
   // Pedido de cancelar: se mira en la base cada 5 s mientras corre.
   const vig = setInterval(async () => { const x = await M.ArmadorTrabajo.findById(trabajo._id).select('cancelar').lean().catch(() => null); if (x && x.cancelar) trabajo._cancelar = true; }, 5000);
   try {
-    const fn = T[tarea.tipo];
+    // El piloto puede pedirle a la tarea Redactor otra acción (completar lo que falta).
+    const accion = trabajo.parametros && trabajo.parametros.accion === 'completar' ? 'completar' : tarea.tipo;
+    const fn = T[accion];
     if (!fn) throw new T.Parar('Tipo de tarea desconocido.');
     await fn(ctx);
     trabajo.pasos.forEach(p => { if (p.estado !== 'error') p.estado = 'hecho'; });

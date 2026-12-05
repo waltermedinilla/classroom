@@ -23,6 +23,7 @@ const { cifrar }  = require('../services/armador/cifrado');
 const CL   = require('../services/armador/cliente');
 const PDF  = require('../services/armador/pdf');
 const cola = require('../services/armador/cola');
+const PIL  = require('../services/armador/piloto');
 const PLAN = require('../config/dcpMaterias');
 const E    = require('../services/motor/extraer');
 
@@ -63,9 +64,80 @@ router.get('/datos', async (req, res) => {
       escuelas: escuelas.map(e => ({ id: String(e._id), nombre: e.name, sectores: (e.modules && e.modules.ideas && e.modules.ideas.sectores) || [] })),
       plan: Object.entries(PLAN.SECTORES).map(([id, s]) => ({ id, nombre: s.nombre, materias: s.materias.map(m => ({ id: m.id, nombre: m.nombre, anio: m.anio })) })),
       cuadernillos: revision.map(c => ({ id: String(c._id), titulo: c.titulo, estado: c.estado, school: String(c.school), materia: c.planMateria ? (PLAN.MATERIAS[c.planMateria] || {}).nombre || '' : '', dcp: c.controlDcp ? c.controlDcp.porcentaje : null })),
-      herramientas: herr,
+      herramientas: herr, piloto: await pilotoVista(),
     });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo cargar' }); }
+});
+
+// ── Piloto automático ────────────────────────────────────────────────────────────────────────
+async function pilotoVista() {
+  const p = await PIL.piloto();
+  const Trabajo = require('../models/ArmadorTrabajo');
+  const hoy = new Date(`${require('../services/libroTemas').hoyEscuela()}T03:00:00.000Z`), mes = new Date(hoy.getTime()); mes.setUTCDate(1);
+  const suma = async (desde) => { const r = await Trabajo.aggregate([{ $match: { piloto: true, createdAt: { $gte: desde } } }, { $group: { _id: null, c: { $sum: '$costo' } } }]); return r[0] ? Math.round(r[0].c * 1e4) / 1e4 : 0; };
+  const trs = await Trabajo.find({ _id: { $in: p.cola.map(x => x.trabajo).filter(Boolean) } }).select('avance').lean();
+  const av = new Map(trs.map(t => [String(t._id), t.avance]));
+  return {
+    encendido: p.encendido, school: p.school ? String(p.school) : '', sectores: p.sectores, paginas: p.paginas, plantilla: p.plantilla,
+    tareaRedactor: p.tareaRedactor ? String(p.tareaRedactor) : '', tareaControl: p.tareaControl ? String(p.tareaControl) : '',
+    horaDesde: p.horaDesde, horaHasta: p.horaHasta, dias: p.dias, maxDia: p.maxDia, topeDiaUsd: p.topeDiaUsd, topeMesUsd: p.topeMesUsd,
+    coberturaMin: p.coberturaMin, maxVueltas: p.maxVueltas, reusar: p.reusar, pausadoHasta: p.pausadoHasta, estadoTexto: p.estadoTexto,
+    gastoHoy: await suma(hoy), gastoMes: await suma(mes),
+    cola: p.cola.slice().sort((a, b) => a.orden - b.orden).map(x => ({ planMateria: x.planMateria, nombre: (PLAN.MATERIAS[x.planMateria] || {}).nombre || x.planMateria,
+      anio: (PLAN.MATERIAS[x.planMateria] || {}).anio || '', estado: x.estado, cuadernillo: x.cuadernillo ? String(x.cuadernillo) : null, dcp: x.dcp, costo: x.costo,
+      mensaje: x.mensaje, vueltas: x.vueltas, avance: x.trabajo ? av.get(String(x.trabajo)) || 0 : null, terminadoEl: x.terminadoEl })),
+  };
+}
+
+router.post('/piloto', async (req, res) => {
+  try {
+    const b = req.body || {}, p = await PIL.piloto();
+    if (b.school !== undefined) {
+      const sch = valido(b.school) ? await School.findById(b.school).select('_id').lean() : null;
+      if (String(p.school || '') !== String(sch ? sch._id : '')) p.cola = [];   // otra escuela: fila nueva
+      p.school = sch ? sch._id : null;
+    }
+    if (Array.isArray(b.sectores)) { p.sectores = b.sectores.filter(x => PLAN.SECTORES[x]); p.cola = p.cola.filter(x => x.estado !== 'fila'); }
+    for (const k of ['tareaRedactor', 'tareaControl']) if (b[k] !== undefined) {
+      const t = valido(b[k]) ? await Tarea.findById(b[k]).lean() : null;
+      if (b[k] && (!t || t.tipo !== (k === 'tareaRedactor' ? 'cuadernillo' : 'control_dcp'))) return res.status(400).json({ error: k === 'tareaRedactor' ? 'El Redactor tiene que ser una tarea «Armar cuadernillo».' : 'El Controlador tiene que ser una tarea «Control contra el DCP».' });
+      p[k] = t ? t._id : null;
+    }
+    const N = { paginas: [8, 40], horaDesde: [0, 23], horaHasta: [0, 23], maxDia: [1, 50], topeDiaUsd: [0, 100], topeMesUsd: [0, 1000], coberturaMin: [0, 100], maxVueltas: [0, 5] };
+    for (const [k, [a, z]] of Object.entries(N)) if (b[k] !== undefined) p[k] = num(b[k], p[k], a, z);
+    if (b.plantilla && ['revista', 'simple', 'tecnica'].includes(b.plantilla)) p.plantilla = b.plantilla;
+    if (Array.isArray(b.dias)) p.dias = b.dias.map(Number).filter(d => d >= 0 && d <= 6);
+    if (b.reusar !== undefined) p.reusar = !!b.reusar;
+    if (b.encendido !== undefined) {
+      if (b.encendido && (!p.school || !p.tareaRedactor || !p.tareaControl)) return res.status(400).json({ error: 'Para encenderlo elegí la escuela y las dos tareas (Redactor y Controlador).' });
+      p.encendido = !!b.encendido; if (p.encendido) p.pausadoHasta = null;
+    }
+    if (p.school) await PIL.armarFila(p);
+    p.markModified('cola');
+    await p.save();
+    logAudit(req, 'armador.piloto', [], { encendido: p.encendido, school: String(p.school || '') });
+    if (p.encendido) setImmediate(() => PIL.turno());
+    res.json({ ok: true, piloto: await pilotoVista() });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo guardar' }); }
+});
+
+// Una materia de la fila: subir, bajar, reintentar (si se frenó) o saltear.
+router.post('/piloto/materia', async (req, res) => {
+  try {
+    const { planMateria, accion } = req.body || {};
+    const p = await PIL.piloto();
+    const it = p.cola.find(x => x.planMateria === planMateria);
+    if (!it) return res.status(404).json({ error: 'No está en la fila' });
+    const fila = p.cola.filter(x => x.estado === 'fila').sort((a, b) => a.orden - b.orden);
+    if (accion === 'subir' || accion === 'bajar') {
+      const i = fila.indexOf(it), j = accion === 'subir' ? i - 1 : i + 1;
+      if (i >= 0 && fila[j]) { const o = it.orden; it.orden = fila[j].orden; fila[j].orden = o; }
+    } else if (accion === 'reintentar' && ['frenada', 'salteada'].includes(it.estado)) Object.assign(it, { estado: 'fila', errores: 0, mensaje: '', orden: (fila[0] ? fila[0].orden : 1) - 1 });
+    else if (accion === 'saltear' && it.estado === 'fila') Object.assign(it, { estado: 'salteada', mensaje: 'Salteada a mano.' });
+    else return res.status(400).json({ error: 'No se puede' });
+    p.markModified('cola'); await p.save();
+    res.json({ ok: true, piloto: await pilotoVista() });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
 });
 
 // ── Conexiones ───────────────────────────────────────────────────────────────────────────────

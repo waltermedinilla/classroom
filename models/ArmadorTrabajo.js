@@ -21,9 +21,11 @@ const trabajoSchema = new Schema({
                informe: { type: Schema.Types.Mixed, default: null } },
   error:     { type: String, default: '' },
   lanzadoPor: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  piloto:    { type: Boolean, default: false },     // lo lanzó el piloto automático (specs/armador-ia.spec.md)
   inicio:    { type: Date, default: null },
   fin:       { type: Date, default: null },
 }, { timestamps: true, minimize: false });
 
 trabajoSchema.index({ estado: 1, createdAt: 1 });
+trabajoSchema.index({ piloto: 1, createdAt: -1 });
 module.exports = mongoose.model('ArmadorTrabajo', trabajoSchema);

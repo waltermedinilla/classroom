@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var D = null, TAB = (location.hash || '#tareas').slice(1), POLL = null;
+  var D = null, TAB = (location.hash || '#piloto').slice(1), POLL = null;
 
   var TIPOS = {
     imagenes:    { t: 'Extraer imágenes', d: 'Saca las figuras de libros PDF, descarta adornos y las etiqueta.', icono: 'image_search', c: '#0b8043', vision: true, fuentes: true },
@@ -67,8 +67,12 @@
     var primera = !D;
     D = await api('/superadmin/armador/datos');
     // El banco tiene su propia búsqueda: no se repinta solo (se perdería lo que se está escribiendo).
-    kpis(); avisos(); if (primera || TAB !== 'banco') pintar();
-    var activos = D.trabajos.some(function (t) { return t.estado === 'cola' || t.estado === 'corriendo'; });
+    kpis(); avisos();
+    var nRev = D.cuadernillos.filter(function (c) { return c.estado === 'revision'; }).length;
+    $('arTabCuad').textContent = 'Cuadernillos' + (nRev ? ' (' + nRev + ' para revisar)' : '');
+    // El banco y el piloto tienen formularios: no se repintan solos (se perdería lo que se está escribiendo).
+    if (primera || (TAB !== 'banco' && TAB !== 'piloto')) pintar(); else if (TAB === 'piloto') pilotoVivo();
+    var activos = D.trabajos.some(function (t) { return t.estado === 'cola' || t.estado === 'corriendo'; }) || (D.piloto && D.piloto.encendido);
     clearTimeout(POLL);
     if (activos) POLL = setTimeout(function () { cargar().catch(function () {}); }, 4000);
   }
@@ -88,10 +92,97 @@
   function pintar() {
     document.querySelectorAll('#arTabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === TAB); });
     var p = $('arPanel'); p.textContent = '';
-    ({ tareas: tabTareas, trabajos: tabTrabajos, fuentes: tabFuentes, banco: tabBanco, biblioteca: tabBiblioteca, conexiones: tabConexiones }[TAB] || tabTareas)(p);
+    ({ piloto: tabPiloto, tareas: tabTareas, trabajos: tabTrabajos, fuentes: tabFuentes, banco: tabBanco, biblioteca: tabBiblioteca, conexiones: tabConexiones }[TAB] || tabTareas)(p);
   }
   // Al cambiar de pestaña se pinta enseguida y se trae lo último del servidor (un trabajo pudo terminar).
   document.querySelectorAll('#arTabs button').forEach(function (b) { b.onclick = function () { TAB = b.dataset.tab; history.replaceState(null, '', '#' + TAB); pintar(); cargar().catch(function () {}); }; });
+
+  // ── Piloto automático ──
+  var PL_EST = { fila: ['En fila', 'am'], armando: ['Armando', 'az'], controlando: ['Controlando el DCP', 'az'], completando: ['Completando lo que falta', 'az'],
+    revisar: ['Para revisar', 'ok'], reusado: ['Copiado de otra escuela', 'ok'], salteada: ['Salteada', ''], frenada: ['Frenada', 'no'] };
+  var DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  async function guardarPiloto(cambios, aviso) {
+    try { var r = await api('/superadmin/armador/piloto', cambios); D.piloto = r.piloto; if (aviso) toast(aviso); pilotoVivo(); return true; }
+    catch (e) { toast(e.message); return false; }
+  }
+  function tabPiloto(p) {
+    var P = D.piloto, tareas = function (tipo) { return [['', '— elegí —']].concat(D.tareas.filter(function (t) { return t.tipo === tipo; }).map(function (t) { return [t.id, t.nombre + ' · ' + t.modelo]; })); };
+    var sw = el('input', { type: 'checkbox', checked: P.encendido, id: 'plSw' });
+    sw.onchange = async function () { if (!(await guardarPiloto({ encendido: sw.checked }, sw.checked ? 'Piloto encendido.' : 'Piloto pausado.'))) sw.checked = !sw.checked; };
+    p.appendChild(el('div', { class: 'ar-barra' }, [el('label', { class: 'pl-sw' }, [sw, el('span', { class: 'pl-sl' }), el('b', { text: 'Piloto automático' })]), el('div', { id: 'plEstado', class: 'ar-meta' })]));
+    var flujo = el('div', { class: 'pl-flujo' });
+    [['1 · Arma el cuadernillo', 'Según el DCP, la base de conocimiento y el banco de imágenes.'], ['2 · Lo controla contra el DCP', 'Qué aprendizajes cubre y cuáles faltan.'],
+      ['3 · Completa lo que falta', 'Si cubre menos del mínimo, suma explicaciones y ejercicios.'], ['4 · Queda para revisar', 'En «Cuadernillos»: vos lo pasás a la biblioteca.']].forEach(function (x, i) {
+      if (i) flujo.appendChild(el('div', { class: 'pl-fl', text: '→' }));
+      flujo.appendChild(el('div', { class: 'pl-paso' }, [el('b', { text: x[0] }), el('span', { text: x[1] })]));
+    });
+    var izq = el('div', {}, [flujo, el('div', { id: 'plKpis', class: 'ar-kpis', style: 'margin:12px 0' }), el('div', { id: 'plFila' })]);
+    // Ajustes
+    var esc = select([['', '— elegí la escuela —']].concat(D.escuelas.map(function (e) { return [e.id, e.nombre]; })), P.school);
+    var secs = el('div', { class: 'ar-meta' });
+    function pintarSectores() {
+      secs.textContent = '';
+      var e = D.escuelas.filter(function (x) { return x.id === esc.value; })[0];
+      var disp = e && e.sectores.length ? e.sectores : D.plan.map(function (s) { return s.id; });
+      D.plan.filter(function (s) { return disp.indexOf(s.id) >= 0; }).forEach(function (s) { secs.appendChild(el('label', { class: 'chk' }, [el('input', { type: 'checkbox', value: s.id, checked: !P.sectores.length || P.sectores.indexOf(s.id) >= 0 }), s.nombre])); });
+    }
+    esc.onchange = pintarSectores; pintarSectores();
+    var red = select(tareas('cuadernillo'), P.tareaRedactor), ctl = select(tareas('control_dcp'), P.tareaControl);
+    var pag = el('input', { class: 'ar-in', type: 'number', min: 8, max: 40, value: P.paginas }), pla = select([['revista', 'Revista'], ['simple', 'Simple'], ['tecnica', 'Técnico']], P.plantilla);
+    var hd = select(Array.from({ length: 24 }, function (_, h) { return [h, (h < 10 ? '0' : '') + h + ':00']; }), P.horaDesde), hh = select(Array.from({ length: 24 }, function (_, h) { return [h, (h < 10 ? '0' : '') + h + ':00']; }), P.horaHasta);
+    var dias = el('div', { class: 'ar-meta' });
+    DIAS.forEach(function (d, i) { dias.appendChild(el('label', { class: 'chk' }, [el('input', { type: 'checkbox', value: i, checked: !P.dias.length || P.dias.indexOf(i) >= 0 }), d])); });
+    var nmax = el('input', { class: 'ar-in', type: 'number', min: 1, max: 50, value: P.maxDia }), tdia = el('input', { class: 'ar-in', type: 'number', min: 0, step: 0.5, value: P.topeDiaUsd }), tmes = el('input', { class: 'ar-in', type: 'number', min: 0, step: 1, value: P.topeMesUsd });
+    var cob = el('input', { class: 'ar-in', type: 'number', min: 0, max: 100, value: P.coberturaMin }), vue = el('input', { class: 'ar-in', type: 'number', min: 0, max: 5, value: P.maxVueltas });
+    var reu = el('input', { type: 'checkbox', checked: P.reusar });
+    var der = el('div', { class: 'ar-form' }, [
+      el('div', { class: 'ar-card' }, [el('h4', { text: 'Qué materias' }), campo('Escuela (una por vez)', esc), campo('Sectores', secs), el('div', { class: 'fila' }, [campo('Páginas', pag), campo('Diseño', pla)]),
+        el('label', { class: 'chk' }, [reu, 'Si otra escuela ya lo tiene, copiarlo (sin gasto)'])]),
+      el('div', { class: 'ar-card' }, [el('h4', { text: 'Con qué tareas' }), campo('Redactor (Armar cuadernillo)', red), campo('Controlador (Control contra el DCP)', ctl),
+        el('div', { class: 'fila' }, [campo('Cobertura mínima del DCP (%)', cob), campo('Vueltas para completar', vue)])]),
+      el('div', { class: 'ar-card' }, [el('h4', { text: 'Cuándo y cuánto' }), el('div', { class: 'fila' }, [campo('Desde', hd), campo('Hasta', hh)]),
+        el('small', { class: 'ar-ayuda', text: 'Hora de Mendoza. Igual desde y hasta = todo el día. Con DeepSeek, evitá de 22 a 1 y de 3 a 7 (cobra doble).' }), campo('Días', dias),
+        el('div', { class: 'fila' }, [campo('Cuadernillos por día', nmax), campo('Tope por día (US$)', tdia), campo('Tope por mes (US$)', tmes)])]),
+      btn('Guardar ajustes del piloto', 'save', function () {
+        var marc = function (c) { return Array.prototype.map.call(c.querySelectorAll('input:checked'), function (i) { return i.value; }); };
+        guardarPiloto({ school: esc.value, sectores: marc(secs), paginas: pag.value, plantilla: pla.value, tareaRedactor: red.value, tareaControl: ctl.value, coberturaMin: cob.value, maxVueltas: vue.value,
+          horaDesde: hd.value, horaHasta: hh.value, dias: marc(dias).length === 7 ? [] : marc(dias).map(Number), maxDia: nmax.value, topeDiaUsd: tdia.value, topeMesUsd: tmes.value, reusar: reu.checked }, 'Ajustes guardados.');
+      }, 'pri'),
+    ]);
+    p.appendChild(el('div', { class: 'pl-grid' }, [izq, der]));
+    pilotoVivo();
+  }
+  // Lo que cambia solo (estado, gasto, fila): se repinta sin tocar el formulario.
+  function pilotoVivo() {
+    var P = D.piloto, e = $('plEstado'), f = $('plFila'), k = $('plKpis');
+    if (!e || !f) return;
+    if ($('plSw')) $('plSw').checked = P.encendido;
+    e.textContent = '';
+    e.appendChild(el('span', { class: 'ar-chip ' + (P.encendido ? 'ok' : ''), text: P.encendido ? 'Encendido' : 'Apagado' }));
+    if (P.estadoTexto) e.appendChild(el('span', { text: P.estadoTexto }));
+    if (P.pausadoHasta && new Date(P.pausadoHasta) > new Date()) e.appendChild(el('span', { class: 'ar-chip am', text: 'Pausado hasta ' + fecha(P.pausadoHasta) }));
+    k.textContent = '';
+    var listos = P.cola.filter(function (x) { return x.estado === 'revisar' || x.estado === 'reusado'; }).length, fila = P.cola.filter(function (x) { return x.estado === 'fila'; }).length;
+    [[usd(P.gastoHoy), 'hoy (tope ' + usd(P.topeDiaUsd) + ')'], [usd(P.gastoMes), 'este mes (tope ' + usd(P.topeMesUsd) + ')'], [listos, 'listos para revisar'], [fila, 'en la fila']].forEach(function (x) {
+      k.appendChild(el('div', { class: 'ar-k' }, [el('b', { text: String(x[0]) }), el('span', { text: x[1] })]));
+    });
+    f.textContent = '';
+    if (!P.school) { f.appendChild(el('div', { class: 'ar-vacio', text: 'Elegí la escuela y las tareas a la derecha, guardá y encendelo.' })); return; }
+    if (!P.cola.length) { f.appendChild(el('div', { class: 'ar-vacio', text: 'No hay materias del plan para esa escuela. Revisá los sectores en Ideas IA → Plan.' })); return; }
+    var tb = el('tbody'), act = function (m, a) { return async function () { try { var r = await api('/superadmin/armador/piloto/materia', { planMateria: m, accion: a }); D.piloto = r.piloto; pilotoVivo(); } catch (er) { toast(er.message); } }; };
+    P.cola.forEach(function (x) {
+      var E = PL_EST[x.estado] || [x.estado, ''];
+      var acc = el('div', { class: 'ar-acc' });
+      if (x.cuadernillo && ['revisar', 'reusado', 'salteada'].indexOf(x.estado) >= 0) acc.appendChild(el('a', { class: 'ar-btn peq', href: '/cuadernillos/' + x.cuadernillo, target: '_blank' }, [ic('edit'), 'Abrir']));
+      if (x.estado === 'fila') { acc.appendChild(btn('', 'arrow_upward', act(x.planMateria, 'subir'), 'peq')); acc.appendChild(btn('', 'arrow_downward', act(x.planMateria, 'bajar'), 'peq')); acc.appendChild(btn('Saltear', null, act(x.planMateria, 'saltear'), 'peq')); }
+      if (x.estado === 'frenada' || (x.estado === 'salteada' && !x.cuadernillo)) acc.appendChild(btn('Reintentar', 'replay', act(x.planMateria, 'reintentar'), 'peq'));
+      tb.appendChild(el('tr', {}, [el('td', {}, [el('b', { text: x.nombre }), x.mensaje ? el('div', { class: 'ar-meta', text: x.mensaje }) : null]), el('td', { text: x.anio ? x.anio + '.°' : '' }),
+        el('td', {}, [el('span', { class: 'ar-chip ' + E[1], text: E[0] + (x.estado === 'completando' || x.vueltas ? ' (' + x.vueltas + ')' : '') }), x.avance != null ? el('div', { class: 'ar-prog', style: 'margin-top:5px' }, [el('i', { style: 'width:' + x.avance + '%' })]) : null]),
+        el('td', { text: x.dcp == null ? '—' : x.dcp + ' %' }), el('td', { text: x.costo ? usd(x.costo) : '—' }), el('td', {}, [acc])]));
+    });
+    f.appendChild(el('div', { class: 'ar-scroll' }, [el('table', { class: 'ar-tabla' }, [el('thead', {}, [el('tr', {}, ['Materia', 'Año', 'Estado', 'DCP', 'Costo', ''].map(function (h) { return el('th', { text: h }); }))]), tb])]));
+    f.appendChild(el('p', { class: 'ar-ayuda', style: 'margin-top:8px', text: 'Orden: primero las marcadas «en preparación» en el plan, después de 1.° a 7.° año. Nunca toca lo que la escuela ya tiene en la biblioteca.' }));
+  }
 
   // ── Tareas ──
   function tabTareas(p) {

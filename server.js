@@ -958,6 +958,7 @@ connectDB().then(() => {
     const ideasSvc = require('./services/ideas');
     require('./services/motor').iniciar({ puedeGastar: ideasSvc.puedeGastar, puedeOcr: ideasSvc.puedeOcr });
     require('./services/armador/cola').iniciar();    // Armador IA: trabajos del superadmin (specs/armador-ia.spec.md)
+    require('./services/armador/piloto').iniciar();  // Armador IA: piloto automático de cuadernillos
     require('./services/base/indice').iniciar();     // Base de conocimiento: cuadernillos y vectores (specs/base-conocimiento.spec.md)
   }
   const server = app.listen(PORT, () => {

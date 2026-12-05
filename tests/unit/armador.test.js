@@ -81,3 +81,15 @@ test('AR-07 traer modelos: usa las modalidades del proveedor para marcar visión
   assert.strictEqual(pedida, 'https://opencode.ai/inference/go/v1/models');
   assert.deepStrictEqual(r.modelos, [{ id: 'deepseek-v4-pro', vision: false }, { id: 'deepseek-v4.1-flash', vision: true }, { id: 'gpt-6-luna', vision: true }]);
 });
+
+test('AR-08 piloto: horario en hora de Mendoza, también cruzando la medianoche, y días', () => {
+  const PIL = require('../../services/armador/piloto');
+  const a23 = new Date('2026-12-06T02:00:00Z');   // sábado 23:00 en Mendoza
+  const a10 = new Date('2026-12-06T13:00:00Z');   // domingo 10:00
+  assert.deepStrictEqual(PIL.ahoraEscuela(a23), { hora: 23, dia: 6 });
+  const noche = { horaDesde: 22, horaHasta: 7, dias: [] };
+  assert.ok(PIL.enHorario(noche, a23)); assert.ok(!PIL.enHorario(noche, a10));
+  assert.ok(PIL.enHorario({ horaDesde: 0, horaHasta: 0, dias: [] }, a10), 'desde = hasta: todo el día');
+  assert.ok(!PIL.enHorario({ horaDesde: 0, horaHasta: 0, dias: [1, 2, 3, 4, 5] }, a10), 'domingo no está en los días');
+  assert.ok(PIL.enHorario({ horaDesde: 8, horaHasta: 12, dias: [0] }, a10));
+});

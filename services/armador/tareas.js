@@ -168,7 +168,11 @@ async function cuadernillo(ctx) {
   const sector = PLAN.SECTORES[m.sector];
   ctx.paso('Leer el DCP y los archivos');
   const dcp = (await textoDcp(ctx, m.id, tr.destino.school)).slice(0, 14000);
-  const fuentes = await textoFuentes(ctx, 30000);
+  let fuentes = await textoFuentes(ctx, 30000);
+  // Base de conocimiento de la escuela (libros asignados, cuadernillos de la biblioteca): lo más
+  // pertinente a la materia, con su fuente, como material de apoyo (specs/base-conocimiento.spec.md).
+  const deBase = await materialDeBase(tr.destino.school, `${m.nombre} ${P.ejes || ''}`, ctx.fetchImpl).catch(() => '');
+  if (deBase) fuentes = (fuentes ? fuentes + '\n\n' : '') + deBase;
   const imgs = await ctx.modelos.BancoImagen.find({ $text: { $search: m.nombre + ' ' + sector.nombre } }).select('titulo tags').limit(25).lean().catch(() => []);
   const listaImgs = imgs.map(i => `${i._id}: ${i.titulo} [${(i.tags || []).join(', ')}]`).join('\n');
   const paginas = Math.min(Math.max(Number(P.paginas) || 20, 8), 40), nCap = Math.max(3, Math.min(8, Math.round(paginas / 4)));
@@ -200,6 +204,14 @@ ${fuentes ? `\nArchivos de apoyo:\n${fuentes}` : ''}`;
     titulo: piezas.titulo, plantilla: ['revista', 'simple', 'tecnica'].includes(P.plantilla) ? P.plantilla : 'revista', piezas, importadoPor: tr.lanzadoPor });
   tr.resultado.cuadernillo = c._id;
   tr.resultado.texto = `Borrador «${piezas.titulo}»: ${piezas.capitulos.length} capítulos. Revisalo y pasalo a la biblioteca.`;
+}
+
+async function materialDeBase(school, consulta, fetchImpl) {
+  if (!school) return '';
+  const BB = require('../base/buscar');
+  const r = await BB.buscar({ q: consulta.slice(0, 200), school, user: school, filtro: 'escuela', limite: 8, fetchImpl });
+  const piezas = r.filter(f => f.origen !== 'cuadernillo').map(f => `### ${f.nombre}${f.pagina ? `, p. ${f.pagina}` : ''}\n${f.texto.slice(0, 2500)}`);
+  return piezas.length ? `Material de la base de conocimiento de la escuela:\n${piezas.join('\n\n')}`.slice(0, 16000) : '';
 }
 
 // {tipo:'imagen', banco:'<id>'} → bloque imagen con la URL del banco (si el id existe).
@@ -268,6 +280,40 @@ async function controlDcp(ctx) {
   tr.resultado.texto = `Cubre el ${pct} % de los aprendizajes del DCP.`;
 }
 
+// ── 5b. Completar lo que falta según el último control contra el DCP (lo usa el piloto) ─────────
+async function completar(ctx) {
+  const tr = ctx.trabajo;
+  const c = await ctx.modelos.Cuadernillo.findById(tr.destino.cuadernillo);
+  if (!c) throw new Parar('El cuadernillo ya no existe.');
+  const falta = ((c.controlDcp && c.controlDcp.items) || []).filter(x => x.estado !== 'cubierto').slice(0, 12);
+  if (!falta.length) { tr.resultado.cuadernillo = c._id; tr.resultado.texto = 'No había nada para completar.'; return; }
+  ctx.paso('Leer el cuadernillo y lo que falta');
+  const C = JSON.parse(JSON.stringify(c.piezas));
+  const indice = C.capitulos.map((cap, i) => `${i + 1}. ${cap.titulo}`).join(' / ');
+  const imgs = await ctx.modelos.BancoImagen.find({ $text: { $search: C.materia || c.titulo } }).select('titulo tags').limit(15).lean().catch(() => []);
+  ctx.paso('Escribir lo que falta');
+  const r = await ctx.ia([{ role: 'system', content: CONTRATO + ctx.extra }, { role: 'user', content: `Cuadernillo «${C.titulo}» de ${C.materia}. Índice: ${indice}.
+Estos aprendizajes del DCP no están (o están a medias):\n${falta.map(x => `- ${x.aprendizaje}${x.estado === 'parcial' ? ' (a medias' + (x.donde ? ': ' + x.donde : '') + ')' : ''}`).join('\n')}
+${imgs.length ? `Imágenes del banco que podés usar (ID: título):\n${imgs.map(i => `${i._id}: ${i.titulo}`).join('\n')}\n` : ''}
+Para cada uno, escribí explicación, un ejemplo y una actividad, ubicándolos en el capítulo que corresponda (número del índice) o en uno nuevo si no encaja.
+Devolvé {"agregados":[{"capitulo":N o null,"tituloNuevo":"si capitulo es null","bloques":[...]}]}.` }]);
+  let n = 0;
+  for (const a of (Array.isArray(r.agregados) ? r.agregados : []).slice(0, 12)) {
+    const bloques = (await conImagenesDelBanco(ctx, Array.isArray(a.bloques) ? a.bloques : [])).map(b => S.normalizarBloque(b)).filter(Boolean);
+    if (!bloques.length) continue;
+    const i = Number(a.capitulo) - 1;
+    if (C.capitulos[i]) C.capitulos[i].bloques.push(...bloques);
+    else C.capitulos.push({ titulo: t(a.tituloNuevo, 80) || 'Para completar', intro: '', bloques });
+    n += bloques.length;
+  }
+  if (!n) throw new Parar('La IA no devolvió bloques válidos.');
+  const piezas = S.normalizar(C);
+  await ctx.modelos.CuadernilloVersion.create({ cuadernillo: c._id, piezas: c.piezas, accion: 'armador:completar', user: tr.lanzadoPor });
+  c.piezas = piezas; c.markModified('piezas'); c.version += 1; await c.save();
+  tr.resultado.cuadernillo = c._id;
+  tr.resultado.texto = `Se agregaron ${n} bloques para ${falta.length} aprendizajes que faltaban.`;
+}
+
 // ── 6. Libre ──────────────────────────────────────────────────────────────────────────────────
 async function libre(ctx) {
   ctx.paso('Leer los archivos');
@@ -278,4 +324,4 @@ async function libre(ctx) {
   ctx.trabajo.resultado.texto = String(r).slice(0, 60000);
 }
 
-module.exports = { imagenes, capturas, cuadernillo, ejercicios, control_dcp: controlDcp, libre, Parar, textoDcp, textoFuentes, conImagenesDelBanco };
+module.exports = { imagenes, capturas, cuadernillo, ejercicios, control_dcp: controlDcp, completar, libre, Parar, textoDcp, textoFuentes, conImagenesDelBanco };

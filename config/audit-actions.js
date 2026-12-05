@@ -306,6 +306,7 @@ const ACTIONS = {
   'armador.tarea':              { label: 'guardó una tarea del Armador IA',        icon: 'task_alt',     color: '#1a73e8', category: 'system' },
   'armador.fuentes':            { label: 'subió archivos de trabajo al Armador IA', icon: 'upload_file', color: '#1a73e8', category: 'system' },
   'armador.trabajo':            { label: 'lanzó un trabajo del Armador IA',        icon: 'play_circle',  color: '#1a73e8', category: 'system' },
+  'armador.piloto':             { label: 'cambió el piloto automático del Armador IA', icon: 'smart_toy', color: '#1a73e8', category: 'system' },
   'armador.cuadernillo.estado': { label: 'cambió el estado de un cuadernillo de la biblioteca', icon: 'library_add_check', color: '#1a73e8', category: 'system' },
   // Base de conocimiento (specs/base-conocimiento.spec.md).
   'base.ajustes':               { label: 'cambió los ajustes de la base de conocimiento', icon: 'tune',     color: '#1a73e8', category: 'system' },

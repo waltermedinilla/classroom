@@ -88,3 +88,34 @@ tokens, entrada y salida) y **tope por trabajo** en US$.
 ## ¿Lleva novedad guiada?
 Sí para docentes, dentro de la del editor (`cuadernillo-editor`, aún no publicada): «+ Agregar aquí»
 menciona la **imagen guardada**. La pantalla del Armador es solo del superadmin: no lleva.
+
+## Piloto automático
+
+Estado: **APROBADA** (Walter, 05/12/2026: «Está bien, solo arma para una escuela por vez, sí que lo
+reutilice»; maqueta `maqueta-piloto.png`). Implementada.
+
+Pestaña **Piloto automático** del Armador. Recorre las materias del plan de **una escuela por vez**
+(sectores elegidos; primero las marcadas «en preparación», después de 1.° a 7.° año) y con cada una:
+
+1. **Arma el cuadernillo** con la tarea Redactor (tipo «Armar cuadernillo»). El Redactor suma como
+   material de apoyo lo más pertinente de la **base de conocimiento** de la escuela (libros asignados).
+2. **Lo controla contra el DCP** con la tarea Controlador (tipo «Control contra el DCP»).
+3. **Completa lo que falta**: si cubre menos de la cobertura mínima (85 % por defecto), el Redactor
+   escribe explicación, ejemplo y actividad para cada aprendizaje que falta (acción `completar`; deja
+   una versión para deshacer) y se vuelve a controlar. Hasta 2 vueltas (configurable).
+4. **Queda «en revisión»**. La pestaña Cuadernillos muestra cuántos hay para revisar.
+
+- **AR-R8 Reutilizar**: si otra escuela ya tiene el cuadernillo de esa materia (en la biblioteca o en
+  revisión), se **copia** a esta escuela en revisión, sin gasto (con sus imágenes propias).
+- **AR-R9** Nunca toca lo que la escuela ya tiene (en la biblioteca o en revisión): esa materia queda
+  «salteada».
+- **Límites**: horario y días (hora de Mendoza; puede cruzar la medianoche), máximo de cuadernillos
+  por día, tope de gasto por día (al llegar se pausa hasta el día siguiente) y por mes.
+- **Fallas**: un paso que falla se reintenta; con 3 errores seguidos la materia queda «frenada» y el
+  piloto sigue con la siguiente. Se puede reintentar, subir, bajar o saltear cada materia.
+- Una sola materia a la vez; los 2 procesos de PM2 no se pisan (reclamo atómico del piloto).
+- Datos: `ArmadorPiloto` (ajustes + fila); los trabajos del piloto llevan `piloto: true`.
+- Diferencia con la maqueta: no hay «campana» en la plataforma; el aviso queda en la pestaña
+  «Cuadernillos (N para revisar)».
+- Pruebas: AR-08 (horario) y E2E completo (fila, pasos, completar ×2, tope diario, reuso en otra
+  escuela, mover y saltear).

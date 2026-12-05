@@ -80,6 +80,7 @@ const ArmadorConexion     = require('../models/ArmadorConexion');
 const ArmadorTarea        = require('../models/ArmadorTarea');
 const ArmadorFuente       = require('../models/ArmadorFuente');
 const ArmadorTrabajo      = require('../models/ArmadorTrabajo');
+const ArmadorPiloto       = require('../models/ArmadorPiloto');
 const BancoImagen         = require('../models/BancoImagen');
 const BaseFragmento       = require('../models/BaseFragmento');
 const BaseAjustes         = require('../models/BaseAjustes');
@@ -314,6 +315,7 @@ const COLLECTIONS = [
   { name: 'armadortareas',      model: ArmadorTarea,      optional: true },
   { name: 'armadorfuentes',     model: ArmadorFuente,     optional: true },
   { name: 'armadortrabajos',    model: ArmadorTrabajo,    optional: true },
+  { name: 'armadorpilotos',     model: ArmadorPiloto,     optional: true },
   { name: 'bancoimagens',       model: BancoImagen,       optional: true },
   // Base de conocimiento (specs/base-conocimiento.spec.md). Los fragmentos se podrían regenerar,
   // pero sus vectores costaron: se respaldan. La caché de respuestas (iacaches) no.
