@@ -12,6 +12,8 @@ const cuadernilloSchema = new Schema({
   base:   { type: Schema.Types.ObjectId, ref: 'Cuadernillo', default: null },   // de qué cuadernillo de la biblioteca salió
   // Biblioteca: con qué materias se muestra (palabras del nombre de la materia, p. ej. "sismorresistente").
   materiaClave: { type: String, default: '' },
+  // A qué materia del plan corresponde (config/dcpMaterias.js, p. ej. 'electricidad:electrotecnia-i').
+  planMateria: { type: String, default: '' },
   titulo:    { type: String, default: 'Cuadernillo' },
   plantilla: { type: String, enum: ['revista', 'simple', 'tecnica'], default: 'revista' },
   estado:    { type: String, enum: ['biblioteca', 'borrador', 'publicado'], default: 'borrador' },

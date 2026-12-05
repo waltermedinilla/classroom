@@ -194,6 +194,9 @@ const schoolSchema = new Schema({
       topeMensualUsd: { type: Number, default: 20, min: 0, max: 1000 },
       ocrMensualUsd:  { type: Number, default: 2, min: 0, max: 100 },
       cuadernillo:    { type: Boolean, default: false },   // specs/cuadernillo-ia.spec.md
+      // Plan de cuadernillos: especialidades de la escuela (config/dcpMaterias.js) y materias que se marcaron «en preparación».
+      sectores:       { type: [String], default: [] },
+      cuadernilloPreparando: { type: [String], default: [] },
     },
   },
 }, { timestamps: true });

@@ -118,8 +118,18 @@ test('CU-06 · biblioteca: a qué materias corresponde un cuadernillo', () => {
   assert.ok(!rutas.corresponde('a, de', 'Diseño'), 'claves muy cortas no cuentan');
 });
 
+test('CU-08 · datos de los dibujos: lista, número u objeto chico; nada más', () => {
+  const b = (datos) => S.normalizarBloque({ tipo: 'diagrama', id: 'mec.nonio', datos }).datos;
+  assert.strictEqual(b(12.35), 12.35);
+  assert.deepStrictEqual(b([2, 2, 1, 'oro']), [2, 2, 1, 'oro']);
+  assert.deepStrictEqual(b({ eje: 'p6', x: { y: 1 } }), { eje: 'p6' });
+  assert.deepStrictEqual(b([['1861', 'Mendoza', 'texto']]), [['1861', 'Mendoza', 'texto']]);
+  assert.strictEqual(b('<script>'), undefined);
+  assert.strictEqual(b(Infinity), undefined);
+});
+
 test('CU-07 · el banco de dibujos: todo lo del catálogo dibuja SVG', () => {
   for (const c of B.CATALOGO) assert.match(B.dibujar(c.id, c.id === 'linea_tiempo' ? [['1', 'a', 'b']] : undefined), /^<svg/, c.id);
-  for (const k of B.ESQUEMAS) { const q = B.esquema(k); assert.strictEqual(q.etiquetas.length, 6); assert.match(q.svg, /<svg/); }
+  for (const k of B.ESQUEMAS) { const q = B.esquema(k); assert.ok(q.etiquetas.length >= 4 && q.etiquetas.length <= 8, k); assert.match(q.svg, /<svg/); }
   assert.strictEqual(B.dibujar('constructor'), '');
 });

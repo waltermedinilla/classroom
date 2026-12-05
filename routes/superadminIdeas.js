@@ -25,6 +25,7 @@ const motor = require('../services/motor');
 const E     = require('../services/motor/extraer');
 const ocrP  = require('../services/motor/ocrProveedor');
 const CS    = require('../services/cuadernillo');
+const PLAN  = require('../config/dcpMaterias');
 
 const router = express.Router();
 router.use(requireAuth, requireSuperAdmin);
@@ -40,7 +41,7 @@ async function escuelaElegida(req) {
 router.get('/', async (req, res) => {
   try {
     const { escuelas, escuela } = await escuelaElegida(req);
-    let datos = null;
+    let datos = null, plan = null;
     if (escuela) {
       const sid = escuela._id;
       const filtro = { school: sid };
@@ -53,13 +54,14 @@ router.get('/', async (req, res) => {
             descartadas: { $sum: { $cond: [{ $eq: ['$estado', 'descartada'] }, 1, 0] } }, costo: { $sum: '$costo' }, temas: { $push: '$pedido.tema' } } }]),
         I.consumoMes(sid),
         DocumentoTexto.aggregate([{ $match: { school: sid } }, { $group: { _id: '$estado', n: { $sum: 1 }, tokens: { $sum: '$tokens' }, ficha: { $sum: '$fichaTokens' } } }]),
-        DocumentoTexto.find({ school: sid, origen: 'curricular' }).select('orientacion nombre estado').lean(),
+        DocumentoTexto.find({ school: sid, origen: 'curricular' }).select('orientacion nombre estado url').lean(),
         E.herramientas(),
       ]);
       // Cuadernillos de la biblioteca (specs/cuadernillo-ia.spec.md) y cuántas copias hicieron los docentes.
-      const biblioteca = await Cuadernillo.find({ school: sid, course: null }).select('titulo materiaClave plantilla piezas.capitulos createdAt').sort({ createdAt: -1 }).lean();
+      const biblioteca = await Cuadernillo.find({ school: sid, course: null }).select('titulo materiaClave planMateria plantilla piezas.capitulos createdAt').sort({ createdAt: -1 }).lean();
       const copias = await Cuadernillo.aggregate([{ $match: { school: sid, base: { $in: biblioteca.map(b => b._id) } } }, { $group: { _id: '$base', n: { $sum: 1 }, publicados: { $sum: { $cond: [{ $eq: ['$estado', 'publicado'] }, 1, 0] } } } }]);
       const nCopias = new Map(copias.map(c => [String(c._id), c]));
+      plan = armarPlan(escuela, biblioteca, nCopias, curriculares);
       const User = require('../models/User');
       const nombres = new Map((await User.find({ _id: { $in: porDocente.map(p => p._id.user) } }).select('name').lean()).map(u => [String(u._id), u.name]));
       const docentes = new Map();
@@ -69,7 +71,7 @@ router.get('/', async (req, res) => {
         d.n += p.n; d.creadas += p.creadas; d.descartadas += p.descartadas; d.costo += p.costo; d.tipos[p._id.tipo] = p.n; d.temas.push(...p.temas);
         docentes.set(k, d);
       }
-      datos = { cuadernillos: biblioteca.map(b => ({ id: String(b._id), titulo: b.titulo, materiaClave: b.materiaClave, plantilla: b.plantilla, capitulos: (b.piezas.capitulos || []).length, fecha: b.createdAt, copias: (nCopias.get(String(b._id)) || {}).n || 0, publicados: (nCopias.get(String(b._id)) || {}).publicados || 0 })),
+      datos = { plan, cuadernillos: biblioteca.map(b => ({ id: String(b._id), titulo: b.titulo, materiaClave: b.materiaClave, planMateria: b.planMateria ? (PLAN.MATERIAS[b.planMateria] || {}).nombre || '' : '', plantilla: b.plantilla, capitulos: (b.piezas.capitulos || []).length, fecha: b.createdAt, copias: (nCopias.get(String(b._id)) || {}).n || 0, publicados: (nCopias.get(String(b._id)) || {}).publicados || 0 })),
         cuadernilloActivo: !!(escuela.modules && escuela.modules.ideas && escuela.modules.ideas.cuadernillo), pedidos, docentes: [...docentes.values()].sort((a, b) => b.n - a.n), consumo, topes: I.topes(escuela), estados, curriculares, herramientas,
         docentesActivos: docentes.size, convertidas: pedidos.length ? Math.round(100 * pedidos.filter(p => p.estado === 'creada').length / pedidos.length) : 0 };
     }
@@ -148,6 +150,62 @@ router.post('/curricular', upload.single('archivo'), async (req, res) => {
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo subir' }); }
 });
 
+// ── Plan de cuadernillos (specs/cuadernillo-ia.spec.md, «Plan de cuadernillos») ─────────────────
+const sinTilde = (x) => str(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// Arma el plan de una escuela: sus especialidades, el PDF del DCP de cada una, las materias por año y
+// el estado de cada cuadernillo (en la biblioteca / en preparación / pendiente), con las copias.
+function armarPlan(escuela, biblioteca, nCopias, curriculares) {
+  const ideas = (escuela.modules && escuela.modules.ideas) || {};
+  const sectores = (ideas.sectores || []).filter(s => PLAN.SECTORES[s]);
+  const preparando = new Set(ideas.cuadernilloPreparando || []);
+  const porMateria = new Map();
+  for (const b of biblioteca) {
+    const id = b.planMateria && PLAN.MATERIAS[b.planMateria] ? b.planMateria : null;
+    if (id) { if (!porMateria.has(id)) porMateria.set(id, []); porMateria.get(id).push(b); }
+  }
+  const tot = { materias: 0, biblioteca: 0, preparando: 0, pendientes: 0, copias: 0 };
+  const lista = sectores.map(sid => {
+    const S = PLAN.SECTORES[sid];
+    const dcp = curriculares.find(d => sinTilde(d.orientacion + ' ' + d.nombre).includes(S.claveDcp));
+    const materias = S.materias.map(m => {
+      const libs = porMateria.get(m.id) || [];
+      const copias = libs.reduce((a, b) => a + ((nCopias.get(String(b._id)) || {}).n || 0), 0);
+      const estado = libs.length ? 'biblioteca' : preparando.has(m.id) ? 'preparando' : 'pendiente';
+      return { ...m, campoNombre: PLAN.CAMPOS[m.campo], estado, copias, cuadernillos: libs.map(b => ({ id: String(b._id), titulo: b.titulo })) };
+    });
+    const c = { materias: materias.length, biblioteca: materias.filter(m => m.estado === 'biblioteca').length, preparando: materias.filter(m => m.estado === 'preparando').length };
+    c.pendientes = c.materias - c.biblioteca - c.preparando;
+    for (const k of ['materias', 'biblioteca', 'preparando', 'pendientes']) tot[k] += c[k];
+    tot.copias += materias.reduce((a, m) => a + m.copias, 0);
+    return { id: sid, nombre: S.nombre, icono: S.icono, color: S.color, dcp: dcp ? { url: dcp.url, nombre: dcp.nombre } : null, cuenta: c,
+      anios: [3, 4, 5, 6].map(a => ({ anio: a, materias: materias.filter(m => m.anio === a) })).filter(x => x.materias.length) };
+  });
+  return { sectores: lista, totales: tot, disponibles: Object.entries(PLAN.SECTORES).map(([id, x]) => ({ id, nombre: x.nombre, activo: sectores.includes(id) })),
+    materiasImport: lista.flatMap(s => s.anios.flatMap(a => a.materias.map(m => ({ id: m.id, texto: `${s.nombre} · ${m.anio}.° · ${m.nombre}` })))) };
+}
+
+// POST /superadmin/ideas/plan/sectores { escuela, sectores: [...] } — especialidades de la escuela.
+router.post('/plan/sectores', async (req, res) => {
+  try {
+    const b = req.body || {};
+    if (!valido(b.escuela)) return res.status(400).json({ error: 'Escuela no válida' });
+    const sectores = (Array.isArray(b.sectores) ? b.sectores : []).map(str).filter(s => PLAN.SECTORES[s]);
+    await School.updateOne({ _id: b.escuela }, { $set: { 'modules.ideas.sectores': [...new Set(sectores)] } });
+    logAudit(req, 'ideas.plan.sectores', [], { sectores });
+    res.json({ ok: true });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo guardar' }); }
+});
+
+// POST /superadmin/ideas/plan/preparando { escuela, materia, on } — marcar «en preparación».
+router.post('/plan/preparando', async (req, res) => {
+  try {
+    const b = req.body || {};
+    if (!valido(b.escuela) || !PLAN.MATERIAS[str(b.materia)]) return res.status(400).json({ error: 'Materia no válida' });
+    await School.updateOne({ _id: b.escuela }, b.on ? { $addToSet: { 'modules.ideas.cuadernilloPreparando': str(b.materia) } } : { $pull: { 'modules.ideas.cuadernilloPreparando': str(b.materia) } });
+    res.json({ ok: true });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo guardar' }); }
+});
+
 // Cuadernillos (specs/cuadernillo-ia.spec.md, D2): Walter importa los que arma Claude (JSON de piezas)
 // en la biblioteca de una escuela; se muestran en las materias cuyo nombre tenga alguna de las claves.
 const subidaJson = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024, files: 1 },
@@ -155,14 +213,16 @@ const subidaJson = multer({ storage: multer.memoryStorage(), limits: { fileSize:
 router.post('/cuadernillos', subidaJson.single('archivo'), async (req, res) => {
   try {
     const b = req.body || {};
-    const clave = str(b.materiaClave).replace(/\s+/g, ' ').trim().slice(0, 200);
-    if (!valido(b.escuela) || !clave || !req.file) return res.status(400).json({ error: 'Elegí la escuela, escribí para qué materias es y subí el archivo .json.' });
+    const planMateria = PLAN.MATERIAS[str(b.planMateria)] ? str(b.planMateria) : '';
+    // Si se eligió la materia del plan y no se escribieron claves, se usa el nombre de la materia.
+    const clave = (str(b.materiaClave).replace(/\s+/g, ' ').trim() || (planMateria ? PLAN.MATERIAS[planMateria].nombre : '')).slice(0, 200);
+    if (!valido(b.escuela) || !clave || !req.file) return res.status(400).json({ error: 'Elegí la escuela, la materia del plan (o escribí para qué materias es) y subí el archivo .json.' });
     let j;
     try { j = JSON.parse(req.file.buffer.toString('utf8')); } catch (e) { return res.status(400).json({ error: 'El archivo no es un JSON válido.' }); }
     const piezas = CS.normalizar(j);
     if (!piezas.capitulos.length) return res.status(400).json({ error: 'El cuadernillo no tiene capítulos.' });
     const pl = CS.PLANTILLAS[b.plantilla] ? b.plantilla : 'revista';
-    const c = await Cuadernillo.create({ school: b.escuela, course: null, owner: null, estado: 'biblioteca', materiaClave: clave, titulo: piezas.titulo, plantilla: pl, piezas, importadoPor: res.locals.user._id });
+    const c = await Cuadernillo.create({ school: b.escuela, course: null, owner: null, estado: 'biblioteca', materiaClave: clave, planMateria, titulo: piezas.titulo, plantilla: pl, piezas, importadoPor: res.locals.user._id });
     logAudit(req, 'ideas.cuadernillo.importar', [], { titulo: piezas.titulo, clave });
     res.json({ ok: true, id: String(c._id), titulo: piezas.titulo, capitulos: piezas.capitulos.length });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo importar' }); }
@@ -181,9 +241,12 @@ router.get('/cuadernillos/:id/ver', async (req, res) => {
 });
 router.post('/cuadernillos/:id/clave', async (req, res) => {
   try {
-    const clave = str((req.body || {}).materiaClave).replace(/\s+/g, ' ').trim().slice(0, 200);
-    if (!valido(req.params.id) || !clave) return res.status(400).json({ error: 'Escribí para qué materias es.' });
-    await Cuadernillo.updateOne({ _id: req.params.id, course: null }, { $set: { materiaClave: clave } });
+    const b = req.body || {};
+    const set = {};
+    if (b.materiaClave !== undefined) { const clave = str(b.materiaClave).replace(/\s+/g, ' ').trim().slice(0, 200); if (!clave) return res.status(400).json({ error: 'Escribí para qué materias es.' }); set.materiaClave = clave; }
+    if (b.planMateria !== undefined) set.planMateria = PLAN.MATERIAS[str(b.planMateria)] ? str(b.planMateria) : '';
+    if (!valido(req.params.id) || !Object.keys(set).length) return res.status(400).json({ error: 'Nada para guardar.' });
+    await Cuadernillo.updateOne({ _id: req.params.id, course: null }, { $set: set });
     res.json({ ok: true });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo guardar' }); }
 });

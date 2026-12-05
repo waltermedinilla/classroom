@@ -215,18 +215,240 @@ const D = {
 };
 
 
+
+  // ── Sector Electricidad (elec.*) ─────────────────────────────────────────────────────────────
+  // Resistencia con el símbolo IEC (rectángulo), horizontal o vertical, con su nombre.
+  const resH = (x, y, nombre, w = 50) => `<rect x="${x}" y="${y - 9}" width="${w}" height="18" fill="#fff" stroke="${T}" stroke-width="2.2"/>${nombre ? txt(x + w / 2, y - 15, nombre, { a: 'middle', fs: 12, fw: 700 }) : ''}`;
+  const resV = (x, y, nombre, h = 50) => `<rect x="${x - 9}" y="${y}" width="18" height="${h}" fill="#fff" stroke="${T}" stroke-width="2.2"/>${nombre ? txt(x + 15, y + h / 2 + 4, nombre, { fs: 12, fw: 700 }) : ''}`;
+  const pilaV = (x, y, etq) => `<line x1="${x - 16}" y1="${y}" x2="${x + 16}" y2="${y}" stroke="${T}" stroke-width="2.5"/><line x1="${x - 8}" y1="${y + 9}" x2="${x + 8}" y2="${y + 9}" stroke="${T}" stroke-width="5"/>${txt(x - 22, y + 2, '+', { a: 'end', fs: 14, fw: 800, c: RO })}${etq ? txt(x - 22, y + 24, etq, { a: 'end', fs: 12.5, fw: 700 }) : ''}`;
+  const nodo = (x, y) => `<circle cx="${x}" cy="${y}" r="4" fill="${T}"/>`;
+  const linea = (pts, c = T) => `<polyline points="${pts}" fill="none" stroke="${c}" stroke-width="2.2"/>`;
+  const instr = (x, y, letra, c) => `<circle cx="${x}" cy="${y}" r="15" fill="#fff" stroke="${c}" stroke-width="2.4"/>${txt(x, y + 5, letra, { a: 'middle', fs: 14, fw: 800, c })}`;
+
+  Object.assign(D, {
+    'elec.portada': () => svg(560, 360, `
+      <defs><linearGradient id="ecielo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dbeafe"/><stop offset="1" stop-color="#fbf8f1"/></linearGradient></defs>
+      <rect width="560" height="360" fill="url(#ecielo)" rx="18"/>
+      <path d="M300,40 L262,150 L298,150 L270,250 L352,118 L314,118 L344,40 Z" fill="${AM}" stroke="#b45309" stroke-width="3"/>
+      <g transform="translate(60,120)"><rect x="0" y="30" width="70" height="120" rx="10" fill="#1f2937"/><rect x="22" y="18" width="26" height="14" rx="3" fill="#475569"/><rect x="8" y="44" width="54" height="40" rx="4" fill="${VE}"/>${txt(35, 70, '9 V', { a: 'middle', c: '#fff', fw: 800, fs: 16 })}${txt(35, 120, '+  −', { a: 'middle', c: '#cbd5e1', fw: 800, fs: 16 })}</g>
+      ${linea('130,180 210,180 210,300 420,300 420,230', RO)}${linea('130,250 160,250 160,330 470,330 470,230', T)}
+      <g transform="translate(445,140)"><circle cx="0" cy="40" r="42" fill="#fef9c3" stroke="${AM}" stroke-width="3"/><path d="M-12,60 q12,-40 24,0" fill="none" stroke="#b45309" stroke-width="3"/><rect x="-16" y="80" width="32" height="14" fill="#94a3b8"/>
+      ${[0, 1, 2, 3, 4, 5, 6, 7].map(i => { const a = i * Math.PI / 4; return `<line x1="${Math.cos(a) * 52}" y1="${40 + Math.sin(a) * 52}" x2="${Math.cos(a) * 66}" y2="${40 + Math.sin(a) * 66}" stroke="${AM}" stroke-width="3"/>`; }).join('')}</g>
+      ${[0, 1, 2].map(i => `<circle cx="${250 + i * 60}" cy="300" r="6" fill="${AZ}"/>`).join('')}${flecha(260, 316, 310, 316, AZ, 2)}${txt(285, 350, 'electrones en movimiento', { a: 'middle', fs: 12, c: AZ, fw: 700 })}`),
+
+    'elec.atomo': () => svg(640, 260, `
+      <rect width="640" height="260" fill="#fff"/>
+      <g transform="translate(150,125)">
+        <ellipse rx="110" ry="40" fill="none" stroke="#cbd5e1" stroke-width="2"/><ellipse rx="110" ry="40" fill="none" stroke="#cbd5e1" stroke-width="2" transform="rotate(60)"/><ellipse rx="110" ry="40" fill="none" stroke="#cbd5e1" stroke-width="2" transform="rotate(-60)"/>
+        ${[[-8, -6, RO], [8, -6, H], [0, 7, RO], [-10, 9, H], [10, 9, RO], [0, -14, H]].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="9" fill="${c}"/>`).join('')}
+        ${[[110, 0], [-55, 95], [-55, -95]].map(([x, y]) => `<circle cx="${x}" cy="${y * 0.4 / 0.95 * 0.95}" r="7" fill="${AZ}"/>`).join('')}
+</g>${txt(150, 18, 'Átomo: núcleo y electrones', { a: 'middle', fs: 12.5, fw: 700 })}
+      <g transform="translate(330,20)">
+        <rect x="0" y="0" width="290" height="100" rx="12" fill="#eff6ff" stroke="#93c5fd"/>${txt(14, 24, 'Conductor (cobre)', { fw: 800, c: AZ })}${txt(14, 44, 'electrones libres que se mueven fácil', { fs: 12, c: H })}
+        ${[0, 1, 2, 3, 4, 5].map(i => `<circle cx="${30 + i * 44}" cy="72" r="11" fill="#fdba74" stroke="${TE}"/>`).join('')}${[0, 1, 2, 3, 4].map(i => `<circle cx="${52 + i * 44}" cy="${66 + (i % 2) * 12}" r="5" fill="${AZ}"/>`).join('')}
+        <rect x="0" y="130" width="290" height="100" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>${txt(14, 154, 'Aislante (plástico, goma)', { fw: 800 })}${txt(14, 174, 'electrones atados a sus átomos', { fs: 12, c: H })}
+        ${[0, 1, 2, 3, 4, 5].map(i => `<circle cx="${30 + i * 44}" cy="202" r="11" fill="#e2e8f0" stroke="${H}"/><circle cx="${30 + i * 44 + 11}" cy="194" r="4" fill="${AZ}"/>`).join('')}</g>
+      ${txt(20, 250, '● protón (+)', { fs: 11.5, c: RO, fw: 700 })}${txt(110, 250, '● neutrón', { fs: 11.5, c: H, fw: 700 })}${txt(190, 250, '● electrón (−)', { fs: 11.5, c: AZ, fw: 700 })}`),
+
+    'elec.cargas': () => {
+      const bola = (x, y, s, c) => `<circle cx="${x}" cy="${y}" r="20" fill="${c}"/>${txt(x, y + 7, s, { a: 'middle', c: '#fff', fw: 900, fs: 22 })}`;
+      return svg(640, 230, `<rect width="640" height="230" fill="#fff"/>
+        ${txt(20, 30, 'Cargas iguales se repelen', { fw: 800 })}
+        ${bola(90, 80, '+', RO)}${bola(220, 80, '+', RO)}${flecha(66, 80, 24, 80, T, 2.5)}${flecha(244, 80, 286, 80, T, 2.5)}
+        ${bola(90, 160, '−', AZ)}${bola(220, 160, '−', AZ)}${flecha(66, 160, 24, 160, T, 2.5)}${flecha(244, 160, 286, 160, T, 2.5)}
+        ${txt(340, 30, 'Cargas distintas se atraen', { fw: 800 })}
+        ${bola(380, 120, '+', RO)}${bola(560, 120, '−', AZ)}${flecha(404, 120, 450, 120, T, 2.5)}${flecha(536, 120, 490, 120, T, 2.5)}
+        <line x1="380" y1="170" x2="560" y2="170" stroke="${H}" stroke-width="1.5"/><path d="M380,164 v12 M560,164 v12" stroke="${H}" stroke-width="1.5"/>${txt(470, 190, 'd (distancia)', { a: 'middle', fs: 12, c: H, fw: 700 })}
+        ${txt(470, 218, 'Ley de Coulomb: F = k · q₁ · q₂ / d²', { a: 'middle', fs: 13, fw: 800, c: TE })}`);
+    },
+
+    'elec.circuito': () => svg(640, 270, `<rect width="640" height="270" fill="#fff"/>
+      ${txt(150, 24, 'Cómo lo vemos', { a: 'middle', fw: 800 })}${txt(480, 24, 'Cómo lo dibujamos (esquema)', { a: 'middle', fw: 800 })}
+      <g><rect x="30" y="150" width="50" height="80" rx="6" fill="${T}"/><rect x="45" y="142" width="20" height="10" fill="${H}"/>${txt(55, 200, '9 V', { a: 'middle', c: '#fff', fw: 800 })}
+        ${linea('55,142 55,70 130,70', RO)}<path d="M130,70 L170,52" stroke="${T}" stroke-width="4"/><circle cx="130" cy="70" r="4" fill="${T}"/><circle cx="174" cy="70" r="4" fill="${T}"/>${txt(150, 40, 'interruptor', { a: 'middle', fs: 11.5, c: H })}
+        ${linea('174,70 250,70 250,110', RO)}<circle cx="250" cy="130" r="22" fill="#fef9c3" stroke="${AM}" stroke-width="2.5"/><rect x="240" y="150" width="20" height="14" fill="${H}"/>${txt(282, 132, 'lámpara', { fs: 11.5, c: H })}
+        ${linea('250,164 250,240 80,240 80,220', T)}${txt(160, 258, 'conductores (cables)', { a: 'middle', fs: 11.5, c: H })}</g>
+      <line x1="320" y1="40" x2="320" y2="250" stroke="#e5e7eb" stroke-width="2"/>
+      <g>${linea('400,150 400,70 460,70', T)}<path d="M460,70 L496,54" stroke="${T}" stroke-width="2.5"/>${nodo(460, 70)}${nodo(500, 70)}${linea('500,70 580,70 580,125', T)}
+        <circle cx="580" cy="145" r="20" fill="#fff" stroke="${T}" stroke-width="2.2"/><path d="M566,131 L594,159 M594,131 L566,159" stroke="${T}" stroke-width="2"/>${linea('580,165 580,230 400,230 400,175', T)}
+        ${pilaV(400, 160, 'E = 9 V')}${txt(478, 48, 'S', { a: 'middle', fs: 12, fw: 800 })}${txt(608, 150, 'L', { fs: 12, fw: 800 })}
+        ${flecha(520, 230, 470, 230, RO, 2)}${txt(495, 250, 'I (sentido convencional)', { a: 'middle', fs: 11, c: RO, fw: 700 })}</g>`),
+
+    'elec.simbolos': () => {
+      const celda = (i, dib, nom) => { const x = (i % 4) * 160, y = Math.floor(i / 4) * 110; return `<g transform="translate(${x},${y})"><rect x="6" y="6" width="148" height="98" rx="10" fill="#f8fafc" stroke="#e2e8f0"/><g transform="translate(80,48)">${dib}</g>${txt(80, 94, nom, { a: 'middle', fs: 12, fw: 700 })}</g>`; };
+      const L = (x1, y1, x2, y2, w = 2.2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${T}" stroke-width="${w}"/>`;
+      return svg(640, 220, [
+        celda(0, L(-50, 0, -6, 0) + L(-6, -14, -6, 14, 2.5) + L(4, -7, 4, 7, 5) + L(4, 0, 50, 0), 'Pila / batería'),
+        celda(1, L(-55, 0, -25, 0) + `<rect x="-25" y="-9" width="50" height="18" fill="#fff" stroke="${T}" stroke-width="2.2"/>` + L(25, 0, 55, 0), 'Resistencia (IEC)'),
+        celda(2, L(-55, 0, -30, 0) + `<polyline points="-30,0 -25,-10 -15,10 -5,-10 5,10 15,-10 25,10 30,0" fill="none" stroke="${T}" stroke-width="2.2"/>` + L(30, 0, 55, 0), 'Resistencia (ANSI)'),
+        celda(3, L(-55, 0, -18, 0) + `<circle r="18" fill="#fff" stroke="${T}" stroke-width="2.2"/><path d="M-13,-13 L13,13 M13,-13 L-13,13" stroke="${T}" stroke-width="2"/>` + L(18, 0, 55, 0), 'Lámpara'),
+        celda(4, L(-55, 0, -20, 0) + `<path d="M-20,0 L16,-16" stroke="${T}" stroke-width="2.4"/>` + nodo(-20, 0) + nodo(20, 0) + L(20, 0, 55, 0), 'Interruptor'),
+        celda(5, L(-55, 0, -16, 0) + instr(0, 0, 'A', AZ) + L(16, 0, 55, 0), 'Amperímetro'),
+        celda(6, L(-55, 0, -16, 0) + instr(0, 0, 'V', VE) + L(16, 0, 55, 0), 'Voltímetro'),
+        celda(7, L(-55, 0, -22, 0) + `<rect x="-22" y="-8" width="44" height="16" fill="#fff" stroke="${T}" stroke-width="2.2"/>` + L(-22, 0, 22, 0, 1.5) + L(22, 0, 55, 0), 'Fusible'),
+      ].join(''));
+    },
+
+    'elec.ohm': () => svg(640, 230, `<rect width="640" height="230" fill="#fff"/>
+      <g transform="translate(40,10)"><path d="M110,10 L210,200 L10,200 Z" fill="#fff7ed" stroke="${TE}" stroke-width="3"/><line x1="58" y1="110" x2="162" y2="110" stroke="${TE}" stroke-width="2.5"/><line x1="110" y1="110" x2="110" y2="200" stroke="${TE}" stroke-width="2.5"/>
+        ${txt(110, 90, 'V', { a: 'middle', fs: 34, fw: 900, c: TE })}${txt(68, 170, 'I', { a: 'middle', fs: 30, fw: 900, c: AZ })}${txt(152, 170, 'R', { a: 'middle', fs: 30, fw: 900, c: VE })}</g>
+      <g transform="translate(300,30)">${[['V = I · R', 'tapá V: queda I por R'], ['I = V / R', 'tapá I: queda V sobre R'], ['R = V / I', 'tapá R: queda V sobre I']].map(([f, d], i) => `<rect x="0" y="${i * 62}" width="310" height="52" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>${txt(18, i * 62 + 33, f, { fs: 20, fw: 800, c: TE })}${txt(150, i * 62 + 32, d, { fs: 12.5, c: H })}`).join('')}</g>`),
+
+    'elec.multimetro': () => svg(640, 300, `<rect width="640" height="300" fill="#fff"/>
+      <g transform="translate(20,20)"><rect x="0" y="0" width="150" height="250" rx="18" fill="${AM}"/><rect x="12" y="12" width="126" height="226" rx="12" fill="#1f2937"/>
+        <rect x="24" y="26" width="102" height="44" rx="6" fill="#d9f99d"/>${txt(75, 58, '12.00', { a: 'middle', fs: 26, fw: 800, c: '#1f2937' })}
+        <circle cx="75" cy="135" r="40" fill="#334155" stroke="#94a3b8" stroke-width="2"/><rect x="71" y="96" width="8" height="38" rx="3" fill="${AM}"/>
+        ${[['V⎓', -60], ['V~', -20], ['A', 20], ['Ω', 60]].map(([t, a]) => { const r = (a - 90) * Math.PI / 180; return txt(75 + Math.cos(r) * 56, 140 + Math.sin(r) * 56, t, { a: 'middle', fs: 12, fw: 800, c: '#fff' }); }).join('')}
+        ${[['COM', 35, T], ['VΩ', 75, RO], ['10A', 115, RO]].map(([t, x, c]) => `<circle cx="${x}" cy="210" r="9" fill="${c}" stroke="#fff" stroke-width="1.5"/>${txt(x, 232, t, { a: 'middle', fs: 9.5, c: '#fff', fw: 700 })}`).join('')}</g>
+      <g transform="translate(215,10)">
+        ${txt(95, 18, 'Tensión: en PARALELO', { a: 'middle', fw: 800, c: VE })}
+        ${linea('20,40 20,140 170,140 170,40 20,40')}${pilaV(20, 82)}${resV(170, 60, 'R', 50)}
+        ${linea('170,60 120,60 120,90', VE)}${linea('170,110 120,110 120,90', VE)}${instr(120, 85, 'V', VE)}
+        ${txt(95, 178, 'Corriente: en SERIE', { a: 'middle', fw: 800, c: AZ })}
+        ${linea('20,200 20,280 170,280 170,200 115,200')}${linea('85,200 20,200')}${instr(100, 200, 'A', AZ)}${pilaV(20, 232)}${resV(170, 215, 'R', 50)}</g>
+      <g transform="translate(430,26)"><rect x="0" y="0" width="200" height="250" rx="12" fill="#fef2f2" stroke="#fecaca"/>${txt(14, 26, 'Para medir…', { fw: 800, c: RO })}
+        ${['Tensión: selector en V,', 'puntas en paralelo.', 'Corriente: selector en A,', 'abrir el circuito y', 'conectar en serie.', 'Resistencia: selector en Ω,', 'SIN tensión en el circuito.', 'Empezá siempre por la', 'escala más alta.'].map((l, i) => txt(14, 52 + i * 21, l, { fs: 12, c: i === 6 || i === 8 ? RO : T, fw: i % 3 === 0 ? 700 : 500 })).join('')}</g>`),
+
+    'elec.serie_paralelo': () => svg(640, 270, `<rect width="640" height="270" fill="#fff"/>
+      ${txt(150, 24, 'Serie', { a: 'middle', fw: 800, c: TE, fs: 15 })}${txt(470, 24, 'Paralelo', { a: 'middle', fw: 800, c: AZ, fs: 15 })}
+      <g>${linea('40,70 40,220 260,220 260,70 240,70')}${linea('40,70 60,70')}${resH(60, 70, 'R₁', 44)}${linea('104,70 128,70')}${resH(128, 70, 'R₂', 44)}${linea('172,70 196,70')}${resH(196, 70, 'R₃', 44)}${pilaV(40, 140, 'E')}
+        ${flecha(180, 220, 120, 220, RO, 2)}${txt(150, 240, 'la MISMA corriente por todas', { a: 'middle', fs: 11.5, c: RO, fw: 700 })}${txt(150, 262, 'Req = R₁ + R₂ + R₃', { a: 'middle', fs: 13, fw: 800 })}</g>
+      <line x1="320" y1="40" x2="320" y2="250" stroke="#e5e7eb" stroke-width="2"/>
+      <g>${linea('370,60 370,220 600,220')}${linea('370,60 600,60')}${pilaV(370, 130, 'E')}
+        ${[440, 520, 600].map((x, i) => `${nodo(x, 60)}${nodo(x, 220)}${linea(`${x},60 ${x},115`)}${resV(x, 115, ['R₁', 'R₂', 'R₃'][i], 50)}${linea(`${x},165 ${x},220`)}`).join('')}
+        ${txt(485, 240, 'la MISMA tensión en todas', { a: 'middle', fs: 11.5, c: AZ, fw: 700 })}${txt(485, 262, '1/Req = 1/R₁ + 1/R₂ + 1/R₃', { a: 'middle', fs: 13, fw: 800 })}</g>`),
+
+    'elec.mixto': () => svg(640, 230, `<rect width="640" height="230" fill="#fff"/>
+      ${linea('120,50 120,190 330,190 330,150')}${linea('120,50 170,50')}${resH(170, 50, 'R₁ = 10 Ω', 70)}${linea('240,50 330,50 330,80')}${nodo(330, 80)}
+      ${linea('290,95 290,80 370,80 370,95')}${resV(290, 95, '', 44)}${resV(370, 95, '', 44)}${linea('290,139 290,150 370,150 370,139')}${nodo(330, 150)}
+      ${txt(262, 122, 'R₂', { a: 'end', fw: 700 })}${txt(398, 122, 'R₃', { fw: 700 })}${txt(262, 138, '30 Ω', { a: 'end', fs: 11.5, c: H })}${txt(398, 138, '60 Ω', { fs: 11.5, c: H })}
+      ${pilaV(120, 110, 'E = 9 V')}
+      <rect x="262" y="68" width="136" height="94" rx="10" fill="none" stroke="${AZ}" stroke-width="1.5" stroke-dasharray="5 4"/>${txt(420, 100, 'paralelo:', { fs: 12, c: AZ, fw: 700 })}${txt(420, 118, 'R₂ ∥ R₃ = 20 Ω', { fs: 12, c: AZ, fw: 700 })}
+      ${flecha(220, 190, 170, 190, RO, 2)}${txt(195, 210, 'Iₜ', { a: 'middle', fs: 12, c: RO, fw: 800 })}`),
+
+    'elec.divisor': () => svg(640, 240, `<rect width="640" height="240" fill="#fff"/>
+      ${linea('130,40 260,40 260,60')}${resV(260, 60, 'R₁ = 1 kΩ', 50)}${linea('260,110 260,130')}${nodo(260, 130)}${resV(260, 130, 'R₂ = 2 kΩ', 50)}${linea('260,180 260,200 130,200 130,40')}${pilaV(130, 112, 'Vₑ = 12 V')}
+      ${linea('260,130 400,130')}${linea('260,200 400,200')}${nodo(400, 130)}${nodo(400, 200)}${flecha(420, 196, 420, 136, VE, 2)}${txt(432, 170, 'Vₛ', { fw: 800, c: VE, fs: 15 })}
+      <g transform="translate(470,60)"><rect x="0" y="0" width="160" height="110" rx="12" fill="#f0fdf4" stroke="#bbf7d0"/>${txt(80, 30, 'Divisor de tensión', { a: 'middle', fw: 800, c: VE, fs: 12.5 })}${txt(80, 62, 'Vₛ = Vₑ · R₂', { a: 'middle', fw: 800, fs: 14 })}<line x1="38" y1="72" x2="122" y2="72" stroke="${T}"/>${txt(80, 92, 'R₁ + R₂', { a: 'middle', fw: 800, fs: 14 })}</g>`),
+
+    'elec.colores': (datos) => {
+      const COL = [['Negro', '#111827'], ['Marrón', '#7c2d12'], ['Rojo', '#dc2626'], ['Naranja', '#f97316'], ['Amarillo', '#facc15'], ['Verde', '#16a34a'], ['Azul', '#2563eb'], ['Violeta', '#7c3aed'], ['Gris', '#9ca3af'], ['Blanco', '#ffffff']];
+      const bandas = Array.isArray(datos) && datos.length ? datos : [2, 2, 1, 'oro'];
+      const color = (b) => b === 'oro' ? '#d4a017' : b === 'plata' ? '#c0c0c0' : (COL[b] || COL[0])[1];
+      return svg(640, 250, `<rect width="640" height="250" fill="#fff"/>
+        <line x1="40" y1="70" x2="300" y2="70" stroke="#9ca3af" stroke-width="5"/><rect x="90" y="40" width="160" height="60" rx="26" fill="#e7d3bd" stroke="#a8876a" stroke-width="2"/>
+        ${bandas.map((b, i) => `<rect x="${112 + i * 30 + (i === 3 ? 18 : 0)}" y="40" width="13" height="60" fill="${color(b)}" stroke="#57534e" stroke-width=".8"/>`).join('')}
+        ${['1.ª cifra', '2.ª cifra', 'multiplicador', 'tolerancia'].map((t, i) => txt(118 + i * 30 + (i === 3 ? 18 : 0), 128 + (i % 2) * 16, t, { a: 'middle', fs: 10.5, c: H })).join('')}
+        <g transform="translate(330,12)">${COL.map(([n, c], i) => `<rect x="0" y="${i * 22}" width="20" height="18" fill="${c}" stroke="#57534e" stroke-width=".8"/>${txt(28, i * 22 + 14, `${i}  ${n}`, { fs: 12 })}${txt(130, i * 22 + 14, '× ' + (i < 3 ? ['1', '10', '100'][i] : i < 7 ? ['1 k', '10 k', '100 k', '1 M'][i - 3] : '—'), { fs: 12, c: H })}`).join('')}
+          ${txt(190, 30, 'Tolerancia', { fw: 800, fs: 12 })}<rect x="190" y="40" width="20" height="18" fill="#d4a017"/>${txt(216, 54, 'oro ±5 %', { fs: 12 })}<rect x="190" y="64" width="20" height="18" fill="#c0c0c0"/>${txt(216, 78, 'plata ±10 %', { fs: 12 })}</g>`);
+    },
+
+    'elec.potencia': () => svg(640, 220, `<rect width="640" height="220" fill="#fff"/>
+      ${[['Lámpara LED', '9 W', '💡', 0], ['Heladera', '150 W', '', 1], ['Pava eléctrica', '2000 W', '', 2], ['Estufa', '1500 W', '', 3]].map(([n, w, , i]) => {
+        const x = 20 + i * 155, h = { 0: 6, 1: 22, 2: 150, 3: 112 }[i];
+        return `<rect x="${x + 40}" y="${170 - h}" width="70" height="${h}" rx="6" fill="${[VE, AZ, RO, TE][i]}"/>${txt(x + 75, 162 - h, w, { a: 'middle', fw: 800, fs: 13 })}${txt(x + 75, 192, n, { a: 'middle', fs: 12, fw: 700 })}`;
+      }).join('')}<line x1="20" y1="170" x2="620" y2="170" stroke="${T}" stroke-width="2"/>${txt(320, 214, 'Potencia de algunos aparatos de la casa (valores típicos)', { a: 'middle', fs: 11.5, c: H, it: true })}`),
+
+    // ── Sector Mecánica (mec.*) ────────────────────────────────────────────────────────────────
+    'mec.portada': () => svg(560, 360, `
+      <defs><linearGradient id="mcielo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2e8f0"/><stop offset="1" stop-color="#fbf8f1"/></linearGradient></defs>
+      <rect width="560" height="360" fill="url(#mcielo)" rx="18"/>
+      <g transform="translate(380,150)">${Array.from({ length: 12 }, (_, i) => `<rect x="-11" y="-104" width="22" height="26" rx="3" fill="#64748b" transform="rotate(${i * 30})"/>`).join('')}<circle r="84" fill="#64748b"/><circle r="30" fill="#e2e8f0"/><circle r="56" fill="none" stroke="#94a3b8" stroke-width="4"/></g>
+      <g transform="translate(40,230) rotate(-8)">${calibreSVG(10.6, 360, 0.75)}</g>`),
+
+    'mec.calibre': (datos) => svg(640, 260, `<rect width="640" height="260" fill="#fff"/><g transform="translate(20,60)">${calibreSVG(typeof datos === 'number' ? datos : 24.6, 600, 1, true)}</g>`),
+
+    // Zoom del nonio con una lectura (apreciación 0,05 mm: 20 divisiones en 19 mm). datos = lectura en mm.
+    'mec.nonio': (datos) => {
+      const L = typeof datos === 'number' ? datos : 12.35, esc = 26, x0 = 30 - (Math.floor(L) - 3) * esc;
+      const k = Math.round((L - Math.floor(L)) / 0.05);
+      let s = `<rect width="640" height="210" fill="#fff"/><rect x="0" y="20" width="640" height="70" fill="#e2e8f0"/><rect x="0" y="90" width="640" height="70" fill="#cbd5e1"/>`;
+      for (let mm = 0; mm <= 60; mm++) { const x = x0 + mm * esc; if (x < -5 || x > 645) continue; const larga = mm % 10 === 0, media = mm % 5 === 0;
+        s += `<line x1="${x}" y1="90" x2="${x}" y2="${90 - (larga ? 34 : media ? 24 : 16)}" stroke="${T}" stroke-width="${larga ? 2 : 1.3}"/>`; if (larga) s += txt(x, 46, String(mm / 10), { a: 'middle', fs: 14, fw: 800 }); }
+      const xv = x0 + L * esc;
+      for (let i = 0; i <= 20; i++) { const x = xv + i * 0.95 * esc; const c = i === k ? RO : T;
+        s += `<line x1="${x}" y1="90" x2="${x}" y2="${90 + (i % 10 === 0 ? 30 : i % 2 === 0 ? 22 : 15)}" stroke="${c}" stroke-width="${i === k ? 3 : 1.3}"/>`; if (i % 2 === 0) s += txt(x, 136, String(i / 2), { a: 'middle', fs: 11.5, fw: 700, c: i === k ? RO : T }); }
+      s += `<path d="M${xv},170 l0,-6" stroke="${AZ}" stroke-width="2"/>${flecha(xv, 190, xv, 166, AZ, 2)}${txt(xv + 8, 200, 'cero del nonio', { fs: 12, c: AZ, fw: 700 })}`;
+      s += `${txt(8, 16, 'Regla fija (mm)', { fs: 11.5, c: H, fw: 700 })}${txt(8, 178, 'Nonio (0,05 mm)', { fs: 11.5, c: H, fw: 700 })}`;
+      return svg(640, 210, s);
+    },
+
+    'mec.micrometro': (datos) => {
+      const L = typeof datos === 'number' ? datos : 7.78, ent = Math.floor(L * 2) / 2, cent = Math.round((L - ent) * 100);
+      let s = `<rect width="640" height="240" fill="#fff"/>
+        <path d="M40,40 L40,200 L200,200 L200,170 L80,170 L80,40 Z" fill="#94a3b8" stroke="${T}" stroke-width="2"/><rect x="80" y="70" width="34" height="40" fill="#475569"/><rect x="114" y="80" width="${40 + L * 6}" height="20" fill="#cbd5e1" stroke="${T}"/>
+        <rect x="200" y="74" width="190" height="32" fill="#e2e8f0" stroke="${T}" stroke-width="1.5"/><line x1="200" y1="90" x2="390" y2="90" stroke="${T}" stroke-width="1.5"/>`;
+      const esc = 22;
+      for (let m = 0; m <= 8; m += 0.5) { const x = 205 + m * esc; if (x > 388) break; const arr = m % 1 === 0;
+        s += `<line x1="${x}" y1="90" x2="${x}" y2="${arr ? 76 : 104}" stroke="${m <= ent ? T : '#94a3b8'}" stroke-width="1.5"/>`; if (arr && m % 5 === 0) s += txt(x, 70, String(m), { a: 'middle', fs: 12, fw: 800 }); }
+      const xt = 205 + ent * esc + 6;
+      s += `<rect x="${xt}" y="56" width="120" height="68" rx="6" fill="#f1f5f9" stroke="${T}" stroke-width="2"/>`;
+      for (let d = -4; d <= 4; d++) { const v = ((cent + d) % 50 + 50) % 50, y = 90 - d * 7;
+        s += `<line x1="${xt}" y1="${y}" x2="${xt + (v % 5 === 0 ? 22 : 13)}" y2="${y}" stroke="${d === 0 ? RO : T}" stroke-width="${d === 0 ? 2.5 : 1.2}"/>`; if (v % 5 === 0) s += txt(xt + 26, y + 4, String(v), { fs: 11, fw: 700, c: d === 0 ? RO : T }); }
+      s += `<rect x="${xt + 120}" y="64" width="40" height="52" fill="#94a3b8" stroke="${T}"/><rect x="${xt + 160}" y="76" width="34" height="28" rx="4" fill="#64748b"/>`;
+      s += `${txt(205 + ent * esc / 2, 140, 'cilindro: ' + String(ent).replace('.', ',') + ' mm', { a: 'middle', fs: 12, fw: 700, c: AZ })}${txt(xt + 60, 146, 'tambor: ' + cent + ' centésimas', { a: 'middle', fs: 12, fw: 700, c: RO })}`;
+      s += `${txt(420, 196, 'Lectura = ' + String(ent).replace('.', ',') + ' + 0,' + String(cent).padStart(2, '0') + ' = ' + L.toFixed(2).replace('.', ',') + ' mm', { a: 'middle', fs: 15, fw: 800 })}`;
+      return svg(640, 240, s);
+    },
+
+    'mec.errores': () => svg(640, 230, `<rect width="640" height="230" fill="#fff"/>
+      <rect x="160" y="120" width="320" height="26" fill="#e2e8f0" stroke="${T}"/>${Array.from({ length: 17 }, (_, i) => `<line x1="${180 + i * 17.5}" y1="120" x2="${180 + i * 17.5}" y2="${i % 5 === 0 ? 102 : 110}" stroke="${T}" stroke-width="1.3"/>`).join('')}
+      <rect x="160" y="146" width="320" height="10" fill="#94a3b8"/><line x1="320" y1="40" x2="320" y2="120" stroke="${RO}" stroke-width="3"/>${txt(330, 50, 'aguja', { fs: 12, c: RO, fw: 700 })}
+      ${[[320, VE, 'bien: de frente'], [80, RO, 'mal: de costado'], [560, RO, 'mal: del otro costado']].map(([x, c, t]) => `<g><ellipse cx="${x}" cy="200" rx="16" ry="10" fill="#fff" stroke="${c}" stroke-width="2"/><circle cx="${x}" cy="200" r="5" fill="${c}"/><line x1="${x}" y1="190" x2="320" y2="80" stroke="${c}" stroke-width="1.5" stroke-dasharray="5 4"/>${txt(x, 226, t, { a: 'middle', fs: 11.5, c, fw: 700 })}</g>`).join('')}
+      ${txt(320, 22, 'Error de paralaje: mirá la escala siempre de frente', { a: 'middle', fw: 800, fs: 13 })}`),
+
+    // Zonas de tolerancia: agujero (H) y eje, con juego o aprieto. datos = { eje: 'g6' | 'p6' }
+    'mec.tolerancias': (datos) => {
+      const ap = datos && datos.eje === 'p6';
+      const y0 = 150, um = 3.2;
+      const zona = (x, sup, inf, c, n) => `<rect x="${x}" y="${y0 - sup * um}" width="90" height="${(sup - inf) * um}" fill="${c}" opacity=".85"/>${txt(x + 45, y0 - sup * um - 6, n, { a: 'middle', fw: 800, fs: 13, c })}`;
+      const eje = ap ? [35, 22] : [-7, -20];
+      return svg(640, 260, `<rect width="640" height="260" fill="#fff"/>
+        <line x1="40" y1="${y0}" x2="600" y2="${y0}" stroke="${T}" stroke-width="2"/>${txt(44, y0 - 22, 'línea de cero', { fs: 11.5, c: H, fw: 700 })}${txt(44, y0 - 6, '(Ø 25 mm nominal)', { fs: 11.5, c: H })}
+        ${zona(220, 21, 0, AZ, 'Agujero H7')}${zona(360, eje[0], eje[1], ap ? RO : VE, 'Eje ' + (ap ? 'p6' : 'g6'))}
+        ${txt(265, y0 + 18, '+0,021 / 0', { a: 'middle', fs: 11.5, c: AZ })}${txt(405, ap ? y0 - eje[1] * um + 16 : y0 - eje[1] * um + 16, (ap ? '+0,035 / +0,022' : '−0,007 / −0,020'), { a: 'middle', fs: 11.5, c: ap ? RO : VE })}
+        <g transform="translate(470,40)"><rect x="0" y="0" width="150" height="70" rx="10" fill="${ap ? '#fef2f2' : '#f0fdf4'}" stroke="${ap ? '#fecaca' : '#bbf7d0'}"/>${txt(75, 28, ap ? 'AJUSTE CON APRIETO' : 'AJUSTE CON JUEGO', { a: 'middle', fw: 800, fs: 11.5, c: ap ? RO : VE })}${txt(75, 50, ap ? 'el eje es más grande' : 'el eje es más chico', { a: 'middle', fs: 11.5 })}${txt(75, 64, 'que el agujero', { a: 'middle', fs: 11.5 })}</g>
+        ${txt(320, 250, 'Zonas de tolerancia en micrómetros (sin escala real)', { a: 'middle', fs: 11, c: H, it: true })}`);
+    },
+  });
+
+  // Calibre (pie de rey) dibujado con su lectura: el nonio se corre a «L» mm.
+  function calibreSVG(L, ancho, k = 1, rotulos = false) {
+    const esc = ancho / 160 * 1, x0 = 70 * k, y = 40 * k;
+    let s = `<g transform="scale(${k})">`;
+    s += `<path d="M0,0 L60,0 L60,40 L${ancho / k},40 L${ancho / k},70 L60,70 L60,150 L30,150 L30,70 L0,70 Z" fill="#cbd5e1" stroke="${T}" stroke-width="2"/>`;
+    for (let mm = 0; mm <= 140; mm += 2) { const x = 70 + mm * esc / k; if (x > ancho / k - 10) break; s += `<line x1="${x}" y1="40" x2="${x}" y2="${mm % 10 === 0 ? 54 : 48}" stroke="${T}" stroke-width="1"/>`; }
+    const xv = 70 + L * esc / k;
+    s += `<path d="M${xv - 10},20 L${xv + 60},20 L${xv + 60},86 L${xv + 30},86 L${xv + 30},150 L${xv},150 L${xv},86 L${xv - 10},86 Z" fill="#94a3b8" stroke="${T}" stroke-width="2"/><rect x="${xv + 2}" y="70" width="50" height="14" fill="#e2e8f0" stroke="${T}"/>`;
+    s += `<path d="M${xv + 18},20 L${xv + 18},6 L${xv + 30},6 L${xv + 30},20" fill="#64748b" stroke="${T}"/><rect x="${ancho / k - 40}" y="46" width="30" height="18" fill="#94a3b8" stroke="${T}"/>`;
+    s += `<path d="M0,0 L10,-30 L22,-30 L22,0 Z M${xv - 10},20 L${xv - 18},-10 L${xv - 6},-10 L${xv},20 Z" fill="#cbd5e1" stroke="${T}" stroke-width="1.5"/>`;
+    if (rotulos) {
+      const n = (x, yy, t) => `<circle cx="${x}" cy="${yy}" r="11" fill="#7c3aed"/>${txt(x, yy + 4.5, t, { a: 'middle', c: '#fff', fw: 800, fs: 12 })}`;
+      s += n(40, 120, 1) + n(xv + 15, 120, 2) + n(200, 32, 3) + n(xv + 30, 96, 4) + n(xv + 24, -4, 5) + n(ancho / k - 25, 80, 6) + n(16, -40, 7);
+    }
+    return s + '</g>';
+  }
+
   // Esquemas para rotular (ejercicio «esquema»): el dibujo y las etiquetas de la clave.
   const ESQ_INF = {
     placa:    { titulo: 'Placa madre', etiquetas: ['Zócalo del procesador', 'Ranuras de memoria RAM', 'Ranura PCI Express', 'Pila de la BIOS (CMOS)', 'Chipset', 'Conector de alimentación ATX'] },
     gabinete: { titulo: 'Gabinete de la PC', etiquetas: ['Fuente de alimentación', 'Placa madre', 'Placa de video', 'Disco / SSD', 'Ventilador (cooler)', 'Memoria RAM'] },
     robot:    { titulo: 'Robot de competencia', etiquetas: ['Sensor de distancia', 'Controlador (placa)', 'Motor', 'Rueda', 'Batería', 'Interruptor'] },
   };
+  const numero = (x, y, t) => `<circle cx="${x}" cy="${y}" r="12" fill="#7c3aed"/><text x="${x}" y="${y + 5}" font-size="13" fill="#fff" font-weight="800" text-anchor="middle">${t}</text>`;
+  const ESQ_TEC = {
+    calibre:  { titulo: 'Calibre (pie de rey)', etiquetas: ['Mordaza fija', 'Mordaza móvil', 'Regla con la escala principal', 'Nonio', 'Tornillo de fijación', 'Varilla de profundidad', 'Patas para medir interiores'],
+      svg: () => svg(640, 230, `<rect width="640" height="230" fill="#fff"/><g transform="translate(20,60)">${calibreSVG(42, 600, 1, true)}</g>`) },
+    circuito: { titulo: 'Circuito eléctrico', etiquetas: ['Pila (fuente de tensión)', 'Interruptor', 'Lámpara (carga)', 'Conductor', 'Polo positivo (+)'],
+      svg: () => D['elec.circuito']().replace('</svg>', numero(30, 182, 1) + numero(150, 88, 2) + numero(222, 112, 3) + numero(110, 228, 4) + numero(75, 132, 5) + '</svg>') },
+  };
   function esquema(k) {
     if (k === 'edificio') { const e = D['esquema.edificio'](); return { titulo: 'Edificio', etiquetas: e.etiquetas, svg: e.svg }; }
+    if (ESQ_TEC[k]) return { titulo: ESQ_TEC[k].titulo, etiquetas: ESQ_TEC[k].etiquetas, svg: ESQ_TEC[k].svg() };
     const q = ESQ_INF[k] || ESQ_INF.placa;
     return { titulo: q.titulo, etiquetas: q.etiquetas, svg: ILUS ? ILUS.esquema(ESQ_INF[k] ? k : 'placa', '#7c3aed') : '' };
   }
-  const ESQUEMAS = ['edificio', 'placa', 'gabinete', 'robot'];
+  const ESQUEMAS = ['edificio', 'placa', 'gabinete', 'robot', 'calibre', 'circuito'];
 
   // Catálogo que se muestra en el editor («Dibujo del banco») y que recibe la IA.
   const CATALOGO = [
@@ -242,6 +464,24 @@ const D = {
     { id: 'sismo.modelo', nombre: 'Modelo de fuerzas', sector: 'Construcciones' },
     { id: 'sismo.cm_cr', nombre: 'Centro de masas y de rigidez', sector: 'Construcciones' },
     { id: 'sismo.mesa', nombre: 'Mesa vibradora', sector: 'Construcciones' },
+    { id: 'elec.portada', nombre: 'Pila, rayo y lámpara', sector: 'Electricidad' },
+    { id: 'elec.atomo', nombre: 'Átomo, conductor y aislante', sector: 'Electricidad' },
+    { id: 'elec.cargas', nombre: 'Cargas y ley de Coulomb', sector: 'Electricidad' },
+    { id: 'elec.circuito', nombre: 'Circuito real y esquema', sector: 'Electricidad' },
+    { id: 'elec.simbolos', nombre: 'Símbolos eléctricos', sector: 'Electricidad' },
+    { id: 'elec.ohm', nombre: 'Triángulo de la ley de Ohm', sector: 'Electricidad' },
+    { id: 'elec.multimetro', nombre: 'Multímetro: medir V e I', sector: 'Electricidad' },
+    { id: 'elec.serie_paralelo', nombre: 'Resistencias en serie y en paralelo', sector: 'Electricidad' },
+    { id: 'elec.mixto', nombre: 'Circuito mixto', sector: 'Electricidad' },
+    { id: 'elec.divisor', nombre: 'Divisor de tensión', sector: 'Electricidad' },
+    { id: 'elec.colores', nombre: 'Código de colores de resistencias', sector: 'Electricidad', datos: true },
+    { id: 'elec.potencia', nombre: 'Potencia de aparatos', sector: 'Electricidad' },
+    { id: 'mec.portada', nombre: 'Engranaje y calibre', sector: 'Mecánica' },
+    { id: 'mec.calibre', nombre: 'Calibre (pie de rey)', sector: 'Mecánica', datos: true },
+    { id: 'mec.nonio', nombre: 'Lectura del nonio', sector: 'Mecánica', datos: true },
+    { id: 'mec.micrometro', nombre: 'Lectura del micrómetro', sector: 'Mecánica', datos: true },
+    { id: 'mec.errores', nombre: 'Error de paralaje', sector: 'Mecánica' },
+    { id: 'mec.tolerancias', nombre: 'Zonas de tolerancia (juego / aprieto)', sector: 'Mecánica', datos: true },
     { id: 'ilus.robot', nombre: 'Robot', sector: 'Informática' },
     { id: 'ilus.laptop', nombre: 'Computadora', sector: 'Informática' },
     { id: 'ilus.trofeo', nombre: 'Trofeo', sector: 'General' },

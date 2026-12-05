@@ -246,3 +246,18 @@ primera vez que se abre el editor, ilumina un bloque y el «+ Agregar aquí».
   agregó el campo `opcion` a `config/novedades.js` para que solo las vea quien tiene la opción.
 - **Pendiente de F3:** exportar a Word (el PDF ya está; el Word con dibujos necesita convertir los SVG).
 - **Tests:** `tests/unit/cuadernillo.test.js` (CU-01…CU-07) y E2E de punta a punta en PC y celular.
+
+## Plan de cuadernillos (Walter, 2026-12-05, maqueta aprobada)
+
+En Superadmin → Ideas IA, por escuela: las **especialidades** de la escuela (casillas), el resumen
+(materias, en la biblioteca, en preparación, pendientes, copias de docentes) y una tarjeta por
+especialidad con **Ver DCP** (el PDF subido como diseño curricular), barra de progreso y las materias
+por año con su página del DCP (link directo a esa página) y su estado:
+- **En la biblioteca:** hay un cuadernillo importado con esa materia del plan (`Cuadernillo.planMateria`).
+- **En preparación:** marcado a mano por el superadministrador (`modules.ideas.cuadernilloPreparando`).
+- **Pendiente:** lo demás.
+
+El catálogo de materias (`config/dcpMaterias.js`) sale del índice de los DCP de la DGE (2015) de
+Construcciones Edilicias (25), Electricidad (24) y Mecánica (25): las materias propias de cada
+especialidad de 3.° a 6.°, sin las comunes a todas. Al importar un cuadernillo se elige su materia del
+plan; si no se escriben claves de materias, se usa el nombre de la materia.

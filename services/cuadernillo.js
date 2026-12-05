@@ -91,7 +91,7 @@ function normalizarBloque(b, { idViejo, imagenOk } = {}) {
       const esIdBloque = typeof b.id === 'string' && /^b[0-9a-f]{10}$/.test(b.id);
       let dibujo = t(b.dibujo || (!esIdBloque ? b.id : ''), 60);
       if (!B.existe(dibujo)) dibujo = '';
-      const datos = Array.isArray(b.datos) ? b.datos.map(d => [t(d && d[0], 12), t(d && d[1], 40), t(d && d[2], 240)]).filter(d => d[0]).slice(0, 8) : undefined;
+      const datos = normalizarDatos(b.datos);
       return { ...base, id: idViejo || (esIdBloque ? b.id : nuevoId('b')), dibujo, ...(datos ? { datos } : {}), epigrafe: t(b.epigrafe, 240) };
     }
     case 'imagen': {
@@ -106,6 +106,23 @@ function normalizarBloque(b, { idViejo, imagenOk } = {}) {
     }
   }
   return null;
+}
+
+// Datos de un dibujo: filas de una línea de tiempo, una lista corta (colores de una resistencia),
+// un número (la lectura de un calibre) o un objeto chico ({ eje: 'p6' }). Nada más.
+function normalizarDatos(d) {
+  if (typeof d === 'number') return Number.isFinite(d) && Math.abs(d) < 1e6 ? d : undefined;
+  if (Array.isArray(d)) {
+    if (d.length && Array.isArray(d[0])) return d.map(x => [t(x && x[0], 12), t(x && x[1], 40), t(x && x[2], 240)]).filter(x => x[0]).slice(0, 8);
+    const l = d.filter(x => (typeof x === 'number' && Number.isFinite(x)) || (typeof x === 'string' && x.length <= 12)).slice(0, 8);
+    return l.length ? l : undefined;
+  }
+  if (d && typeof d === 'object') {
+    const o = {};
+    Object.keys(d).slice(0, 5).forEach(k => { const v = d[k]; if (/^[a-z]{1,12}$/i.test(k) && (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 20))) o[k] = v; });
+    return Object.keys(o).length ? o : undefined;
+  }
+  return undefined;
 }
 
 function normalizarTabla(tb) {
