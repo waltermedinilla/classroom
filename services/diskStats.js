@@ -59,6 +59,7 @@ const RUTAS = [
   // Libros y apuntes que el superadmin sube al Armador IA (specs/armador-ia.spec.md). Fuera de
   // /public a propósito: pueden tener derechos de autor y no tienen que bajarse por URL.
   { id: 'armador',   label: 'Archivos de trabajo del Armador IA', dir: path.join(__dirname, '../archivos/armador') },
+  { id: 'base',      label: 'Base de conocimiento de los docentes', dir: path.join(__dirname, '../archivos/base') },
 ];
 
 // 5 minutos, no 60 segundos: como el refresco ya no se paga dentro del request, el TTL solo

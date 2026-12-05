@@ -177,7 +177,7 @@ router.post('/fuentes', subida.array('archivos', 10), async (req, res) => {
 router.post('/fuentes/:id/borrar', async (req, res) => {
   try {
     const f = valido(req.params.id) && await Fuente.findById(req.params.id);
-    if (f) { fs.rm(path.join(RAIZ, f.url), () => {}); await f.deleteOne(); }
+    if (f) { fs.rm(path.join(RAIZ, f.url), () => {}); await require('../services/base/indice').borrarOrigen('libro', f._id); await f.deleteOne(); }
     res.json({ ok: true });   // Las imágenes del banco que salieron de este archivo quedan.
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo borrar' }); }
 });

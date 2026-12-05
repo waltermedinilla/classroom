@@ -296,6 +296,22 @@ const ACTIONS = {
   'ideas.topes':      { label: 'cambió los topes de Ideas con IA',        icon: 'tune',         color: '#1a73e8', category: 'system' },
   'ideas.procesar':   { label: 'mandó a leer los archivos ya subidos',    icon: 'description',  color: '#1a73e8', category: 'system' },
   'ideas.curricular': { label: 'subió un diseño curricular',              icon: 'menu_book',    color: '#1a73e8', category: 'system' },
+  // Cuadernillos (specs/cuadernillo-ia.spec.md).
+  'ideas.cuadernillo.importar': { label: 'importó un cuadernillo a la biblioteca', icon: 'auto_stories', color: '#1a73e8', category: 'system' },
+  'ideas.cuadernillo.borrar':   { label: 'borró un cuadernillo de la biblioteca',  icon: 'delete',       color: '#c5221f', category: 'system' },
+  'ideas.plan.sectores':        { label: 'eligió los sectores del plan de cuadernillos', icon: 'checklist', color: '#1a73e8', category: 'system' },
+  // Armador IA (specs/armador-ia.spec.md).
+  'armador.conexion':           { label: 'guardó una conexión del Armador IA',     icon: 'key',          color: '#1a73e8', category: 'system' },
+  'armador.conexion.borrar':    { label: 'borró una conexión del Armador IA',      icon: 'key_off',      color: '#c5221f', category: 'system' },
+  'armador.tarea':              { label: 'guardó una tarea del Armador IA',        icon: 'task_alt',     color: '#1a73e8', category: 'system' },
+  'armador.fuentes':            { label: 'subió archivos de trabajo al Armador IA', icon: 'upload_file', color: '#1a73e8', category: 'system' },
+  'armador.trabajo':            { label: 'lanzó un trabajo del Armador IA',        icon: 'play_circle',  color: '#1a73e8', category: 'system' },
+  'armador.cuadernillo.estado': { label: 'cambió el estado de un cuadernillo de la biblioteca', icon: 'library_add_check', color: '#1a73e8', category: 'system' },
+  // Base de conocimiento (specs/base-conocimiento.spec.md).
+  'base.ajustes':               { label: 'cambió los ajustes de la base de conocimiento', icon: 'tune',     color: '#1a73e8', category: 'system' },
+  'base.libro':                 { label: 'sumó un libro a la base de una escuela', icon: 'menu_book',    color: '#1a73e8', category: 'system' },
+  'base.procesar':              { label: 'mandó a indexar lo ya subido',           icon: 'sync',         color: '#1a73e8', category: 'system' },
+  'base.cache.vaciar':          { label: 'vació las respuestas guardadas de la IA', icon: 'delete_sweep', color: '#c5221f', category: 'system' },
   'libro.calendario':{ label: 'cambió el calendario escolar',   icon: 'calendar_month', color: '#1a73e8', category: 'secretaria' },
 };
 

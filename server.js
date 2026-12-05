@@ -77,6 +77,8 @@ const ideasRoutes        = require('./routes/ideas');
 const cuadernillosRoutes = require('./routes/cuadernillos');
 const superadminIdeas    = require('./routes/superadminIdeas');
 const superadminArmador  = require('./routes/superadminArmador');
+const superadminBase     = require('./routes/superadminBase');
+const baseConocimiento   = require('./routes/base');
 const tallerRoutes     = require('./routes/taller');
 const { BOTON_SUGERENCIAS_VISIBLE } = require('./config/sugerencias');
 const SALA_DISENOS_VISTA = require('./config/salaDisenos').paraVista();
@@ -866,6 +868,8 @@ if (process.env.MESSAGES_ENABLED !== 'false') {
 }
 app.use('/superadmin/ideas', superadminIdeas);
 app.use('/superadmin/armador', superadminArmador);
+app.use('/superadmin/base', superadminBase);
+app.use('/base', baseConocimiento);   // Base de conocimiento del docente (specs/base-conocimiento.spec.md)
 app.use('/superadmin',  superadminRoutes);
 app.use('/directivo',   directivoRoutes);
 // La asistencia va ANTES de /preceptor, con el mismo criterio que /superadmin/backup y
@@ -953,7 +957,8 @@ connectDB().then(() => {
   if (process.env.MOTOR_DOCUMENTOS !== 'off') {
     const ideasSvc = require('./services/ideas');
     require('./services/motor').iniciar({ puedeGastar: ideasSvc.puedeGastar, puedeOcr: ideasSvc.puedeOcr });
-    require('./services/armador/cola').iniciar();   // Armador IA: trabajos del superadmin (specs/armador-ia.spec.md)
+    require('./services/armador/cola').iniciar();    // Armador IA: trabajos del superadmin (specs/armador-ia.spec.md)
+    require('./services/base/indice').iniciar();     // Base de conocimiento: cuadernillos y vectores (specs/base-conocimiento.spec.md)
   }
   const server = app.listen(PORT, () => {
     logger.info(`Servidor iniciado en puerto ${PORT} (PID ${process.pid})`);

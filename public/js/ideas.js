@@ -72,6 +72,10 @@
     // Pedir: Tipo → Diseño → Ejercicios → Revisar (specs/ideas-con-ia.spec.md, "Ampliación")
     var pedirCard = this.pedirCard();
     if (d.cuadernillos) r.appendChild(this.cuadernillos());
+    // Base de conocimiento (specs/base-conocimiento.spec.md): acceso a la página propia.
+    if (d.base) r.appendChild(el('div', { class: 'ii-card ii-base', id: 'iiBase' }, [el('div', { class: 'ii-h' }, [icono('travel_explore'), 'Base de conocimiento']),
+      el('div', { class: 'ii-sub', text: 'Buscá en tus archivos, en los libros de la escuela y en el DCP. La IA responde diciendo de qué archivo y página lo saca.' }),
+      el('div', { class: 'ii-acc' }, [el('a', { class: 'ii-btn pri', href: '/base' }, [icono('search'), 'Buscar']), el('a', { class: 'ii-btn', href: '/base#mios' }, [icono('upload'), 'Subir mis archivos'])])]));
     r.appendChild(perfil);
     r.appendChild(pedirCard);
     if (this.resultado) r.appendChild(this.tarjeta(this.resultado.id, this.resultado.r));

@@ -98,7 +98,7 @@ test('un backup viejo, sin files/soe, NO borra el material del gabinete', () => 
 test('un backup que sí trae la carpeta la reemplaza, aunque venga vacía', () => {
   // "Vacía pero presente" es una fecha en la que no había papeles cargados, y a esa fecha
   // hay que poder volver. Lo que no se puede es confundirla con "el backup no la trae".
-  const plan = planDeCarpetas(trae('archivos', 'entregas', 'soe'));
+  const plan = planDeCarpetas(trae('archivos', 'entregas', 'soe', 'base'));
   for (const { id, accion } of plan) {
     assert.equal(accion, 'reemplazar', `${id} tendría que reemplazarse`);
   }

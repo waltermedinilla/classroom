@@ -1,0 +1,55 @@
+<%# Base de conocimiento del docente (specs/base-conocimiento.spec.md). Se pinta desde public/js/base.js
+    con textContent: nombres de archivos, citas y respuestas de la IA nunca se interpretan como HTML. %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Base de conocimiento</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/base.css">
+</head>
+<body>
+  <%- include('../partials/header') %>
+  <main class="main-content bc">
+    <div class="bc-cab">
+      <h1><span class="material-symbols-outlined">travel_explore</span>Base de conocimiento</h1>
+      <p>Tus archivos, los libros de la escuela y el DCP de la provincia, para buscar y para que la IA responda diciendo de dónde lo saca.</p>
+    </div>
+    <nav class="bc-tabs" role="tablist">
+      <button type="button" data-tab="buscar" class="on" id="bcTabBuscar"><span class="material-symbols-outlined">search</span>Buscar</button>
+      <button type="button" data-tab="mios" id="bcTabMios"><span class="material-symbols-outlined">folder_open</span>Mis archivos <span id="bcNMios"></span></button>
+    </nav>
+    <section id="bcBuscar">
+      <form class="bc-bus" id="bcForm" autocomplete="off">
+        <span class="material-symbols-outlined">search</span>
+        <input id="bcQ" type="search" maxlength="300" placeholder="Preguntá o buscá: ¿cómo se calcula la apreciación del calibre?" aria-label="Buscar en la base">
+        <button type="submit" class="bc-btn pri">Buscar</button>
+      </form>
+      <div class="bc-chips" id="bcFiltros">
+        <button type="button" data-f="todo" class="on">Todo</button>
+        <button type="button" data-f="provincia">DCP provincia</button>
+        <button type="button" data-f="escuela">Escuela</button>
+        <button type="button" data-f="mios">Mis archivos</button>
+      </div>
+      <div id="bcResp"></div>
+      <div id="bcRes"></div>
+    </section>
+    <section id="bcMios" hidden>
+      <div class="bc-barra">
+        <label class="bc-btn pri" for="bcArch"><span class="material-symbols-outlined">upload</span>Subir archivos</label>
+        <input type="file" id="bcArch" multiple hidden accept=".pdf,.doc,.docx,.odt,.ppt,.pptx,.odp,.xls,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.webp">
+        <div class="bc-esp" id="bcEsp"></div>
+      </div>
+      <div id="bcLista"></div>
+      <p class="bc-nota">Tus archivos los ves solo vos: ni otros docentes ni el directivo, y la IA los usa solo cuando le preguntás vos. No subas entregas ni datos de alumnos.</p>
+    </section>
+  </main>
+  <div class="bc-toast" id="bcToast" hidden></div>
+  <%- include('../partials/footer') %>
+  <script>window.BC_IA = <%- JSON.stringify(!!iaLista) %>;</script>
+  <script src="/js/base.js"></script>
+</body>
+</html>

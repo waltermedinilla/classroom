@@ -86,6 +86,7 @@ router.get('/:courseId/data', async (req, res) => {
         integrador: I.temasDelPeriodo({ programa, actividades, periodo: 'integrador' }) },
       ia: IA.configurada(), quedan: Math.max(0, I.topes(res.locals.school).diario - hoy),
       cuadernillos: opcionActiva(res.locals.school, 'ideas', 'cuadernillo'),   // specs/cuadernillo-ia.spec.md
+      base: opcionActiva(res.locals.school, 'ideas', 'base'),                 // specs/base-conocimiento.spec.md
     });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo cargar' }); }
 });

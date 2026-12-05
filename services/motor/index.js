@@ -19,7 +19,14 @@ const ARCHIVOS = path.join(PUBLIC, 'archivos');
 const MAX_SECCION_FICHA = 6000;   // tokens del Markdown que se le mandan a la IA para la ficha
 
 // La ruta en disco de un adjunto, SOLO si está dentro de public/archivos (nada de "../").
+// Los archivos propios de la base de conocimiento de un docente viven fuera de public/
+// ('archivos/base/…', sin barra inicial): no se pueden bajar por URL (B4).
+const PRIVADOS = path.join(__dirname, '../../archivos/base');
 function rutaDe(url) {
+  if (/^archivos\/base\//.test(String(url || ''))) {
+    const r = path.resolve(__dirname, '../..', String(url));
+    return r.startsWith(PRIVADOS + path.sep) && fs.existsSync(r) ? r : null;
+  }
   if (!/^\/archivos\//.test(String(url || ''))) return null;
   const r = path.resolve(PUBLIC, '.' + decodeURIComponent(url.split('?')[0]));
   return r.startsWith(ARCHIVOS + path.sep) && fs.existsSync(r) ? r : null;
@@ -59,7 +66,7 @@ const INSTRUCCION_FICHA = {
 };
 
 async function hacerFicha(doc, { puedeGastar = async () => true } = {}) {
-  if (!IA.configurada() || !doc.markdown) return false;
+  if (!IA.configurada() || !doc.markdown || !INSTRUCCION_FICHA[doc.origen]) return false;   // 'base': sin ficha
   if (!(await puedeGastar(doc.school))) return false;
   // Lo justo: si el documento es largo, títulos + primeras secciones hasta el límite.
   let texto = '', tok = 0;
@@ -80,6 +87,7 @@ async function hacerFicha(doc, { puedeGastar = async () => true } = {}) {
 
 async function procesar(doc, opts = {}) {
   const ruta = rutaDe(doc.url);
+  let paginasLeidas = null;
   if (!ruta) { doc.estado = 'error'; doc.detalle = 'El archivo ya no está.'; return doc.save(); }
   try {
     doc.hash = await E.hashDe(ruta);
@@ -106,17 +114,27 @@ async function procesar(doc, opts = {}) {
             if (o && o.paginas) {
               const md2 = M.limpiar(o.paginas);
               Object.assign(doc, { metodo: 'proveedor', markdown: md2, secciones: M.secciones(md2), tokens: M.estimarTokens(md2), ocrCosto: o.costo || 0, detalle: 'OCR del proveedor' });
+              paginasLeidas = o.paginas;
             }
           }
         }
         doc.estado = doc.markdown.replace(/\s/g, '').length < 40 ? 'sinTexto' : 'listo';
         if (doc.estado === 'listo') await hacerFicha(doc, opts);
+        if (!paginasLeidas) paginasLeidas = r.paginas;
       }
     }
   } catch (e) {
     doc.estado = 'error'; doc.detalle = String(e.message || e).slice(0, 200);
   }
   doc.procesadoEl = new Date();
+  // Base de conocimiento: los DCP (base de la provincia) y los archivos propios de los docentes se
+  // parten en fragmentos con su página. Sin IA; si falla, el documento queda igual.
+  if (doc.estado === 'listo' && ['curricular', 'base'].includes(doc.origen)) {
+    doc.indice = 'pendiente';
+    await doc.save();
+    try { await require('../base/indice').indexarDocumento(doc, paginasLeidas); doc.indice = 'listo'; }
+    catch (e) { doc.indice = 'error'; logger.warn(`base: ${e.message}`); }
+  }
   return doc.save();
 }
 

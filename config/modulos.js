@@ -153,6 +153,9 @@ const MODULOS = [
       { id: 'cuadernillo', label: 'Cuadernillos',
         descripcion: 'Biblioteca de cuadernillos por materia (los importa el superadministrador) y editor por bloques '
                    + 'para que cada docente arme su versión e imprima o publique (specs/cuadernillo-ia.spec.md).' },
+      { id: 'base', label: 'Base de conocimiento',
+        descripcion: 'Cada docente sube sus archivos (solo los ve él) y busca en ellos, en los libros de la escuela y en el DCP; '
+                   + 'la IA responde citando archivo y página (specs/base-conocimiento.spec.md).' },
     ],
   },
 ];

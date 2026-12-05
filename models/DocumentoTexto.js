@@ -6,9 +6,15 @@ const { Schema } = mongoose;
 
 const documentoTextoSchema = new Schema({
   school:   { type: Schema.Types.ObjectId, ref: 'School', required: true },
+  // Base de conocimiento (specs/base-conocimiento.spec.md): 'docente' = archivo propio de un docente
+  // (lo ve solo él, B4). Los demás orígenes son 'escuela'; los DCP se indexan en la base de provincia.
+  ambito:   { type: String, enum: ['escuela', 'docente'], default: 'escuela' },
+  owner:    { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  bytes:    { type: Number, default: 0 },
+  indice:   { type: String, enum: ['', 'pendiente', 'listo', 'error'], default: '' },   // fragmentos de la base
   course:   { type: Schema.Types.ObjectId, ref: 'Course', default: null },
   activity: { type: Schema.Types.ObjectId, ref: 'Activity', default: null },
-  origen:   { type: String, enum: ['programa', 'actividad', 'unidad', 'curricular'], required: true },
+  origen:   { type: String, enum: ['programa', 'actividad', 'unidad', 'curricular', 'base'], required: true },   // base: subido por el docente a su base
   orientacion: { type: String, default: '' },          // solo 'curricular'
   nombre:   { type: String, default: '' },
   url:      { type: String, required: true },          // /archivos/... (ruta pública del adjunto)
@@ -32,6 +38,7 @@ const documentoTextoSchema = new Schema({
 documentoTextoSchema.index({ school: 1, url: 1 }, { unique: true });
 documentoTextoSchema.index({ course: 1, origen: 1 });
 documentoTextoSchema.index({ hash: 1 });
+documentoTextoSchema.index({ owner: 1, ambito: 1 });
 documentoTextoSchema.index({ estado: 1, createdAt: 1 });
 
 module.exports = mongoose.model('DocumentoTexto', documentoTextoSchema);

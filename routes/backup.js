@@ -81,6 +81,9 @@ const ArmadorTarea        = require('../models/ArmadorTarea');
 const ArmadorFuente       = require('../models/ArmadorFuente');
 const ArmadorTrabajo      = require('../models/ArmadorTrabajo');
 const BancoImagen         = require('../models/BancoImagen');
+const BaseFragmento       = require('../models/BaseFragmento');
+const BaseAjustes         = require('../models/BaseAjustes');
+const BaseConsulta        = require('../models/BaseConsulta');
 const GruposTaller        = require('../models/GruposTaller');
 const RotacionTaller      = require('../models/RotacionTaller');
 const TemplateAssignment  = require('../models/TemplateAssignment');
@@ -104,6 +107,7 @@ const ENTREGAS_BASE = process.env.BACKUP_ENTREGAS_BASE || path.join(__dirname, '
 // hasta el 2026-08-30 el backup no lo respaldaba. Era lo más sensible e irreemplazable de la
 // plataforma y era lo único que no se guardaba.
 const SOE_BASE      = process.env.BACKUP_SOE_BASE      || path.join(__dirname, '../archivos/soe');
+const BASE_DOCENTES = process.env.BACKUP_BASE_DOCENTES || path.join(__dirname, '../archivos/base');
 
 // Los árboles de archivos que entran al backup, y el ÚNICO lugar donde está esa lista.
 //
@@ -127,6 +131,9 @@ const CARPETAS = [
   // papel que la familia entregó. Es la misma decisión que ya se tomó en la subida (es el
   // único de los caminos de imagen que no pasa por sharp); el backup la sostiene.
   { id: 'soe', dir: SOE_BASE, label: 'Material del gabinete (SOE)', comprimible: false, optional: true },
+  // Archivos propios de la base de conocimiento de cada docente (specs/base-conocimiento.spec.md).
+  // Fuera de /public (B4: solo los ve su dueño). Son originales del docente: van sin recomprimir.
+  { id: 'base', dir: BASE_DOCENTES, label: 'Base de conocimiento de los docentes', comprimible: false, optional: true },
 ];
 
 // Carpetas que la app escribe y que el backup NO guarda a propósito. Existe por el mismo
@@ -308,6 +315,11 @@ const COLLECTIONS = [
   { name: 'armadorfuentes',     model: ArmadorFuente,     optional: true },
   { name: 'armadortrabajos',    model: ArmadorTrabajo,    optional: true },
   { name: 'bancoimagens',       model: BancoImagen,       optional: true },
+  // Base de conocimiento (specs/base-conocimiento.spec.md). Los fragmentos se podrían regenerar,
+  // pero sus vectores costaron: se respaldan. La caché de respuestas (iacaches) no.
+  { name: 'basefragmentos',     model: BaseFragmento,     optional: true },
+  { name: 'baseajustes',        model: BaseAjustes,       optional: true },
+  { name: 'baseconsultas',      model: BaseConsulta,      optional: true },
 
   // Auditoría. Es un registro, no datos de la escuela, pero es el único lugar donde queda
   // asentado quién hizo qué — incluida la lectura de un legajo del SOE. Si se pierde, no
@@ -320,6 +332,10 @@ const COLLECTIONS = [
 // sin esta lista, la única forma de pasar el test sería agregar todo, y el olvido
 // volvería a colarse disfrazado de decisión.
 const EXCLUIDAS_DEL_BACKUP = {
+  // Caché de respuestas de la IA (specs/base-conocimiento.spec.md): vence sola y se vuelve a
+  // generar con la primera pregunta. Restaurarla no aporta nada.
+  iacaches: 'caché de respuestas de la IA: vence sola y se regenera',
+
   // Telemetría del monitor de rate limit: son muestras que el propio sistema vuelve a
   // generar solo, se purgan por su cuenta y no describen a nadie de la escuela.
   // Restaurarlas no aporta y solo engorda el paquete.

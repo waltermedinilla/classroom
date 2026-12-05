@@ -276,6 +276,32 @@ const NOVEDADES = [
       },
     ],
   },
+  {
+    // Base de conocimiento (specs/base-conocimiento.spec.md): la primera vez que se abre la página.
+    id: 'base-conocimiento',
+    desde: '2026-12-05',
+    hasta: null,
+    titulo: 'Base de conocimiento',
+    para: 'Docentes con Ideas y la opción Base de conocimiento',
+    roles: ['teacher', 'jefe', 'jefetaller', 'directivo', 'admin'],
+    modulo: 'ideas',
+    opcion: 'base',
+    pantalla: /^\/base\/?$/,
+    pasos: [
+      {
+        donde: '#bcForm',
+        titulo: 'Preguntá o buscá',
+        texto: 'Escribí una pregunta: la IA responde con lo que dicen **tus archivos, los libros de la escuela y el DCP**, '
+             + 'y cada dato lleva un número que te lleva a la **página** de donde sale.',
+      },
+      {
+        donde: '#bcTabMios',
+        titulo: 'Subí tus propios archivos',
+        texto: 'En **Mis archivos** subís libros, apuntes o guías (hasta 500 MB). **Los ves solo vos**: ni otros docentes ni el directivo. '
+             + 'No subas entregas ni datos de alumnos.',
+      },
+    ],
+  },
 ];
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;

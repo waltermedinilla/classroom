@@ -11,6 +11,8 @@ const fuenteSchema = new Schema({
   bytes:   { type: Number, default: 0 },
   notas:   { type: String, default: '' },
   subidoPor: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  // Base de conocimiento (specs/base-conocimiento.spec.md): escuelas a cuya base se suma este libro.
+  escuelas: [{ type: Schema.Types.ObjectId, ref: 'School' }],
 }, { timestamps: true });
 
 module.exports = mongoose.model('ArmadorFuente', fuenteSchema);

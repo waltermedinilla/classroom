@@ -12,6 +12,7 @@ const School = require('../models/School');
 const DocumentoTexto = require('../models/DocumentoTexto');
 const IdeaPedido = require('../models/IdeaPedido');
 const LibroIAPedido = require('../models/LibroIAPedido');
+const BaseConsulta = require('../models/BaseConsulta');
 const IA = require('./ia/texto');
 const M = require('./motor/limpiar');
 const L = require('./libroTemas');
@@ -32,15 +33,17 @@ const inicioDia = (ahora = new Date()) => new Date(`${L.hoyEscuela(ahora)}T03:00
 async function consumoMes(school, ahora = new Date()) {
   const desde = inicioMes(ahora);
   const sid = new mongoose.Types.ObjectId(String(school));
-  const [ideas, docs, libro] = await Promise.all([
+  const [ideas, docs, libro, base] = await Promise.all([
     IdeaPedido.aggregate([{ $match: { school: sid, createdAt: { $gte: desde } } }, { $group: { _id: null, c: { $sum: '$costo' }, n: { $sum: 1 } } }]),
     DocumentoTexto.aggregate([{ $match: { school: sid, procesadoEl: { $gte: desde } } }, { $group: { _id: null, f: { $sum: '$fichaCosto' }, o: { $sum: '$ocrCosto' } } }]),
     LibroIAPedido.aggregate([{ $match: { school: sid, createdAt: { $gte: desde } } }, { $group: { _id: null, e: { $sum: '$tokensEntrada' }, s: { $sum: '$tokensSalida' } } }]),
+    BaseConsulta.aggregate([{ $match: { school: sid, createdAt: { $gte: desde } } }, { $group: { _id: null, c: { $sum: '$costo' } } }]),   // specs/base-conocimiento.spec.md
   ]);
   const r = (x) => Math.round(x * 10000) / 10000;
   const ideasUsd = ideas[0] ? ideas[0].c : 0, fichas = docs[0] ? docs[0].f : 0, ocr = docs[0] ? docs[0].o : 0;
   const libroUsd = libro[0] ? IA.costo(libro[0].e, libro[0].s) : 0;
-  return { ideas: r(ideasUsd), fichas: r(fichas), ocr: r(ocr), libro: r(libroUsd), total: r(ideasUsd + fichas + ocr + libroUsd), pedidos: ideas[0] ? ideas[0].n : 0 };
+  const baseUsd = base[0] ? base[0].c : 0;
+  return { ideas: r(ideasUsd), fichas: r(fichas), ocr: r(ocr), libro: r(libroUsd), base: r(baseUsd), total: r(ideasUsd + fichas + ocr + libroUsd + baseUsd), pedidos: ideas[0] ? ideas[0].n : 0 };
 }
 
 const topes = (school) => {

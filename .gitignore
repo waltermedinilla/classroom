@@ -16,6 +16,8 @@ archivos/soe/
 archivos/derivados/
 # Libros y apuntes que el superadmin sube al Armador IA (pueden tener derechos de autor).
 archivos/armador/
+# Archivos propios de la base de conocimiento de cada docente (privados, B4).
+archivos/base/
 sin-commitear/
 backups/
 maintenance.json

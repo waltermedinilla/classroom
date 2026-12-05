@@ -1,0 +1,36 @@
+<%# Superadmin → Base de conocimiento (specs/base-conocimiento.spec.md). Pinta public/js/superadminBase.js. %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Base de conocimiento - Superadmin</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/armador.css">
+</head>
+<body>
+  <%- include('../partials/header') %>
+  <main class="main-content">
+    <%- include('../partials/superadmin-nav') %>
+    <div class="ar-cab">
+      <div><h1>Base de conocimiento</h1>
+        <div class="ar-sub">Una por escuela, más la base de la provincia (DCP). La búsqueda de cada docente mira la provincia, su escuela y sus propios archivos.</div></div>
+      <div class="ar-kpis" id="sbKpis"></div>
+    </div>
+    <div class="ar-avisos" id="sbAvisos"></div>
+    <nav class="ar-tabs" id="sbTabs" role="tablist">
+      <button type="button" data-tab="escuelas" class="on"><span class="material-symbols-outlined">school</span>Escuelas</button>
+      <button type="button" data-tab="provincia"><span class="material-symbols-outlined">account_balance</span>Provincia (DCP)</button>
+      <button type="button" data-tab="libros"><span class="material-symbols-outlined">menu_book</span>Libros</button>
+      <button type="button" data-tab="cache"><span class="material-symbols-outlined">bolt</span>Caché</button>
+      <button type="button" data-tab="ajustes"><span class="material-symbols-outlined">tune</span>Ajustes</button>
+    </nav>
+    <section class="ar-panel" id="sbPanel"><div class="ar-vacio">Cargando…</div></section>
+  </main>
+  <div class="ar-toast" id="sbToast" hidden></div>
+  <%- include('../partials/footer') %>
+  <script src="/js/superadminBase.js"></script>
+</body>
+</html>

@@ -89,6 +89,32 @@ async function listarModelos(conexion, { fetchImpl = global.fetch } = {}) {
   } catch (e) { return { ok: false, error: 'No se pudo conectar: ' + e.message }; }
 }
 
+// Embeddings (base de conocimiento): textos → vectores. Pide `dimensions` (los modelos con MRL, como
+// qwen3-embedding, lo aceptan); si el proveedor no lo acepta, reintenta sin él y se recorta después.
+async function embeddings(conexion, modelo, textos, { dimensions = 0, timeoutMs = 120000, fetchImpl = global.fetch } = {}) {
+  const k = clave(conexion);
+  if (!k) return { ok: false, error: 'La conexión no tiene clave.' };
+  const pedir = async (conDim) => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const cuerpo = { model: modelo, input: textos };
+      if (conDim && dimensions) cuerpo.dimensions = dimensions;
+      const r = await fetchImpl(`${base(conexion)}/embeddings`, { method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${k}` }, body: JSON.stringify(cuerpo) });
+      if (!r.ok) { let det = ''; try { const e = await r.json(); det = (e.error && (e.error.message || e.error)) || ''; } catch (e) { /* nada */ } return { ok: false, status: r.status, error: `El proveedor contestó ${r.status}${det ? ': ' + String(det).slice(0, 200) : ''}` }; }
+      const d = await r.json();
+      const datos = (d.data || []).slice().sort((a, b) => (a.index || 0) - (b.index || 0)).map(x => x.embedding);
+      if (datos.length !== textos.length || datos.some(v => !Array.isArray(v) || !v.length)) return { ok: false, error: 'El proveedor no devolvió los vectores.' };
+      const u = d.usage || {};
+      return { ok: true, vectores: datos, tokens: u.prompt_tokens || u.total_tokens || 0 };
+    } catch (e) { return { ok: false, error: e.name === 'AbortError' ? 'El proveedor tardó demasiado.' : 'No se pudo conectar: ' + e.message }; }
+    finally { clearTimeout(t); }
+  };
+  const r = await pedir(true);
+  return !r.ok && dimensions && r.status === 400 ? pedir(false) : r;
+}
+
 const imagen = (buf, mime = 'image/jpeg') => ({ type: 'image_url', image_url: { url: `data:${mime};base64,${Buffer.from(buf).toString('base64')}` } });
 
-module.exports = { PROVEEDORES, PARECE_VISION, chat, listarModelos, leerJson, costoDe, imagen };
+module.exports = { PROVEEDORES, PARECE_VISION, chat, embeddings, listarModelos, leerJson, costoDe, imagen };
