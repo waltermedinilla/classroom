@@ -1,0 +1,45 @@
+<%# /cuadernillos/:id — editor por bloques (specs/cuadernillo-ia.spec.md, F2–F3). Las páginas las
+    arma public/js/cuadernillo/render.js con las mismas plantillas que la impresión. %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cuadernillo - <%= c.titulo %> - Classroom</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/cuadernillo/base.css">
+  <link rel="stylesheet" href="<%= c.plantilla === 'revista' ? 'data:text/css,' : '/css/cuadernillo/' + c.plantilla + '.css' %>" id="plCss">
+  <link rel="stylesheet" href="/css/cuadernillo/editor.css">
+</head>
+<body class="ce-body">
+  <header class="ce-bar">
+    <a class="ce-ib" href="/courses/<%= course._id %>#ideas" title="Volver a <%= course.name %>"><span class="material-symbols-outlined">arrow_back</span></a>
+    <div class="ce-tit"><button type="button" id="ceTitulo" class="ce-tbtn" title="Cambiar el título"><%= c.titulo %></button><div class="ce-s"><%= course.name %><%= course.division ? ' · ' + course.division.name : '' %> · <span id="cePags">…</span> páginas</div></div>
+    <span class="ce-chip" id="ceEstado">Guardado</span>
+    <span class="ce-sp"></span>
+    <button class="ce-btn" type="button" id="ceDeshacer"><span class="material-symbols-outlined">undo</span><span class="ce-tx">Deshacer</span></button>
+    <label class="ce-btn ce-sel"><span class="material-symbols-outlined">palette</span><select id="cePlantilla" aria-label="Diseño"></select></label>
+    <a class="ce-btn" id="ceClave" target="_blank" rel="noopener" href="/cuadernillos/<%= c._id %>/ver?clave=1"><span class="material-symbols-outlined">lock</span><span class="ce-tx">Ver clave</span></a>
+    <a class="ce-btn" id="cePdf" target="_blank" rel="noopener" href="/cuadernillos/<%= c._id %>/ver"><span class="material-symbols-outlined">print</span><span class="ce-tx">PDF</span></a>
+    <button class="ce-btn pri" type="button" id="cePublicar"><span class="material-symbols-outlined">assignment_add</span><span class="ce-tx">Publicar en la materia</span></button>
+  </header>
+  <div class="ce-main">
+    <nav class="ce-mini" id="ceMini" aria-label="Páginas"></nav>
+    <div class="ce-centro" id="ceCentro"><div class="ce-hojas" id="ceHojas"></div></div>
+    <aside class="ce-panel" id="cePanel" aria-live="polite"></aside>
+  </div>
+  <div class="ce-tb" id="ceTb" hidden></div>
+  <div class="ce-menu" id="ceMenu" hidden></div>
+  <div class="ce-toast" id="ceToast" role="status" hidden></div>
+  <input type="file" id="ceArchivo" accept="image/jpeg,image/png,image/webp" hidden>
+  <script src="/cuadernillos/recursos/ilus.js"></script>
+  <script src="/js/cuadernillo/banco.js"></script>
+  <script src="/js/cuadernillo/render.js"></script>
+  <script src="/js/cuadernillo/editor.js" data-id="<%= c._id %>" data-course="<%= course._id %>"></script>
+  <% if (locals.novedades && locals.novedades.length) { %>
+  <div id="novedadesDatos" hidden data-lista="<%= JSON.stringify(locals.novedades) %>"></div>
+  <script src="/js/novedades.js" defer></script>
+  <% } %>
+</body>
+</html>

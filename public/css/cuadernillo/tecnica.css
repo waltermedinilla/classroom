@@ -1,0 +1,32 @@
+/* Cuadernillos: plantilla «Técnico», lámina de plano (va encima de base.css). */
+/* Diseño Técnico: lámina de plano. Grilla celeste, rótulo, tipografía técnica. */
+.pg { background: #fff; background-image: linear-gradient(#e6eef8 1px, transparent 1px), linear-gradient(90deg, #e6eef8 1px, transparent 1px); background-size: 5mm 5mm; }
+.pg::before { content: ''; position: absolute; inset: 6mm; border: 1.6px solid #1e3a5f; pointer-events: none; }
+.hd { top: 9mm; left: 12mm; right: 12mm; color: #1e3a5f; border-bottom: 1.2px solid #1e3a5f; font-family: 'DejaVu Sans Mono'; text-transform: uppercase; font-size: 7.5pt; letter-spacing: .5px; }
+.hd span:first-child { color: #1e3a5f; }
+.cont { top: 19mm; bottom: 26mm; left: 13mm; right: 13mm; }
+.ft { display: none; }
+.rotulo { display: grid; position: absolute; left: 6mm; right: 6mm; bottom: 6mm; height: 14mm; grid-template-columns: 2fr 3fr .8fr .9fr; border-top: 1.6px solid #1e3a5f; background: #fff; font-family: 'DejaVu Sans Mono'; font-size: 8pt; color: #1e3a5f; }
+.rotulo div { border-left: 1.2px solid #1e3a5f; padding: 2mm 3mm; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .rotulo div:first-child { border-left: 0; }
+.rotulo small { display: block; font-size: 6pt; text-transform: uppercase; opacity: .7; } .rotulo b { font-size: 10pt; }
+h3, .cab h2, .h2i, .portada h1 { font-family: 'DejaVu Sans Mono', monospace; letter-spacing: -.5px; }
+h3 { text-transform: uppercase; font-size: 12.5pt; color: #1e3a5f; } h3::before { background: #ea580c; width: 10px; height: 10px; border-radius: 0; }
+.cab { background: #fff; color: #1e3a5f; border: 1.6px solid #1e3a5f; border-radius: 0; border-left: 10px solid var(--c); }
+.cab::after { display: none; } .cab .num { font-family: 'DejaVu Sans Mono'; font-size: 40pt; color: var(--c); display: flex; flex-direction: column; } .lam { display: block; font-size: 7pt; letter-spacing: 2px; color: #1e3a5f; }
+.cab p { color: #334155; } .kick { color: #ea580c !important; }
+.caja { border-radius: 0; background: #fff !important; border: 1.2px dashed #1e3a5f !important; border-left: 5px solid !important; }
+.definicion { border-left-color: #1d4ed8 !important; } .cuidado { border-left-color: #b91c1c !important; } .dato { border-left-color: #d97706 !important; } .clave { border-left-color: #ea580c !important; } .ejemplo { border-left-color: #15803d !important; }
+.ci { border-radius: 0; }
+figure { border-radius: 0; border: 1.2px solid #1e3a5f; } figcaption { font-family: 'DejaVu Sans Mono'; font-style: normal; font-size: 7.5pt; text-transform: uppercase; color: #1e3a5f; }
+.formula { border-radius: 0; } .tabla table { border-radius: 0; } .tabla th { background: #1e3a5f; }
+.act { background: #1e3a5f; border-radius: 0; font-family: 'DejaVu Sans Mono'; text-transform: uppercase; font-size: 10.5pt; }
+.ej { border-radius: 0; border: 1.2px solid #1e3a5f; } .ejt { color: #1e3a5f; } .ejn { border-radius: 0; background: #1e3a5f; color: #fff; }
+.vfb, .box { border-radius: 0; border-color: #1e3a5f; color: #1e3a5f; } .pto { background: #1e3a5f; } .cir { border-color: #1e3a5f; } .situ { border-left-color: #1e3a5f; background: #f1f5f9; border-radius: 0; }
+.conc .cc { border-radius: 0; border: 1.2px solid #1e3a5f; }
+.portada { background: #fff; background-image: linear-gradient(#e6eef8 1px, transparent 1px), linear-gradient(90deg, #e6eef8 1px, transparent 1px); background-size: 5mm 5mm; }
+.lamina { display: block; position: absolute; top: 9mm; right: 12mm; font-family: 'DejaVu Sans Mono'; font-size: 7.5pt; color: #1e3a5f; }
+.tag { border-radius: 0; background: #1e3a5f; } .tag.o { background: #ea580c; }
+.pt-mat { color: #ea580c; font-family: 'DejaVu Sans Mono'; } .portada h1 { color: #1e3a5f; font-size: 38pt; }
+.pt-ilu svg { border-radius: 0; border: 1.6px solid #1e3a5f; }
+.pt-datos { grid-template-columns: 1fr 1fr; border: 1.6px solid #1e3a5f; gap: 0; background: #fff; } .pt-datos div { border: 0; border-right: 1.2px solid #1e3a5f; border-bottom: 1.2px solid #1e3a5f; padding: 3mm 3mm 8mm; font-family: 'DejaVu Sans Mono'; text-transform: uppercase; font-size: 7.5pt; color: #1e3a5f; }
+.in { border-radius: 0; } .cierre { border-radius: 0; background: #1e3a5f; }

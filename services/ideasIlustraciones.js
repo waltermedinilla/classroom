@@ -62,4 +62,6 @@ function cabecera(materia = '', tema = '') {
   return 'trofeo';
 }
 
-module.exports = { robot, laptop, trofeo, icono, esquema, cabecera };
+// También lo usa el navegador (editor de cuadernillos): /js/cuadernillo/ilus.js sirve este archivo.
+if (typeof module !== 'undefined' && module.exports) module.exports = { robot, laptop, trofeo, icono, esquema, cabecera };
+else self.IdeasIlus = { robot, laptop, trofeo, icono, esquema, cabecera };

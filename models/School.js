@@ -193,6 +193,7 @@ const schoolSchema = new Schema({
       topeDiario:     { type: Number, default: 30, min: 1, max: 500 },
       topeMensualUsd: { type: Number, default: 20, min: 0, max: 1000 },
       ocrMensualUsd:  { type: Number, default: 2, min: 0, max: 100 },
+      cuadernillo:    { type: Boolean, default: false },   // specs/cuadernillo-ia.spec.md
     },
   },
 }, { timestamps: true });

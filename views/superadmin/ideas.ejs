@@ -112,6 +112,23 @@
             <label>Archivo <input class="ia-in" type="file" name="archivo" accept=".pdf,.doc,.docx,.odt" required></label><button class="btn btn-primary" type="submit">Subir</button></form>
         </div>
       </div>
+      <%# Cuadernillos (specs/cuadernillo-ia.spec.md): la biblioteca de esta escuela. %>
+      <div class="ia-caja" style="margin-top:14px"><h4><span class="material-symbols-outlined">auto_stories</span>Cuadernillos de la biblioteca</h4>
+        <% if (!datos.cuadernilloActivo) { %><p style="font-size:12.5px;color:#b06000;margin:0 0 8px">La opción «Cuadernillos» del módulo Ideas está apagada en esta escuela: prendela en Escuelas → Módulos para que los docentes los vean.</p><% } %>
+        <% if (!datos.cuadernillos.length) { %><p style="font-size:13px;color:var(--text-secondary);margin:0 0 8px">Todavía no hay cuadernillos. Importá el archivo .json que te entrega Claude.</p><% } %>
+        <% datos.cuadernillos.forEach(c => { %>
+          <div class="cu-fila" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;padding:6px 0;border-bottom:1px solid var(--border)">
+            <b style="flex:1 1 220px"><%= c.titulo %></b><span class="ia-chip"><%= c.capitulos %> capítulos</span><span class="ia-chip"><%= c.copias %> copias · <%= c.publicados %> publicadas</span>
+            <label style="font-size:12px">Materias: <input class="ia-in cu-clave" data-id="<%= c.id %>" value="<%= c.materiaClave %>" style="width:220px"></label>
+            <a class="btn" href="/superadmin/ideas/cuadernillos/<%= c.id %>/ver" target="_blank" rel="noopener">Ver</a>
+            <button class="btn cu-borrar" type="button" data-id="<%= c.id %>" data-titulo="<%= c.titulo %>">Quitar</button>
+          </div>
+        <% }) %>
+        <form class="ia-form" id="cuForm" style="margin-top:10px">
+          <label style="flex:1 1 220px">Para qué materias (palabras del nombre, separadas por coma) <input class="ia-in" name="materiaClave" placeholder="sismorresistente, diseño sismorresistente" required></label>
+          <label>Diseño <select class="ia-in" name="plantilla"><option value="revista">Revista</option><option value="simple">Simple (B/N)</option><option value="tecnica">Técnico</option></select></label>
+          <label>Archivo .json <input class="ia-in" type="file" name="archivo" accept=".json,application/json" required></label><button class="btn btn-primary" type="submit">Importar</button></form>
+      </div>
       <p id="iaEstado" style="font-size:13px;color:var(--text-secondary)" role="status"></p>
 
       <div class="ia-dlg" id="dlg" hidden><div><h3 style="margin:0 0 8px" id="dTit"></h3><div id="dCuerpo"></div>
@@ -138,6 +155,15 @@
             var r = await fetch('/superadmin/ideas/curricular', { method: 'POST', body: fd }); var d = await r.json().catch(function () { return {}; });
             est.textContent = r.ok ? 'Diseño curricular subido: se procesa en segundo plano.' : (d.error || 'No se pudo.'); if (r.ok) setTimeout(function () { location.reload(); }, 1200);
           };
+          document.getElementById('cuForm').onsubmit = async function (ev) {
+            ev.preventDefault(); var fd = new FormData(this); fd.append('escuela', ESC);
+            var r = await fetch('/superadmin/ideas/cuadernillos', { method: 'POST', body: fd }); var d = await r.json().catch(function () { return {}; });
+            est.textContent = r.ok ? ('Importado: «' + d.titulo + '», ' + d.capitulos + ' capítulos.') : (d.error || 'No se pudo.'); if (r.ok) setTimeout(function () { location.reload(); }, 1200);
+          };
+          document.querySelectorAll('.cu-clave').forEach(function (i) { i.onchange = async function () { try { await post('/superadmin/ideas/cuadernillos/' + i.getAttribute('data-id') + '/clave', { materiaClave: i.value }); est.textContent = 'Materias guardadas.'; } catch (e) { est.textContent = e.message; } }; });
+          document.querySelectorAll('.cu-borrar').forEach(function (bt) { bt.onclick = async function () {
+            if (bt.dataset.ok !== '1') { bt.dataset.ok = '1'; bt.textContent = '¿Seguro? Tocá de nuevo'; return; }
+            try { await post('/superadmin/ideas/cuadernillos/' + bt.getAttribute('data-id') + '/borrar', {}); location.reload(); } catch (e) { est.textContent = e.message; } }; });
           var dlg = document.getElementById('dlg');
           document.getElementById('dCerrar').onclick = function () { dlg.hidden = true; };
           document.querySelectorAll('[data-pedido]').forEach(function (a) {

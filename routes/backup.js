@@ -74,6 +74,8 @@ const AsignacionVirtual   = require('../models/AsignacionVirtual');
 const DocumentoTexto      = require('../models/DocumentoTexto');
 const IdeaPerfil          = require('../models/IdeaPerfil');
 const IdeaPedido          = require('../models/IdeaPedido');
+const Cuadernillo         = require('../models/Cuadernillo');
+const CuadernilloVersion  = require('../models/CuadernilloVersion');
 const GruposTaller        = require('../models/GruposTaller');
 const RotacionTaller      = require('../models/RotacionTaller');
 const TemplateAssignment  = require('../models/TemplateAssignment');
@@ -286,6 +288,9 @@ const COLLECTIONS = [
   { name: 'ideapedidos',        model: IdeaPedido,        optional: true },
   { name: 'ideaperfils',        model: IdeaPerfil,        optional: true },
   { name: 'documentotextos',    model: DocumentoTexto,    optional: true },
+  // Cuadernillos (specs/cuadernillo-ia.spec.md): la biblioteca, las copias de cada docente y su historial.
+  { name: 'cuadernillos',       model: Cuadernillo,       optional: true },
+  { name: 'cuadernilloversions', model: CuadernilloVersion, optional: true },
 
   // Auditoría. Es un registro, no datos de la escuela, pero es el único lugar donde queda
   // asentado quién hizo qué — incluida la lectura de un legajo del SOE. Si se pierde, no

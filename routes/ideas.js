@@ -24,6 +24,7 @@ const I      = require('../services/ideas');
 const X      = require('../services/ideasEjercicios');
 const ILUS   = require('../services/ideasIlustraciones');
 const motor  = require('../services/motor');
+const { opcionActiva } = require('../config/modulos');
 
 const router = express.Router();
 router.use(requireAuth, requireModuloPara('ideas'));
@@ -84,6 +85,7 @@ router.get('/:courseId/data', async (req, res) => {
       temasPeriodo: { '1': I.temasDelPeriodo({ programa, actividades, periodo: '1' }), '2': I.temasDelPeriodo({ programa, actividades, periodo: '2' }),
         integrador: I.temasDelPeriodo({ programa, actividades, periodo: 'integrador' }) },
       ia: IA.configurada(), quedan: Math.max(0, I.topes(res.locals.school).diario - hoy),
+      cuadernillos: opcionActiva(res.locals.school, 'ideas', 'cuadernillo'),   // specs/cuadernillo-ia.spec.md
     });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo cargar' }); }
 });

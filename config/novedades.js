@@ -15,6 +15,8 @@
 //   modulo    opcional: el módulo que tiene que estar habilitado para la persona. Se pregunta con
 //             moduloActivoPara (config/modulos.js), que resuelve también los "por persona" como
 //             "¿Quiénes pueden transmitir?" (D2-2).
+//   opcion    opcional: además del módulo, una de sus opciones (config/modulos.js → opcionActiva),
+//             p. ej. { modulo: 'ideas', opcion: 'cuadernillo' }.
 //   pantalla  RegExp sobre la ruta (sin la query): en qué páginas puede aparecer.
 //   pasos     [{ donde, titulo, texto }]. `donde` es el selector de lo que se ilumina; null =
 //             cartel en el centro. En `texto`, **así** va en negrita. Son TEXTO, no HTML.
@@ -23,7 +25,7 @@
 // novedad guiada?". Si es sí, su entrada se escribe y se aprueba en esa misma spec.
 
 const ROLES = require('../models/User').getRoles();
-const { MODULOS_BY_ID, moduloActivoPara } = require('./modulos');
+const { MODULOS_BY_ID, moduloActivoPara, opcionActiva } = require('./modulos');
 
 const NOVEDADES = [
   {
@@ -227,6 +229,53 @@ const NOVEDADES = [
       },
     ],
   },
+  {
+    // Cuadernillos (specs/cuadernillo-ia.spec.md): la biblioteca en la solapa Ideas.
+    id: 'cuadernillo-ia',
+    desde: '2026-12-05',
+    hasta: null,
+    titulo: 'Cuadernillos de la materia',
+    para: 'Docentes con Ideas y la opción Cuadernillos',
+    roles: ['teacher', 'jefe', 'jefetaller', 'directivo', 'admin'],
+    modulo: 'ideas',
+    opcion: 'cuadernillo',
+    pantalla: /^\/courses\/[0-9a-f]{24}\/?$/,
+    pasos: [
+      {
+        donde: '.tab[data-tab="ideas"]',
+        titulo: 'Nuevo: cuadernillos completos de tu materia',
+        texto: 'En **Ideas → Cuadernillos** hay cuadernillos con explicaciones, dibujos y actividades, según el DCP. '
+             + 'Tocá **«Usar en mi materia»** y tenés tu copia: cambiás lo que quieras, elegís el diseño '
+             + '(Revista, Simple o Técnico), lo imprimís o lo publicás. Las respuestas quedan solo para vos.',
+      },
+    ],
+  },
+  {
+    // Cuadernillos (specs/cuadernillo-ia.spec.md): la primera vez que se abre el editor.
+    id: 'cuadernillo-editor',
+    desde: '2026-12-05',
+    hasta: null,
+    titulo: 'Editor de cuadernillos',
+    para: 'Docentes con Ideas y la opción Cuadernillos',
+    roles: ['teacher', 'jefe', 'jefetaller', 'directivo', 'admin'],
+    modulo: 'ideas',
+    opcion: 'cuadernillo',
+    pantalla: /^\/cuadernillos\/[0-9a-f]{24}\/?$/,
+    pasos: [
+      {
+        donde: '#ceHojas .pz[data-e]',
+        titulo: 'Tocá cualquier parte para cambiarla',
+        texto: 'Al tocar un ejercicio, un texto o un dibujo aparece el panel de la derecha: lo editás a mano, '
+             + 'cambiás el tamaño, o le pedís ayuda a la **IA** (sumar preguntas, cambiar el tipo, simplificar…).',
+      },
+      {
+        donde: '#ceDeshacer',
+        titulo: 'Agregá lo que quieras y deshacé sin miedo',
+        texto: 'Pasá por encima de cualquier parte y tocá **«+ Agregar aquí»**: texto, imagen o foto, dibujo, separador, '
+             + 'recuadro, tabla, ejercicio o un pedido a la IA. Todo se guarda solo; si algo no te gusta, **Deshacer**.',
+      },
+    ],
+  },
 ];
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -244,6 +293,7 @@ function validarNovedades(lista, { roles = ROLES, modulos = MODULOS_BY_ID } = {}
     if (!Array.isArray(n.roles) || !n.roles.length) throw new Error(`${quien} necesita al menos un rol`);
     for (const r of n.roles) if (!roles.includes(r)) throw new Error(`${quien} tiene un rol que no existe: ${r}`);
     if (n.modulo != null && !modulos[n.modulo]) throw new Error(`${quien} tiene un módulo que no existe: ${n.modulo}`);
+    if (n.opcion != null && !(n.modulo && (modulos[n.modulo].opciones || []).some(o => o.id === n.opcion))) throw new Error(`${quien} tiene una opción que no existe: ${n.opcion}`);
     if (!(n.pantalla instanceof RegExp)) throw new Error(`${quien} necesita "pantalla" como expresión regular`);
     if (!Array.isArray(n.pasos) || !n.pasos.length) throw new Error(`${quien} necesita al menos un paso`);
     for (const p of n.pasos) {
@@ -264,6 +314,7 @@ function corresponde(nov, { user, school, hoy }) {
   if (typeof nov.soloSi === 'function' && !nov.soloSi(user)) return false;
   if (hoy && (hoy < nov.desde || (nov.hasta && hoy > nov.hasta))) return false;
   if (nov.modulo && !moduloActivoPara(school, user, nov.modulo)) return false;
+  if (nov.opcion && !opcionActiva(school, nov.modulo, nov.opcion)) return false;
   return true;
 }
 

@@ -71,6 +71,7 @@
 
     // Pedir: Tipo → Diseño → Ejercicios → Revisar (specs/ideas-con-ia.spec.md, "Ampliación")
     var pedirCard = this.pedirCard();
+    if (d.cuadernillos) r.appendChild(this.cuadernillos());
     r.appendChild(perfil);
     r.appendChild(pedirCard);
     if (this.resultado) r.appendChild(this.tarjeta(this.resultado.id, this.resultado.r));
@@ -170,6 +171,35 @@
       if (!d.ia || !d.quedan) bp.disabled = true;
       cuerpo.appendChild(bp); cuerpo.appendChild(estP);
     }
+    return c;
+  };
+
+  // Cuadernillos (specs/cuadernillo-ia.spec.md): biblioteca de la materia y mis copias.
+  Ideas.prototype.cuadernillos = function () {
+    var self = this, c = el('div', { class: 'ii-card ii-cuad' }, [el('div', { class: 'ii-h' }, [icono('auto_stories'), 'Cuadernillos']),
+      el('div', { class: 'ii-sub', text: 'Cuadernillos completos de tu materia, con explicaciones, dibujos y actividades. Tocá «Usar en mi materia» para tener tu copia y cambiar lo que quieras.' })]);
+    var cuerpo = el('div', { class: 'ii-est', text: 'Cargando…' }); c.appendChild(cuerpo);
+    pedir('/cuadernillos/materia/' + this.id).then(function (x) {
+      cuerpo.className = ''; cuerpo.textContent = '';
+      var ficha = function (k, propio) {
+        var th = el('div', { class: 'ii-cth' }); if (k.portada && x.portadas[k.portada]) th.innerHTML = x.portadas[k.portada];   // SVG del banco propio (no viene del usuario)
+        var acc = el('div', { class: 'ii-acc', style: 'margin-top:8px' });
+        if (propio) {
+          acc.appendChild(el('a', { class: 'ii-btn pri', href: '/cuadernillos/' + k.id }, [icono('edit'), 'Editar']));
+          acc.appendChild(el('a', { class: 'ii-btn', href: '/cuadernillos/' + k.id + '/ver', target: '_blank', rel: 'noopener' }, [icono('print'), 'Imprimir']));
+        } else {
+          acc.appendChild(el('a', { class: 'ii-btn', href: '/cuadernillos/' + k.id + '/ver', target: '_blank', rel: 'noopener' }, [icono('visibility'), 'Ver']));
+          acc.appendChild(el('button', { class: 'ii-btn pri', type: 'button', onclick: async function () { this.disabled = true; try { var r = await pedir('/cuadernillos/' + k.id + '/usar', { course: self.id }); location.href = '/cuadernillos/' + r.id; } catch (e) { alertar(e.message); this.disabled = false; } } }, [icono('content_copy'), 'Usar en mi materia']));
+        }
+        return el('div', { class: 'ii-cf' }, [th, el('div', {}, [el('b', { text: k.titulo }), el('div', { class: 'ii-sub', text: k.capitulos + ' capítulos · ' + k.ejercicios + ' ejercicios' + (propio ? ' · ' + (k.estado === 'publicado' ? 'publicado' : 'borrador') : '') }), acc])]);
+      };
+      var est = el('div', { class: 'ii-est' }); var alertar = function (m) { est.textContent = m; };
+      if (x.mios.length) { cuerpo.appendChild(el('div', { class: 'ii-label', text: 'Mis cuadernillos' })); cuerpo.appendChild(el('div', { class: 'ii-cgrid' }, x.mios.map(function (k) { return ficha(k, true); }))); }
+      cuerpo.appendChild(el('div', { class: 'ii-label', text: 'De tu materia' }));
+      cuerpo.appendChild(x.biblioteca.length ? el('div', { class: 'ii-cgrid' }, x.biblioteca.map(function (k) { return ficha(k, false); })) : el('div', { class: 'ii-sub', text: 'Todavía no hay cuadernillos para esta materia en la biblioteca.' }));
+      if (x.otros.length) { var det = el('details', {}, [el('summary', { class: 'ii-label', text: 'Otros de la escuela (' + x.otros.length + ')' }), el('div', { class: 'ii-cgrid' }, x.otros.map(function (k) { return ficha(k, false); }))]); cuerpo.appendChild(det); }
+      cuerpo.appendChild(est);
+    }).catch(function (e) { cuerpo.textContent = e.message; });
     return c;
   };
 

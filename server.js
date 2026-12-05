@@ -74,6 +74,7 @@ const secretariaRoutes   = require('./routes/secretaria');
 const libroRoutes        = require('./routes/libro');
 const presentismoRoutes  = require('./routes/presentismo');
 const ideasRoutes        = require('./routes/ideas');
+const cuadernillosRoutes = require('./routes/cuadernillos');
 const superadminIdeas    = require('./routes/superadminIdeas');
 const tallerRoutes     = require('./routes/taller');
 const { BOTON_SUGERENCIAS_VISIBLE } = require('./config/sugerencias');
@@ -882,6 +883,7 @@ app.use('/secretaria/presentismo', presentismoRoutes.panel);
 app.use('/presentismo', presentismoRoutes.mio);
 // Ideas con IA (specs/ideas-con-ia.spec.md).
 app.use('/ideas', ideasRoutes);
+app.use('/cuadernillos', cuadernillosRoutes);   // specs/cuadernillo-ia.spec.md
 app.use('/secretaria',  secretariaRoutes);
 // Libro de temas (specs/libro-de-temas.spec.md). Módulo `libro`: lo prende el superadmin.
 app.use('/libro',       libroRoutes);

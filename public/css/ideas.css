@@ -52,3 +52,9 @@
 .ii-marco { border:1px solid var(--border); border-radius:12px; overflow:hidden; margin-top:10px; height:620px; background:#e8eaed; }
 .ii-marco iframe { width:100%; height:100%; border:0; }
 @media (max-width: 760px) { .ii-disenos { grid-template-columns: 1fr 1fr 1fr; gap:8px; } .ii-dis { padding:4px; } .ii-dn { font-size:13px; } .ii-dis .ii-sub { display:none; } .ii-marco { height:480px; } }
+/* Cuadernillos (specs/cuadernillo-ia.spec.md) */
+.ii-cgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:12px; margin-bottom:8px; }
+.ii-cf { display:flex; gap:12px; border:1px solid var(--border); border-radius:12px; padding:10px; align-items:flex-start; }
+.ii-cth { flex:0 0 92px; height:120px; border-radius:6px; overflow:hidden; background:#fbf8f1; box-shadow:0 2px 8px rgba(0,0,0,.12); display:flex; align-items:center; }
+.ii-cth svg { width:100%; height:auto; display:block; }
+.ii-cuad details summary { cursor:pointer; }

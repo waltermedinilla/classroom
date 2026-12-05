@@ -1,0 +1,93 @@
+/* Editor de cuadernillos (specs/cuadernillo-ia.spec.md, maquetas aprobadas). Las páginas usan
+   base.css + la plantilla; esto es solo la pantalla de edición alrededor. */
+html, body.ce-body { height: 100%; margin: 0; background: #f1f3f4; font-family: Inter, Roboto, sans-serif; color: #202124; overflow: hidden; }
+.ce-bar { height: 60px; background: #fff; border-bottom: 1px solid #dadce0; display: flex; align-items: center; gap: 10px; padding: 0 16px; box-sizing: border-box; }
+.ce-tit { min-width: 0; } .ce-tbtn { border: 0; background: none; font: 600 16px Inter, sans-serif; padding: 0; cursor: pointer; color: #202124; max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.ce-tbtn:hover { text-decoration: underline dotted; } .ce-s { color: #5f6368; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+.ce-chip { font-size: 12px; background: #e6f4ea; color: #137333; border-radius: 12px; padding: 4px 10px; font-weight: 600; white-space: nowrap; } .ce-sp { flex: 1; }
+.ce-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #dadce0; background: #fff; border-radius: 20px; padding: 7px 13px; font: 500 13px Inter, sans-serif; color: #202124; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.ce-btn:hover { background: #f8f9fa; } .ce-btn.pri { background: #1a73e8; color: #fff; border-color: #1a73e8; } .ce-btn.pri:hover { background: #1765cc; }
+.ce-btn:disabled, .ce-btn.off { opacity: .5; cursor: default; } .ce-btn .material-symbols-outlined { font-size: 19px; }
+.ce-sel select { border: 0; background: none; font: inherit; cursor: pointer; outline: none; }
+.ce-ib { border: 0; background: none; width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #5f6368; cursor: pointer; text-decoration: none; }
+.ce-ib:hover { background: #f1f3f4; }
+.ce-main { display: flex; height: calc(100vh - 60px); }
+.ce-mini { width: 96px; background: #fff; border-right: 1px solid #dadce0; padding: 10px; overflow-y: auto; box-sizing: border-box; flex: 0 0 96px; }
+.ce-mp { display: block; width: 74px; height: 100px; background: #fbf8f1; border: 1px solid #e0dcd2; border-radius: 4px; margin-bottom: 8px; position: relative; cursor: pointer; padding: 6px 5px; box-sizing: border-box; }
+.ce-mp i { display: block; height: 7px; border-radius: 2px; background: #e7e0d2; margin-bottom: 4px; } .ce-mp i:first-child { height: 10px; } .ce-mp i.c { height: 26px; }
+.ce-mp span { position: absolute; bottom: 3px; right: 5px; font-size: 10.5px; color: #5f6368; } .ce-mp:hover { outline: 2px solid #1a73e8; }
+.ce-centro { flex: 1; overflow: auto; background: #e8eaed; padding: 16px; box-sizing: border-box; position: relative; }
+.ce-hojas { width: 210mm; margin: 0 auto; }
+.ce-hojas .pg { box-shadow: 0 3px 14px rgba(0,0,0,.16); margin-bottom: 18px; }
+.ce-hojas .pz { position: relative; cursor: pointer; border-radius: 10px; }
+.ce-hojas .pz:hover { outline: 1.5px dashed #8ab4f8; outline-offset: 2px; }
+.ce-hojas .pz.sel { outline: 3px solid #1a73e8; outline-offset: 2px; }
+.ce-hojas .pz.oculto > *:not(.ce-mas):not(.ce-oc) { opacity: .4; }
+.ce-oc { position: absolute; top: 4px; right: 4px; background: #5f6368; color: #fff; font: 600 10.5px Inter, sans-serif; border-radius: 8px; padding: 2px 8px; }
+.ce-mas { display: none; position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); z-index: 4; align-items: center; gap: 4px; border: 1.5px dashed #1a73e8; background: #e8f0fe; color: #1a73e8; font: 600 11.5px Inter, sans-serif; border-radius: 12px; padding: 2px 10px 2px 6px; cursor: pointer; white-space: nowrap; }
+.ce-mas .material-symbols-outlined { font-size: 16px; }
+.ce-hojas .pz:hover > .ce-mas, .ce-hojas .pz.sel > .ce-mas { display: inline-flex; }
+.ce-panel { width: 370px; flex: 0 0 370px; background: #fff; border-left: 1px solid #dadce0; padding: 16px 18px 40px; overflow-y: auto; box-sizing: border-box; font-size: 13.5px; }
+.ce-panel h2 { font-size: 16px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; } .ce-panel h2 .material-symbols-outlined { color: #1a73e8; }
+.ce-x { margin-left: auto; } .ce-sub { color: #5f6368; font-size: 12.5px; margin-bottom: 10px; line-height: 1.45; }
+.ce-lbl { font-size: 11.5px; font-weight: 700; color: #5f6368; text-transform: uppercase; letter-spacing: .6px; margin: 16px 0 7px; }
+.ce-in { width: 100%; box-sizing: border-box; border: 1px solid #dadce0; border-radius: 10px; padding: 9px 10px; font: 13.5px Inter, sans-serif; color: #202124; resize: vertical; margin-bottom: 6px; background: #fff; }
+.ce-in:focus { outline: 2px solid #1a73e8; border-color: transparent; } .ce-in.mono { font-family: 'DejaVu Sans Mono', monospace; font-size: 12.5px; }
+.ce-form .ce-btn.pri, .ce-panel > .ce-btn.pri { margin-top: 4px; }
+.ce-ayuda { font-size: 12px; color: #5f6368; margin: 2px 0 8px; }
+.ce-seg { display: flex; border: 1px solid #dadce0; border-radius: 18px; overflow: hidden; margin-bottom: 8px; }
+.ce-seg button { flex: 1; border: 0; background: #fff; padding: 7px 6px; font: 500 12.5px Inter, sans-serif; cursor: pointer; color: #202124; border-left: 1px solid #dadce0; } .ce-seg button:first-child { border-left: 0; }
+.ce-seg button.on { background: #1a73e8; color: #fff; font-weight: 600; }
+.ce-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ce-chips button { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #dadce0; background: #fff; border-radius: 14px; padding: 5px 10px; font: 500 12.5px Inter, sans-serif; cursor: pointer; color: #202124; }
+.ce-chips button .material-symbols-outlined { font-size: 16px; } .ce-chips button.on { background: #e8f0fe; border-color: #1a73e8; color: #1a73e8; font-weight: 600; }
+.ce-chips button:disabled { opacity: .55; cursor: default; } .ce-chips button:not(:disabled):hover { background: #f8f9fa; }
+.ce-colores { display: flex; gap: 6px; flex-wrap: wrap; } .ce-colores button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #dadce0; cursor: pointer; font: 700 11px Inter; color: #5f6368; background: #fff; }
+.ce-colores button.on { box-shadow: 0 0 0 2.5px #1a73e8; }
+.c-azul { background: #1d4ed8 !important; } .c-rojo { background: #b91c1c !important; } .c-amarillo { background: #ca8a04 !important; } .c-naranja { background: #c2410c !important; }
+.c-verde { background: #15803d !important; } .c-violeta { background: #7c3aed !important; } .c-gris { background: #475569 !important; }
+.ce-rg { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #5f6368; margin: 4px 0 10px; } .ce-rango { flex: 1; accent-color: #1a73e8; }
+.ce-nota { display: flex; gap: 8px; font-size: 12px; color: #5f6368; margin-top: 14px; background: #f8f9fa; border-radius: 8px; padding: 9px 10px; line-height: 1.45; }
+.ce-nota .material-symbols-outlined { font-size: 17px; flex: 0 0 auto; }
+.ce-acc { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.ce-item { border: 1px solid #e0e0e0; border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; display: flex; gap: 8px; align-items: flex-start; }
+.ce-item .t { flex: 1; font-size: 12.5px; line-height: 1.4; min-width: 0; } .ce-item .t div { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.ce-item .t small { color: #188038; display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ce-item .a { display: flex; gap: 0; } .ce-item .a button { border: 0; background: none; color: #5f6368; cursor: pointer; padding: 2px; border-radius: 6px; } .ce-item .a button:hover { background: #f1f3f4; }
+.ce-item .a .material-symbols-outlined { font-size: 18px; }
+.ce-itf { border: 1.5px solid #1a73e8; border-radius: 10px; padding: 4px 10px 10px; margin-bottom: 8px; background: #f8fbff; }
+.ce-dash { border-style: dashed; width: 100%; justify-content: center; box-sizing: border-box; } .ce-full { width: 100%; justify-content: center; margin-top: 10px; box-sizing: border-box; }
+.ce-cant-f { display: flex; align-items: center; gap: 10px; } .ce-cant { display: inline-flex; align-items: center; border: 1px solid #dadce0; border-radius: 18px; }
+.ce-cant b { min-width: 30px; text-align: center; font-size: 15px; } .ce-cant button { width: 34px; height: 32px; border: 0; background: none; font-size: 18px; color: #1a73e8; cursor: pointer; } .ce-cant button:disabled { color: #bdc1c6; cursor: default; }
+.ce-tb { position: fixed; z-index: 20; display: flex; align-items: center; gap: 2px; background: #202124; color: #fff; border-radius: 10px; padding: 5px 7px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.28); }
+.ce-tb .ce-tbn { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; padding: 0 8px 0 4px; border-right: 1px solid #5f6368; margin-right: 4px; } .ce-tb .ce-tbn .material-symbols-outlined { font-size: 18px; color: #8ab4f8; }
+.ce-tb button { border: 0; background: none; color: #fff; font: 500 12.5px Inter, sans-serif; display: inline-flex; align-items: center; gap: 4px; padding: 5px 7px; border-radius: 6px; cursor: pointer; }
+.ce-tb button:hover { background: #3c4043; } .ce-tb button.pri { background: #1a73e8; } .ce-tb .del { color: #f28b82; } .ce-tb .del.confirmar { background: #b3261e; color: #fff; }
+.ce-tb .material-symbols-outlined { font-size: 18px; }
+.ce-menu { position: fixed; z-index: 30; width: 500px; max-width: calc(100vw - 16px); max-height: calc(100vh - 80px); overflow-y: auto; background: #fff; border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.24); padding: 14px; box-sizing: border-box; }
+.ce-menu .mt { font: 700 13.5px Inter, sans-serif; margin-bottom: 10px; }
+.ce-menu .mg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+.ce-menu .mg button { border: 1px solid #e0e0e0; border-radius: 10px; padding: 10px 4px; display: flex; flex-direction: column; align-items: center; gap: 6px; font: 600 12px Inter, sans-serif; text-align: center; background: #fff; cursor: pointer; color: #202124; }
+.ce-menu .mg button:hover { background: #f8f9fa; } .ce-menu .mg .material-symbols-outlined { font-size: 26px; } .ce-menu .mg button.ia { background: #e8f0fe; border-color: #1a73e8; }
+.ce-menu .mg button:disabled { opacity: .45; cursor: default; }
+.ce-menu .mg2 { grid-template-columns: 1fr 1fr; } .ce-menu .mg2 button { flex-direction: row; justify-content: flex-start; padding: 8px 10px; gap: 6px; } .ce-menu .mg2 .material-symbols-outlined { font-size: 19px; color: #7c3aed; }
+.ce-menu .mg2 button.on { border-color: #7c3aed; background: #f5f3ff; border-width: 2px; }
+.ce-banco { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ce-banco button { border: 1.5px solid #e0e0e0; border-radius: 10px; background: #fff; padding: 6px; cursor: pointer; font: 500 11px Inter, sans-serif; color: #202124; display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center; }
+.ce-banco button.on { border-color: #1a73e8; background: #e8f0fe; } .ce-banco .th { width: 100%; height: 58px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.ce-banco .th svg { max-width: 100%; max-height: 58px; }
+.ce-toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #202124; color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 13.5px; z-index: 40; max-width: 90vw; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+.ce-toast.mal { background: #b3261e; }
+body.ce-ia .ce-hojas { opacity: .7; transition: opacity .2s; } body.ce-ia { cursor: progress; }
+@media (max-width: 1100px) { .ce-tx { display: none; } .ce-btn { padding: 7px 9px; } }
+@media (max-width: 860px) {
+  .ce-mini { display: none; }
+  .ce-centro { padding: 8px; }
+  .ce-panel { position: fixed; left: 0; right: 0; bottom: 0; width: auto; height: 60px; border-left: 0; border-top: 1px solid #dadce0; border-radius: 16px 16px 0 0; box-shadow: 0 -4px 16px rgba(0,0,0,.14); z-index: 25; overflow: hidden; padding: 12px 16px; }
+  .ce-panel .ce-sub, .ce-panel .ce-nota { display: none; }
+  body.ce-con-sel .ce-panel { height: 56vh; overflow-y: auto; } body.ce-con-sel .ce-panel .ce-sub, body.ce-con-sel .ce-panel .ce-nota { display: block; }
+  .ce-s, .ce-chip, #ceClave, .ce-sel .material-symbols-outlined { display: none; } .ce-tit { flex: 1; } .ce-sp { display: none; }
+  .ce-tbtn { max-width: 100%; font-size: 14px; } .ce-bar { gap: 4px; padding: 0 6px; } .ce-btn { padding: 6px 8px; } .ce-sel select { max-width: 92px; }
+  .ce-menu .mg { grid-template-columns: repeat(2, 1fr); }
+}
+.ce-tb { white-space: nowrap; }

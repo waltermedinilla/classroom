@@ -1,0 +1,16 @@
+/* Cuadernillos: plantilla «Simple», blanco y negro para fotocopiar (va encima de base.css). */
+/* Diseño Simple: blanco y negro para fotocopiar, sin fondos. */
+.pg, .portada { background: #fff !important; } html, body { background: #ccc; }
+* { color-adjust: economy; }
+.hd span:first-child { color: #000; } .ft b { background: #fff; color: #000; border: 1.5px solid #000; }
+h3::before { background: #000; }
+.cab { background: #fff !important; color: #000; border: 2px solid #000; } .cab::after { display: none; } .cab .num { color: #000; }
+.caja { background: #fff !important; border: 1.5px solid #000 !important; } .caja .ct { color: #000 !important; } .ci { background: #000 !important; }
+.clave { border-width: 3px !important; }
+figure { border: 1px solid #000; } figure svg { filter: grayscale(1) contrast(1.15); }
+.tabla th, .act, .cierre { background: #000 !important; } .tabla td.f0 { background: #fff; }
+.ej { border: 1.5px solid #000; } .ejt { color: #000; } .ejn { background: #fff; border: 1.5px solid #000; }
+.vfb, .box, .cir { border-color: #000; color: #000; } .pto { background: #000; } .situ { background: #fff; border-left-color: #000; }
+.formula .fx, .formula td.s { color: #000; } .res { border-left-color: #000; } table.et th { background: #000; } table.et td { border-bottom-color: #ccc; }
+.tag, .tag.o { background: #000; } .pt-mat { color: #000; } .pt-dcp { border-left-color: #000; } .in { background: #000 !important; } .ip { color: #000 !important; }
+.pt-ilu svg { filter: grayscale(1); } .cc, .conc .cc { border-color: #000; } .cic svg, .mapa svg { filter: grayscale(1); }

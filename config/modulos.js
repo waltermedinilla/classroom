@@ -149,6 +149,11 @@ const MODULOS = [
     secciones:   [],
     alcance:     'escuela+persona',
     preguntaPersonas: '¿Qué docentes pueden pedir ideas?',
+    opciones: [
+      { id: 'cuadernillo', label: 'Cuadernillos',
+        descripcion: 'Biblioteca de cuadernillos por materia (los importa el superadministrador) y editor por bloques '
+                   + 'para que cada docente arme su versión e imprima o publique (specs/cuadernillo-ia.spec.md).' },
+    ],
   },
 ];
 

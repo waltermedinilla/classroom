@@ -13,6 +13,7 @@ const Activity       = require('../models/Activity');
 const Course         = require('../models/Course');
 const DocumentoTexto = require('../models/DocumentoTexto');
 const IdeaPedido     = require('../models/IdeaPedido');
+const Cuadernillo    = require('../models/Cuadernillo');
 const { requireAuth }       = require('../middleware/auth');
 const { requireSuperAdmin } = require('../middleware/superadmin');
 const { logAudit }   = require('../middleware/audit');
@@ -23,6 +24,7 @@ const I     = require('../services/ideas');
 const motor = require('../services/motor');
 const E     = require('../services/motor/extraer');
 const ocrP  = require('../services/motor/ocrProveedor');
+const CS    = require('../services/cuadernillo');
 
 const router = express.Router();
 router.use(requireAuth, requireSuperAdmin);
@@ -54,6 +56,10 @@ router.get('/', async (req, res) => {
         DocumentoTexto.find({ school: sid, origen: 'curricular' }).select('orientacion nombre estado').lean(),
         E.herramientas(),
       ]);
+      // Cuadernillos de la biblioteca (specs/cuadernillo-ia.spec.md) y cuántas copias hicieron los docentes.
+      const biblioteca = await Cuadernillo.find({ school: sid, course: null }).select('titulo materiaClave plantilla piezas.capitulos createdAt').sort({ createdAt: -1 }).lean();
+      const copias = await Cuadernillo.aggregate([{ $match: { school: sid, base: { $in: biblioteca.map(b => b._id) } } }, { $group: { _id: '$base', n: { $sum: 1 }, publicados: { $sum: { $cond: [{ $eq: ['$estado', 'publicado'] }, 1, 0] } } } }]);
+      const nCopias = new Map(copias.map(c => [String(c._id), c]));
       const User = require('../models/User');
       const nombres = new Map((await User.find({ _id: { $in: porDocente.map(p => p._id.user) } }).select('name').lean()).map(u => [String(u._id), u.name]));
       const docentes = new Map();
@@ -63,7 +69,8 @@ router.get('/', async (req, res) => {
         d.n += p.n; d.creadas += p.creadas; d.descartadas += p.descartadas; d.costo += p.costo; d.tipos[p._id.tipo] = p.n; d.temas.push(...p.temas);
         docentes.set(k, d);
       }
-      datos = { pedidos, docentes: [...docentes.values()].sort((a, b) => b.n - a.n), consumo, topes: I.topes(escuela), estados, curriculares, herramientas,
+      datos = { cuadernillos: biblioteca.map(b => ({ id: String(b._id), titulo: b.titulo, materiaClave: b.materiaClave, plantilla: b.plantilla, capitulos: (b.piezas.capitulos || []).length, fecha: b.createdAt, copias: (nCopias.get(String(b._id)) || {}).n || 0, publicados: (nCopias.get(String(b._id)) || {}).publicados || 0 })),
+        cuadernilloActivo: !!(escuela.modules && escuela.modules.ideas && escuela.modules.ideas.cuadernillo), pedidos, docentes: [...docentes.values()].sort((a, b) => b.n - a.n), consumo, topes: I.topes(escuela), estados, curriculares, herramientas,
         docentesActivos: docentes.size, convertidas: pedidos.length ? Math.round(100 * pedidos.filter(p => p.estado === 'creada').length / pedidos.length) : 0 };
     }
     res.render('superadmin/ideas', { activePage: 'ideas', escuelas, escuela, datos, iaConfigurada: IA.configurada(), ocrProveedor: ocrP.configurado(),
@@ -139,6 +146,54 @@ router.post('/curricular', upload.single('archivo'), async (req, res) => {
     logAudit(req, 'ideas.curricular', [], { orientacion });
     res.json({ ok: true });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo subir' }); }
+});
+
+// Cuadernillos (specs/cuadernillo-ia.spec.md, D2): Walter importa los que arma Claude (JSON de piezas)
+// en la biblioteca de una escuela; se muestran en las materias cuyo nombre tenga alguna de las claves.
+const subidaJson = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => cb(null, /\.json$/i.test(file.originalname || '')) });
+router.post('/cuadernillos', subidaJson.single('archivo'), async (req, res) => {
+  try {
+    const b = req.body || {};
+    const clave = str(b.materiaClave).replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!valido(b.escuela) || !clave || !req.file) return res.status(400).json({ error: 'Elegí la escuela, escribí para qué materias es y subí el archivo .json.' });
+    let j;
+    try { j = JSON.parse(req.file.buffer.toString('utf8')); } catch (e) { return res.status(400).json({ error: 'El archivo no es un JSON válido.' }); }
+    const piezas = CS.normalizar(j);
+    if (!piezas.capitulos.length) return res.status(400).json({ error: 'El cuadernillo no tiene capítulos.' });
+    const pl = CS.PLANTILLAS[b.plantilla] ? b.plantilla : 'revista';
+    const c = await Cuadernillo.create({ school: b.escuela, course: null, owner: null, estado: 'biblioteca', materiaClave: clave, titulo: piezas.titulo, plantilla: pl, piezas, importadoPor: res.locals.user._id });
+    logAudit(req, 'ideas.cuadernillo.importar', [], { titulo: piezas.titulo, clave });
+    res.json({ ok: true, id: String(c._id), titulo: piezas.titulo, capitulos: piezas.capitulos.length });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo importar' }); }
+});
+// Ver un cuadernillo de la biblioteca (con la clave) desde el superadmin.
+router.get('/cuadernillos/:id/ver', async (req, res) => {
+  try {
+    if (!valido(req.params.id)) return res.status(404).send('No encontrado');
+    const c = await Cuadernillo.findById(req.params.id).lean();
+    if (!c) return res.status(404).send('No encontrado');
+    const R = require('../public/js/cuadernillo/render');
+    const { script, css } = require('./cuadernillos')._;
+    const pl = CS.PLANTILLAS[req.query.plantilla] ? req.query.plantilla : c.plantilla;
+    res.send(R.documento(c.piezas, { clave: req.query.clave !== '0', plantilla: pl, css: css(pl), script: script() }));
+  } catch (err) { logDeRuta(err, res); res.status(500).send('Error del servidor'); }
+});
+router.post('/cuadernillos/:id/clave', async (req, res) => {
+  try {
+    const clave = str((req.body || {}).materiaClave).replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!valido(req.params.id) || !clave) return res.status(400).json({ error: 'Escribí para qué materias es.' });
+    await Cuadernillo.updateOne({ _id: req.params.id, course: null }, { $set: { materiaClave: clave } });
+    res.json({ ok: true });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo guardar' }); }
+});
+router.post('/cuadernillos/:id/borrar', async (req, res) => {
+  try {
+    if (!valido(req.params.id)) return res.status(400).json({ error: 'Cuadernillo no válido' });
+    const c = await Cuadernillo.findOneAndDelete({ _id: req.params.id, course: null });
+    if (c) logAudit(req, 'ideas.cuadernillo.borrar', [], { titulo: c.titulo });
+    res.json({ ok: true });   // Las copias de los docentes quedan (son suyas).
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo borrar' }); }
 });
 
 module.exports = router;
