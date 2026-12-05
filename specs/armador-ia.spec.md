@@ -17,7 +17,9 @@ controles a un cuadernillo existente.
 Pestañas: **Tareas · Trabajos · Archivos de trabajo · Banco de imágenes · Cuadernillos · Conexiones**.
 
 ### Conexiones (`ArmadorConexion`)
-- Proveedor: DeepSeek, OpenAI, Claude (Anthropic, capa compatible), Gemini u «Otro compatible»
+- Proveedor: DeepSeek, OpenAI, Claude (Anthropic, capa compatible), Gemini, **OpenCode Zen**
+  (`https://opencode.ai/zen/v1`, solo los modelos que atiende por `/chat/completions`), **OpenCode Go**
+  (`https://opencode.ai/inference/go/openai/v1`, solo modelos chat-completions) u «Otro compatible»
   (cualquier API con `/chat/completions` y `/models` al estilo OpenAI). Dirección solo `https://`.
 - **AR-R1** La clave la pega el superadmin; se guarda cifrada (AES-256-GCM, llave derivada de
   `ARMADOR_CLAVE` o `JWT_SECRET`) y **nunca** vuelve al navegador: solo se muestran los últimos 4.

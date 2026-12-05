@@ -353,7 +353,7 @@
 
   // ── Conexiones ──
   function tabConexiones(p) {
-    p.appendChild(el('div', { class: 'ar-barra' }, [el('p', { text: 'Sirve cualquier proveedor con API compatible con OpenAI. Una conexión puede tener muchos modelos: cada tarea elige el suyo.' }), btn('Nueva conexión', 'add', function () { editarConexion(null); }, 'pri')]));
+    p.appendChild(el('div', { class: 'ar-barra' }, [el('p', { text: 'Sirve cualquier proveedor con API compatible con OpenAI (también OpenCode Zen y Go). Una conexión puede tener muchos modelos: cada tarea elige el suyo.' }), btn('Nueva conexión', 'add', function () { editarConexion(null); }, 'pri')]));
     if (!D.conexiones.length) return p.appendChild(el('div', { class: 'ar-vacio', text: 'Todavía no hay conexiones.' }));
     var g = el('div', { class: 'ar-grid' });
     D.conexiones.forEach(function (c) {
@@ -381,9 +381,12 @@
     var url = el('input', { class: 'ar-in', value: c.baseUrl, placeholder: 'https://…/v1' });
     var clave = el('input', { class: 'ar-in', type: 'password', autocomplete: 'off', placeholder: c.tieneClave ? '••••' + c.claveFin + ' (dejalo vacío para no cambiarla)' : 'Pegá acá la clave de la API' });
     var json = el('input', { type: 'checkbox', checked: c.jsonNativo });
-    prov.onchange = function () { var P = D.proveedores[prov.value]; if (P.baseUrl) url.value = P.baseUrl; json.checked = P.jsonNativo; if (!nombre.value) nombre.placeholder = P.nombre; };
+    var nota = el('div', { class: 'ar-ayuda', style: 'margin:0' });
+    var verNota = function () { var P = D.proveedores[prov.value]; nota.textContent = P && P.nota ? 'ℹ ' + P.nota : ''; };
+    prov.onchange = function () { var P = D.proveedores[prov.value]; if (P.baseUrl) url.value = P.baseUrl; json.checked = P.jsonNativo; if (!nombre.value) nombre.placeholder = P.nombre; verNota(); };
+    verNota();
     var lista = el('div', { class: 'ar-fuentes-sel' }), modelos = c.modelos.map(function (m) { return { id: m.id, vision: m.vision }; });
-    var nuevo = el('input', { class: 'ar-in', placeholder: 'Agregar un modelo a mano (ej.: deepseek-chat)' });
+    var nuevo = el('input', { class: 'ar-in', placeholder: 'Agregar un modelo a mano (ej.: deepseek-v4-flash)' });
     function pintarModelos() {
       lista.textContent = '';
       if (!modelos.length) lista.appendChild(el('div', { class: 'ar-ayuda', text: 'Guardá la conexión y tocá «Traer modelos», o agregalos a mano.' }));
@@ -395,7 +398,7 @@
     nuevo.onkeydown = function (ev) { if (ev.key === 'Enter' && nuevo.value.trim()) { ev.preventDefault(); modelos.push({ id: nuevo.value.trim(), vision: false }); nuevo.value = ''; pintarModelos(); } };
     pintarModelos();
     var err = el('div', { class: 'ar-err' });
-    var f = el('div', { class: 'ar-form' }, [el('div', { class: 'fila' }, [campo('Proveedor', prov), campo('Nombre', nombre)]), campo('Dirección de la API', url),
+    var f = el('div', { class: 'ar-form' }, [el('div', { class: 'fila' }, [campo('Proveedor', prov), campo('Nombre', nombre)]), nota, campo('Dirección de la API', url),
       campo('Clave de la API', clave, 'Se guarda cifrada en el servidor y nunca se vuelve a mostrar completa (solo los últimos 4 caracteres).'),
       el('label', { class: 'chk' }, [json, 'El proveedor acepta «respuesta en JSON» (response_format)']),
       campo('Modelos', lista, 'Marcá «ve imágenes» en los modelos de visión: son los que sirven para extraer imágenes y capturas.'), nuevo, err]);

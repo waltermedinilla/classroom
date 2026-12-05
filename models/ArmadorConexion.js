@@ -6,7 +6,7 @@ const { Schema } = mongoose;
 
 const conexionSchema = new Schema({
   nombre:    { type: String, required: true },
-  proveedor: { type: String, enum: ['deepseek', 'openai', 'claude', 'gemini', 'otro'], default: 'otro' },
+  proveedor: { type: String, enum: ['deepseek', 'openai', 'claude', 'gemini', 'opencode', 'opencode_go', 'otro'], default: 'otro' },
   baseUrl:   { type: String, required: true },
   claveCifrada: { type: String, default: '' },
   claveFin:  { type: String, default: '' },              // últimos 4, para mostrar «••••7f3a»

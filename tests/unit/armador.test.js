@@ -71,3 +71,13 @@ test('AR-06 la IA pide imágenes del banco por ID: solo entran las que existen',
   assert.strictEqual(r[1].url, '/archivos/banco/x.webp');
   assert.strictEqual(r[1].epigrafe, 'Calibre');
 });
+
+test('AR-07 traer modelos: usa las modalidades del proveedor para marcar visión (OpenCode Go)', async () => {
+  const con = { proveedor: 'opencode_go', baseUrl: CL.PROVEEDORES.opencode_go.baseUrl, claveCifrada: cifrar('sk-abcdefghijklmnop') };
+  let pedida;
+  const f = async (url) => { pedida = url; return { ok: true, json: async () => ({ data: [
+    { id: 'deepseek-v4.1-flash', modalities: { input: ['text', 'image'] } }, { id: 'deepseek-v4-pro', modalities: { input: ['text'] } }, { id: 'gpt-6-luna' } ] }) }; };
+  const r = await CL.listarModelos(con, { fetchImpl: f });
+  assert.strictEqual(pedida, 'https://opencode.ai/inference/go/v1/models');
+  assert.deepStrictEqual(r.modelos, [{ id: 'deepseek-v4-pro', vision: false }, { id: 'deepseek-v4.1-flash', vision: true }, { id: 'gpt-6-luna', vision: true }]);
+});

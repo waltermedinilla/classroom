@@ -3,14 +3,24 @@
 const { descifrar } = require('./cifrado');
 
 const PROVEEDORES = {
-  deepseek: { nombre: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', jsonNativo: true },
+  deepseek: { nombre: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', jsonNativo: true,
+    nota: 'Para texto: deepseek-v4-flash. Para imágenes y capturas: deepseek-v4-flash-vision-exp (experimental, mismo precio).' },
   openai:   { nombre: 'OpenAI', baseUrl: 'https://api.openai.com/v1', jsonNativo: true },
   claude:   { nombre: 'Claude (Anthropic)', baseUrl: 'https://api.anthropic.com/v1', jsonNativo: false },
   gemini:   { nombre: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', jsonNativo: true },
+  // OpenCode Zen (pago por uso) y Go (suscripción): https://opencode.ai/docs/zen. Solo sirven los modelos
+  // que OpenCode atiende por /chat/completions (DeepSeek, GLM, Kimi, Qwen, MiniMax, Big Pickle…); los
+  // GPT, Claude y Gemini de Zen usan otras rutas: para esos, conviene la conexión directa del proveedor.
+  opencode:    { nombre: 'OpenCode Zen', baseUrl: 'https://opencode.ai/zen/v1', jsonNativo: false,
+    nota: 'Usá modelos como deepseek-v4-flash, glm-5, kimi-k2.6 o qwen. Los GPT, Claude y Gemini de Zen no funcionan por esta vía. Los modelos «free» suelen rechazar pedidos que no vienen de la app de OpenCode.' },
+  // Go (US$ 10/mes): los modelos «chat-completions» van por /inference/go/openai/v1; la lista con
+  // modalidades está en /inference/go/v1/models (https://opencode.ai/docs/go).
+  opencode_go: { nombre: 'OpenCode Go (suscripción)', baseUrl: 'https://opencode.ai/inference/go/openai/v1', modelosUrl: 'https://opencode.ai/inference/go/v1/models', jsonNativo: false,
+    nota: 'Sirven los modelos de tipo chat-completions (DeepSeek, GLM, MiMo, Hy4, Kimi, LongCat, MiniMax M3.1 Flash, Step). Los Qwen, MiniMax M3, Claude, GPT y Gemini de Go usan otras rutas y no funcionan por acá.' },
   otro:     { nombre: 'Otro compatible', baseUrl: '', jsonNativo: false },
 };
 // Modelos que suelen aceptar imágenes (se puede corregir a mano en la pantalla).
-const PARECE_VISION = /gpt-4o|gpt-4\.1|gpt-5|o3|o4|vision|gemini|claude|pixtral|llava|qwen.*vl|-vl\b|grok-2-vision/i;
+const PARECE_VISION = /gpt-4o|gpt-4\.1|gpt-[5-9]|o3|o4|vision|gemini|claude|pixtral|llava|qwen.*vl|-vl\b|grok-2-vision/i;
 
 const base = (c) => String(c.baseUrl || '').replace(/\/+$/, '');
 const clave = (c) => descifrar(c.claveCifrada);
@@ -62,11 +72,20 @@ async function listarModelos(conexion, { fetchImpl = global.fetch } = {}) {
   const k = clave(conexion);
   if (!k) return { ok: false, error: 'Falta la clave.' };
   try {
-    const r = await fetchImpl(`${base(conexion)}/models`, { headers: { Authorization: `Bearer ${k}`, 'x-api-key': k, 'anthropic-version': '2023-06-01' } });
+    const P = PROVEEDORES[conexion.proveedor] || {};
+    const url = P.modelosUrl && base(conexion) === P.baseUrl ? P.modelosUrl : `${base(conexion)}/models`;
+    const r = await fetchImpl(url, { headers: { Authorization: `Bearer ${k}`, 'x-api-key': k, 'anthropic-version': '2023-06-01' } });
     if (!r.ok) return { ok: false, error: `El proveedor contestó ${r.status}` };
     const d = await r.json();
-    const ids = (d.data || d.models || []).map(m => String(m.id || m.name || '').replace(/^models\//, '')).filter(Boolean);
-    return { ok: true, modelos: [...new Set(ids)].sort().map(id => ({ id, vision: PARECE_VISION.test(id) })) };
+    // Si el proveedor dice qué entra (modalidades), se usa eso para marcar los de visión; si no, el nombre.
+    const lista = (d.data || d.models || []).map(m => ({ id: String(m.id || m.name || '').replace(/^models\//, ''), m })).filter(x => x.id);
+    const vista = new Map();
+    for (const { id, m } of lista) {
+      const mod = m.modalities || m.architecture || m.input_modalities || m.capabilities;
+      const vision = mod ? /"image"|\bimage\b/.test(JSON.stringify(mod)) : PARECE_VISION.test(id);
+      if (!vista.has(id)) vista.set(id, vision);
+    }
+    return { ok: true, modelos: [...vista.keys()].sort().map(id => ({ id, vision: vista.get(id) })) };
   } catch (e) { return { ok: false, error: 'No se pudo conectar: ' + e.message }; }
 }
 
