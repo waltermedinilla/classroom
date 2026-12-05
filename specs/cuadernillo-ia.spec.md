@@ -261,3 +261,74 @@ El catálogo de materias (`config/dcpMaterias.js`) sale del índice de los DCP d
 Construcciones Edilicias (25), Electricidad (24) y Mecánica (25): las materias propias de cada
 especialidad de 3.° a 6.°, sin las comunes a todas. Al importar un cuadernillo se elige su materia del
 plan; si no se escriben claves de materias, se usa el nombre de la materia.
+
+## Ampliación 2: IA propia, parámetros, control contra el DCP, documentos y versiones
+
+> **Estado:** BORRADOR (Walter, 2026-12-05). Maquetas: `maqueta-ia-config.png`, `maqueta-ia-generar.png`,
+> `maqueta-ia-revision.png`, `maqueta-versiones.png`. Falta: aprobación y la decisión E1.
+
+### Lo que pidió Walter
+- «Poder incluir otra IA para que los vaya generando y así no tener que pedírtelo a vos»: un espacio
+  en el servidor para **parametrizar la IA** que arma los cuadernillos.
+- **Parametrizar cada cuadernillo**: el **directivo** puede pedir más páginas y otros ajustes; ver si se
+  **ajusta al DCP**; el superadministrador también lo ve y lo edita.
+- **Incluir nuevos ejercicios a partir de otro documento.**
+- «Siempre se va a ir actualizando»: lo cambien la IA, Walter, el directivo, el docente u otros archivos,
+  se pueden **agregar actividades y deshacerlas**: el cuadernillo tiene **versiones**.
+- **Dos ediciones**: una para el **docente** y otra para el **alumno**.
+
+### 1. La IA que arma los cuadernillos (Superadmin → Ideas IA → IA para cuadernillos)
+- Proveedor con valores sugeridos: DeepSeek, OpenAI, Claude (Anthropic, por su capa compatible con
+  OpenAI), Gemini u **otro compatible con la API de OpenAI** (dirección + modelo). Se usa el mismo
+  cliente de `services/ia/texto.js`, con una configuración aparte de la de las ideas del día a día.
+- **Clave**: la escribe Walter en un campo de contraseña; se guarda **cifrada** (AES-256-GCM con una
+  clave del servidor fuera de la base) y nunca se devuelve completa (solo «termina en ••••7f3a»).
+  Si hay variable de entorno, gana la variable.
+- Creatividad (temperatura), largo máximo por capítulo, precios por millón de tokens, **topes** por
+  cuadernillo y por mes, **quién puede generar** (superadmin; directivos sí/no), instrucciones extra
+  (se suman al contrato, nunca lo reemplazan), **Probar conexión**.
+
+### 2. Generar desde el Plan (F4, ahora con la IA configurable)
+- En cada materia del plan, «Generar con IA»: ejes del DCP a cubrir (salen del texto del DCP de esa
+  materia, por sus páginas), páginas (12/20/30/40), enfoque (teoría/equilibrado/práctica), diseño,
+  actividades por capítulo, **documentos de apoyo** (PDF/Word por el motor) y observaciones.
+- Costo estimado antes; el trabajo corre en el servidor (cola del motor) con avance por pasos:
+  leer DCP y documentos → índice → capítulo por capítulo → control contra el DCP.
+- El resultado queda como **borrador de la biblioteca**: no lo ven los docentes hasta «Pasar a la biblioteca».
+
+### 3. Revisión y parámetros de cada cuadernillo
+- **Control contra el DCP**: la IA recibe los aprendizajes específicos de la materia (texto del DCP en sus
+  páginas) y un resumen del cuadernillo; devuelve por cada aprendizaje *cubierto / a medias / falta* y
+  dónde. Botones «Completar» / «Agregar» por ítem y «Completar todo lo que falta».
+- **Más páginas** (+8 / +16) y **enfoque**: la IA agrega bloques y actividades en los capítulos.
+- **Ejercicios desde un documento**: se sube un PDF/Word (examen, guía, apunte); el motor lo lee; la IA
+  arma N ejercicios de los tipos elegidos basados en ese texto, en una actividad nueva por capítulo o
+  donde se indique. También desde el editor: «+ Agregar aquí → Ejercicios desde un documento».
+- **Pedidos del directivo**: el directivo de la escuela ve el plan de su escuela (solo lectura del
+  progreso) y deja pedidos por cuadernillo (más páginas, enfoque, temas, texto libre). El superadmin
+  los responde o los **aplica con IA**. (E1: si el directivo también puede aplicarlos él mismo.)
+- El superadmin abre cualquier cuadernillo de la biblioteca con el mismo editor.
+
+### 4. Versiones (para todos: biblioteca y copias de docentes)
+- **Cada cambio crea una versión** con autor, rol, origen (*a mano, IA, documento, control DCP, pedido
+  del directivo, biblioteca*) y un resumen («+12 ejercicios desde Examen diciembre 2025.pdf»).
+  Reemplaza el historial de 40 pasos: se guardan **todas**; los pasos chicos seguidos de la misma persona
+  en pocos minutos se agrupan en una sola versión para no llenar la lista.
+- **Guardar versión con nombre** («Antes del examen de diciembre»).
+- **Ver** cualquier versión al lado de la actual con los cambios resaltados; **Volver a esta versión**
+  crea una versión nueva igual a la elegida (también se puede deshacer). Deshacer sigue existiendo.
+- **Novedades de la biblioteca**: si el cuadernillo de la biblioteca tiene una versión nueva, el docente
+  ve «Hay una versión nueva» con «Ver qué cambió» y «Sumar a mi cuadernillo» (se agregan los bloques y
+  actividades nuevos; lo que el docente cambió se mantiene).
+
+### 5. Edición del docente y edición del alumno
+- El mismo cuadernillo tiene dos ediciones. La **del docente** suma las **respuestas** y los bloques
+  **«Solo para el docente»** (reemplaza «Ocultar al alumno»), más un bloque nuevo **Nota para el docente**
+  (tiempos, orientaciones didácticas, materiales). La **del alumno** no los tiene.
+- PDF docente y PDF alumno por separado; «Publicar» publica siempre la edición del alumno.
+
+### Decisiones abiertas
+- **E1.** ¿El directivo puede **generar y aplicar** con la IA (dentro de los topes), o solo **pedir** y lo
+  aplica el superadministrador?
+- **E2.** ¿Los docentes también pueden usar «Ejercicios desde un documento» en su copia (cuenta contra
+  su tope diario de Ideas)? Recomendado: sí.

@@ -1,0 +1,281 @@
+// Armador IA (specs/armador-ia.spec.md): qué hace cada tipo de tarea. Cada función recibe el trabajo y
+// un contexto con la IA (`ia`) ya armada con la conexión, el modelo y los topes de la tarea.
+//
+// Reglas: el prompt del superadmin se SUMA a las reglas fijas de cada tipo (nunca las reemplaza); lo
+// que vuelve de la IA se valida (contrato de piezas, services/cuadernillo.js); nada de alumnos viaja.
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const sharp = require('sharp');
+const PDF = require('./pdf');
+const { imagen: imgMsg } = require('./cliente');
+const S = require('../cuadernillo');
+const CI = require('../cuadernilloIA');
+const PLAN = require('../../config/dcpMaterias');
+const B = require('../../public/js/cuadernillo/banco');
+
+const PUB = path.join(__dirname, '../../public');
+// '/archivos/...' está en public/ (DCP, banco); 'archivos/armador/...' es privado (fuera de public/).
+const rutaDe = (url) => (String(url).startsWith('/') ? path.join(PUB, url.replace(/^\/+/, '')) : path.join(__dirname, '../..', url));
+const t = (x, n) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n);
+class Parar extends Error {}
+
+// ── Utilidades ─────────────────────────────────────────────────────────────────────────────────
+// Texto de los archivos elegidos (con tope de caracteres, repartido entre ellos).
+async function textoFuentes(ctx, maxChars = 40000) {
+  const partes = [];
+  for (const f of ctx.fuentes) {
+    let tx = '';
+    try {
+      if (f.doc.tipo === 'pdf') tx = await PDF.texto(rutaDe(f.doc.url), f.desde, f.hasta);
+      else if (f.doc.tipo === 'texto') tx = fs.readFileSync(rutaDe(f.doc.url), 'utf8');
+      else if (f.doc.tipo === 'office' || f.doc.tipo === 'planilla') { const E = require('../motor/extraer'); const r = await E.extraer(rutaDe(f.doc.url), { nombre: f.doc.nombre, mime: f.doc.mime }); tx = r.texto || ''; }
+    } catch (e) { tx = ''; }
+    partes.push({ nombre: f.doc.nombre, texto: tx });
+  }
+  const porUno = Math.floor(maxChars / Math.max(1, partes.length));
+  return partes.map(p => `### ${p.nombre}\n${p.texto.slice(0, porUno)}`).join('\n\n').trim();
+}
+
+// Texto del DCP de una materia del plan: el PDF curricular de la escuela, desde su página hasta la siguiente.
+async function textoDcp(ctx, planMateria, school) {
+  const m = PLAN.MATERIAS[planMateria];
+  if (!m) return '';
+  const S2 = PLAN.SECTORES[m.sector];
+  const sig = S2.materias.map(x => x.pagina).filter(p => p > m.pagina).sort((a, b) => a - b)[0] || m.pagina + 3;
+  const docs = await ctx.modelos.DocumentoTexto.find({ school, origen: 'curricular' }).select('orientacion nombre url').lean();
+  const sin = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const d = docs.find(x => sin(x.orientacion + ' ' + x.nombre).includes(S2.claveDcp));
+  if (!d) return '';
+  try { return await PDF.texto(rutaDe(d.url), m.pagina, Math.min(sig - 1, m.pagina + 5)); } catch (e) { return ''; }
+}
+
+async function guardarImagen(ctx, buf, { tipo, titulo, descripcion, tags, fuente, pagina }) {
+  const hash = crypto.createHash('sha1').update(buf).digest('hex');
+  const ya = await ctx.modelos.BancoImagen.findOne({ hash }).select('_id').lean();
+  if (ya) return null;
+  const dir = path.join(PUB, 'archivos', 'banco');
+  fs.mkdirSync(dir, { recursive: true });
+  const nombre = crypto.randomUUID() + '.webp';
+  const info = await sharp(buf).resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).webp({ quality: 84 }).toFile(path.join(dir, nombre));
+  const doc = await ctx.modelos.BancoImagen.create({ url: `/archivos/banco/${nombre}`, ancho: info.width, alto: info.height, tipo, titulo: t(titulo, 140), descripcion: t(descripcion, 600),
+    tags: (Array.isArray(tags) ? tags : []).map(x => t(x, 40).toLowerCase()).filter(Boolean).slice(0, 12), fuente: { id: fuente._id, nombre: fuente.nombre, pagina: pagina || 0 },
+    trabajo: ctx.trabajo._id, hash, creadoPor: ctx.trabajo.lanzadoPor });
+  ctx.trabajo.resultado.imagenes.push(doc._id);
+  return doc;
+}
+
+const recorte = async (png, r) => {
+  const meta = await sharp(png).metadata();
+  const c = (v) => Math.max(0, Math.min(1, Number(v) || 0));
+  const left = Math.round(c(r.x) * meta.width), top = Math.round(c(r.y) * meta.height);
+  const width = Math.min(meta.width - left, Math.round(c(r.w) * meta.width)), height = Math.min(meta.height - top, Math.round(c(r.h) * meta.height));
+  if (width < 60 || height < 60) return null;
+  return sharp(png).extract({ left, top, width, height }).png().toBuffer();
+};
+
+// ── 1. Extraer y etiquetar imágenes ────────────────────────────────────────────────────────────
+const SIS_IMAGENES = `Sos un asistente que arma un banco de imágenes didácticas para escuelas técnicas secundarias de Mendoza.
+Te muestro imágenes numeradas sacadas de un libro. Para cada una decidí si sirve para enseñar (esquemas, circuitos,
+herramientas, máquinas, piezas, procesos, tablas claras) o no (logos, adornos, fotos de personas, fondos, texto suelto).
+Respondé SOLO un JSON: {"imagenes":[{"n":1,"util":true,"titulo":"...","descripcion":"una o dos oraciones","tags":["tema","materia",...]}]}
+Títulos y etiquetas en español, en minúscula las etiquetas. No inventes lo que no se ve.`;
+async function imagenes(ctx) {
+  const max = Math.min(Number(ctx.trabajo.parametros.cantidad) || 40, 150);
+  let guardadas = 0;
+  for (const f of ctx.fuentes) {
+    if (f.doc.tipo !== 'pdf' && f.doc.tipo !== 'imagen') continue;
+    ctx.paso(`Buscar imágenes en «${f.doc.nombre}»`);
+    let lista = [];
+    if (f.doc.tipo === 'imagen') lista = [{ pagina: 0, buffer: fs.readFileSync(rutaDe(f.doc.url)) }];
+    else lista = await PDF.imagenesDe(rutaDe(f.doc.url), f.desde, f.hasta);
+    // Se descartan las chicas (íconos, viñetas) y las repetidas.
+    const vistas = new Set(), cand = [];
+    for (const im of lista) {
+      try {
+        const m = await sharp(im.buffer).metadata();
+        if (m.width < 180 || m.height < 140) continue;
+        const h = crypto.createHash('sha1').update(im.buffer).digest('hex');
+        if (vistas.has(h)) continue; vistas.add(h);
+        cand.push({ ...im, jpg: await sharp(im.buffer).flatten({ background: '#fff' }).resize({ width: 768, height: 768, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 75 }).toBuffer() });
+      } catch (e) { /* imagen rara: se saltea */ }
+    }
+    // PDF escaneado (sin imágenes adentro): la IA marca las regiones en cada página.
+    if (!cand.length && f.doc.tipo === 'pdf') { guardadas += await regiones(ctx, f, max - guardadas, 'imagen'); continue; }
+    for (let i = 0; i < cand.length && guardadas < max; i += 4) {
+      ctx.check();
+      const lote = cand.slice(i, i + 4);
+      const r = await ctx.iaSuave([{ role: 'system', content: SIS_IMAGENES + ctx.extra }, { role: 'user', content: [{ type: 'text', text: `Libro: «${f.doc.nombre}». Imágenes ${lote.map((_, k) => k + 1).join(', ')}.` }, ...lote.map(l => imgMsg(l.jpg))] }]);
+      for (const x of (r.imagenes || [])) {
+        const l = lote[(Number(x.n) || 0) - 1];
+        if (!l || !x.util || guardadas >= max) continue;
+        if (await guardarImagen(ctx, l.buffer, { tipo: 'imagen', ...x, fuente: f.doc, pagina: l.pagina })) guardadas++;
+      }
+      ctx.avance(Math.min(95, Math.round((i + 4) / cand.length * 100)));
+    }
+  }
+  ctx.trabajo.resultado.texto = `${guardadas} imágenes guardadas en el banco.`;
+}
+
+// ── 2. Capturas de partes importantes (y respaldo para PDF escaneados) ────────────────────────
+const SIS_CAPTURAS = `Sos un asistente que revisa páginas de un libro para docentes de escuelas técnicas de Mendoza.
+Te muestro páginas numeradas. Marcá las PARTES que valga la pena guardar como captura según el pedido.
+Para cada una dá la región como fracción de la página (x, y, ancho w, alto h, entre 0 y 1, desde arriba a la izquierda).
+Respondé SOLO un JSON: {"capturas":[{"pagina":N,"x":0.1,"y":0.2,"w":0.8,"h":0.3,"titulo":"...","descripcion":"...","tags":["..."]}]}
+Si en una página no hay nada importante, no la incluyas.`;
+async function regiones(ctx, f, max, tipo) {
+  let guardadas = 0;
+  const desde = f.desde || 1, hasta = Math.min(f.hasta || f.doc.paginas || desde, desde + 79);
+  for (let p = desde; p <= hasta && guardadas < max; p += 3) {
+    ctx.check();
+    const nums = [p, p + 1, p + 2].filter(n => n <= hasta);
+    const imgs = [];
+    for (const n of nums) imgs.push(await sharp(await PDF.pagina(rutaDe(f.doc.url), n, 70)).jpeg({ quality: 70 }).toBuffer());
+    const r = await ctx.iaSuave([{ role: 'system', content: SIS_CAPTURAS + ctx.extra }, { role: 'user', content: [{ type: 'text', text: `Libro: «${f.doc.nombre}». Páginas: ${nums.join(', ')} (en ese orden).` }, ...imgs.map(b => imgMsg(b))] }]);
+    for (const c of (r.capturas || [])) {
+      if (guardadas >= max || !nums.includes(Number(c.pagina))) continue;
+      const alta = await PDF.pagina(rutaDe(f.doc.url), Number(c.pagina), 170);
+      const buf = await recorte(alta, c);
+      if (buf && await guardarImagen(ctx, buf, { tipo, ...c, fuente: f.doc, pagina: Number(c.pagina) })) guardadas++;
+    }
+    ctx.avance(Math.min(95, Math.round((p - desde + 3) / (hasta - desde + 1) * 100)));
+  }
+  return guardadas;
+}
+async function capturas(ctx) {
+  const max = Math.min(Number(ctx.trabajo.parametros.cantidad) || 30, 120);
+  let n = 0;
+  for (const f of ctx.fuentes) {
+    if (f.doc.tipo !== 'pdf') continue;
+    ctx.paso(`Revisar «${f.doc.nombre}» (págs. ${f.desde || 1}–${f.hasta || f.doc.paginas})`);
+    n += await regiones(ctx, f, max - n, 'captura');
+  }
+  ctx.trabajo.resultado.texto = `${n} capturas guardadas en el banco.`;
+}
+
+// ── 3. Armar un cuadernillo según el DCP ───────────────────────────────────────────────────────
+const CONTRATO = `${CI.SISTEMA}
+Además podés usar: subtitulo {texto}; conceptos {items:[{termino, texto}]} (2 a 4);
+imagen del banco {tipo:"imagen", banco:"ID"} (solo con los ID que te paso, si vienen al caso);
+actividad {titulo, ejercicios:[{tipo, items:[...]}]} con 2 a 4 ejercicios variados y SUS RESPUESTAS.
+Cada capítulo: empezá explicando, alterná texto con recuadros (definición, idea clave, cuidado, dato), incluí al menos
+un ejemplo resuelto con números verificables y un dibujo del banco si hay uno que corresponda, y terminá con una actividad.
+Una página A4 son unas 350 palabras o un dibujo grande y un párrafo.`;
+async function cuadernillo(ctx) {
+  const tr = ctx.trabajo, P = tr.parametros || {};
+  const m = PLAN.MATERIAS[tr.destino.planMateria];
+  if (!m) throw new Parar('Elegí la materia del plan.');
+  const sector = PLAN.SECTORES[m.sector];
+  ctx.paso('Leer el DCP y los archivos');
+  const dcp = (await textoDcp(ctx, m.id, tr.destino.school)).slice(0, 14000);
+  const fuentes = await textoFuentes(ctx, 30000);
+  const imgs = await ctx.modelos.BancoImagen.find({ $text: { $search: m.nombre + ' ' + sector.nombre } }).select('titulo tags').limit(25).lean().catch(() => []);
+  const listaImgs = imgs.map(i => `${i._id}: ${i.titulo} [${(i.tags || []).join(', ')}]`).join('\n');
+  const paginas = Math.min(Math.max(Number(P.paginas) || 20, 8), 40), nCap = Math.max(3, Math.min(8, Math.round(paginas / 4)));
+  const base = `Materia: ${m.nombre} (${sector.nombre}, ${m.anio}.° año, Educación Técnico Profesional de Mendoza).
+${P.ejes ? `Ejes o temas a cubrir: ${P.ejes}\n` : ''}Enfoque: ${P.enfoque || 'equilibrado'} entre teoría y práctica. Páginas aproximadas: ${paginas}.
+${P.observaciones ? `Observaciones: ${P.observaciones}\n` : ''}
+DCP de la materia (texto oficial):\n${dcp || '(no se encontró el DCP: guiate por el nombre de la materia y los archivos)'}
+${fuentes ? `\nArchivos de apoyo:\n${fuentes}` : ''}`;
+  ctx.paso('Proponer el índice');
+  const ind = await ctx.ia([{ role: 'system', content: CONTRATO + ctx.extra }, { role: 'user', content: `${base}\n\nProponé el índice de un cuadernillo de ${nCap} capítulos. Devolvé {"titulo":"atractivo y corto","subtitulo":"...","capitulos":[{"titulo":"...","intro":"dos oraciones","temas":["..."]}],"dcp":["Eje: ..."]}.` }], { maxTokens: 2500 });
+  const caps = (Array.isArray(ind.capitulos) ? ind.capitulos : []).slice(0, 8);
+  if (!caps.length) throw new Parar('La IA no propuso un índice.');
+  const pasosCap = caps.map((c, i) => `Capítulo ${i + 1} · ${t(c.titulo, 60)}`);
+  ctx.agregarPasos([...pasosCap, 'Cierre: autoevaluación, glosario y mapa']);
+  const capitulos = [];
+  for (let i = 0; i < caps.length; i++) {
+    ctx.check();
+    ctx.paso(pasosCap[i]);
+    const r = await ctx.ia([{ role: 'system', content: CONTRATO + ctx.extra }, { role: 'user', content: `${base}\n\nÍndice: ${caps.map((c, k) => `${k + 1}. ${c.titulo}`).join(' / ')}.\n${listaImgs ? `Imágenes del banco que podés usar (ID: título [etiquetas]):\n${listaImgs}\n` : ''}\nEscribí el capítulo ${i + 1}: «${caps[i].titulo}» (temas: ${(caps[i].temas || []).join(', ')}), unas ${Math.round(paginas / caps.length)} páginas. Devolvé {"bloques":[...]}.` }]);
+    const bloques = (Array.isArray(r.bloques) ? r.bloques : []).map(b => (b && b.tipo === 'imagen' && b.banco ? { ...b, banco: String(b.banco) } : b));
+    capitulos.push({ titulo: caps[i].titulo, intro: caps[i].intro || '', bloques: await conImagenesDelBanco(ctx, bloques) });
+    ctx.avance(Math.round((i + 1) / (caps.length + 1) * 90));
+  }
+  ctx.paso('Cierre: autoevaluación, glosario y mapa');
+  const ci = await ctx.ia([{ role: 'system', content: CONTRATO + ctx.extra }, { role: 'user', content: `Cuadernillo «${ind.titulo}» de ${m.nombre}. Capítulos: ${caps.map(c => c.titulo).join(' / ')}.\nDevolvé {"autoevaluacion":["Puedo ..." (6 a 8)],"glosario":[["término","definición"] (10 a 14)],"mapa":{"centro":"...","ramas":[{"nombre":"...","hijos":["...","...","..."]}] (4 ramas)}}.` }], { maxTokens: 2500 });
+  const piezas = S.normalizar({ materia: m.nombre, curso: `${m.anio}.° año`, sector: sector.nombre, titulo: ind.titulo, subtitulo: ind.subtitulo, dcp: ind.dcp,
+    portada: { ilustracion: P.portada || '' }, capitulos, cierre: ci });
+  const c = await ctx.modelos.Cuadernillo.create({ school: tr.destino.school, course: null, owner: null, estado: 'revision', materiaClave: m.nombre, planMateria: m.id,
+    titulo: piezas.titulo, plantilla: ['revista', 'simple', 'tecnica'].includes(P.plantilla) ? P.plantilla : 'revista', piezas, importadoPor: tr.lanzadoPor });
+  tr.resultado.cuadernillo = c._id;
+  tr.resultado.texto = `Borrador «${piezas.titulo}»: ${piezas.capitulos.length} capítulos. Revisalo y pasalo a la biblioteca.`;
+}
+
+// {tipo:'imagen', banco:'<id>'} → bloque imagen con la URL del banco (si el id existe).
+async function conImagenesDelBanco(ctx, bloques) {
+  const ids = bloques.filter(b => b && b.tipo === 'imagen' && /^[0-9a-f]{24}$/.test(String(b.banco || ''))).map(b => b.banco);
+  const docs = ids.length ? await ctx.modelos.BancoImagen.find({ _id: { $in: ids } }).select('url ancho alto titulo').lean() : [];
+  const por = new Map(docs.map(d => [String(d._id), d]));
+  return bloques.map(b => {
+    if (!b || b.tipo !== 'imagen') return b;
+    const d = por.get(String(b.banco || ''));
+    return d ? { tipo: 'imagen', url: d.url, ancho: d.ancho, alto: d.alto, epigrafe: b.epigrafe || d.titulo, tamano: 'M' } : null;
+  }).filter(Boolean);
+}
+
+// ── 4. Ejercicios desde un documento ───────────────────────────────────────────────────────────
+async function ejercicios(ctx) {
+  const tr = ctx.trabajo, P = tr.parametros || {};
+  const c = await ctx.modelos.Cuadernillo.findById(tr.destino.cuadernillo);
+  if (!c) throw new Parar('Elegí el cuadernillo de destino.');
+  ctx.paso('Leer los documentos');
+  const fuentes = await textoFuentes(ctx, 30000);
+  if (!fuentes.trim()) throw new Parar('No se pudo leer el texto de los archivos elegidos.');
+  const tipos = (Array.isArray(P.tipos) && P.tipos.length ? P.tipos : ['vf', 'multiple', 'completar', 'desarrollo']).filter(x => S.TIPOS_EJ[x]);
+  const total = Math.min(Math.max(Number(P.cantidad) || 12, 2), 40);
+  const C = JSON.parse(JSON.stringify(c.piezas));
+  const caps = P.capitulo != null && C.capitulos[P.capitulo] ? [Number(P.capitulo)] : C.capitulos.map((_, i) => i);
+  const porCap = Math.max(1, Math.round(total / caps.length));
+  ctx.agregarPasos(caps.map(i => `Ejercicios para el capítulo ${i + 1}`));
+  const nombre = ctx.fuentes.map(f => f.doc.nombre).join(', ').slice(0, 80);
+  let n = 0;
+  for (const i of caps) {
+    ctx.check();
+    ctx.paso(`Ejercicios para el capítulo ${i + 1}`);
+    const cap = C.capitulos[i];
+    const resumen = cap.bloques.map(b => [b.texto, b.termino, b.titulo].filter(Boolean).join(' ')).join(' ').slice(0, 2500);
+    const r = await ctx.ia([{ role: 'system', content: CI.SISTEMA + ctx.extra }, { role: 'user', content: `Cuadernillo «${C.titulo}» de ${C.materia}. Capítulo ${i + 1}: «${cap.titulo}».\nDe qué trata: ${resumen}\n\nDocumento de base:\n${fuentes}\n\nArmá ${porCap} ítems en total, repartidos en ejercicios de estos tipos: ${tipos.join(', ')}. Basate en el documento pero sin copiarlo textual, y solo sobre lo que corresponde a este capítulo. Devolvé {"ejercicios":[{"tipo":"...","items":[...]}]}.` }]);
+    const ejs = (Array.isArray(r.ejercicios) ? r.ejercicios : []).map(e => S.normalizarEjercicio(e)).filter(e => e && tipos.includes(e.tipo));
+    if (ejs.length) { cap.bloques.push(S.normalizarBloque({ tipo: 'actividad', titulo: `Más práctica · a partir de «${nombre}»`, ejercicios: ejs })); n += ejs.reduce((a, e) => a + e.items.length, 0); }
+  }
+  if (!n) throw new Parar('La IA no armó ejercicios válidos.');
+  await ctx.modelos.CuadernilloVersion.create({ cuadernillo: c._id, piezas: c.piezas, accion: 'armador:ejercicios', user: tr.lanzadoPor });
+  c.piezas = C; c.markModified('piezas'); c.version += 1; await c.save();
+  tr.resultado.cuadernillo = c._id;
+  tr.resultado.texto = `Se agregaron ${n} ítems de ejercicio a «${c.titulo}» (se puede deshacer desde el editor).`;
+}
+
+// ── 5. Control contra el DCP ───────────────────────────────────────────────────────────────────
+async function controlDcp(ctx) {
+  const tr = ctx.trabajo;
+  const c = await ctx.modelos.Cuadernillo.findById(tr.destino.cuadernillo).lean();
+  if (!c) throw new Parar('Elegí el cuadernillo.');
+  const planMateria = c.planMateria || tr.destino.planMateria;
+  ctx.paso('Leer el DCP de la materia');
+  const dcp = await textoDcp(ctx, planMateria, c.school);
+  if (!dcp) throw new Parar('No se encontró el DCP de la materia (subilo en «Diseño curricular» y asigná la materia del plan al cuadernillo).');
+  ctx.paso('Comparar con el cuadernillo');
+  const resumen = c.piezas.capitulos.map((cap, i) => `Capítulo ${i + 1}: ${cap.titulo}. ${cap.bloques.map(b => [b.titulo, b.termino, b.texto, b.expresion].filter(Boolean).join(' ')).join(' ').slice(0, 1800)}`).join('\n');
+  const r = await ctx.ia([{ role: 'system', content: 'Sos un asesor pedagógico de escuelas técnicas de Mendoza. Respondé SOLO JSON.' + ctx.extra },
+    { role: 'user', content: `DCP de la materia:\n${dcp.slice(0, 12000)}\n\nCuadernillo «${c.titulo}»:\n${resumen}\n\nPara cada aprendizaje específico del DCP decí si el cuadernillo lo cubre. Devolvé {"items":[{"eje":"...","aprendizaje":"...","estado":"cubierto|parcial|falta","donde":"capítulo o explicación corta"}],"porcentaje":0-100,"sugerencias":["..."]}.` }], { maxTokens: 4000 });
+  const items = (Array.isArray(r.items) ? r.items : []).map(x => ({ eje: t(x.eje, 160), aprendizaje: t(x.aprendizaje, 300), estado: ['cubierto', 'parcial', 'falta'].includes(x.estado) ? x.estado : 'falta', donde: t(x.donde, 200) })).filter(x => x.aprendizaje).slice(0, 60);
+  if (!items.length) throw new Parar('La IA no devolvió el control.');
+  const pct = Math.round(items.reduce((a, x) => a + (x.estado === 'cubierto' ? 1 : x.estado === 'parcial' ? 0.5 : 0), 0) / items.length * 100);
+  tr.resultado.informe = { items, porcentaje: pct, sugerencias: (Array.isArray(r.sugerencias) ? r.sugerencias : []).map(s => t(s, 300)).slice(0, 10) };
+  await ctx.modelos.Cuadernillo.updateOne({ _id: c._id }, { $set: { controlDcp: { ...tr.resultado.informe, fecha: new Date() } } });
+  tr.resultado.cuadernillo = c._id;
+  tr.resultado.texto = `Cubre el ${pct} % de los aprendizajes del DCP.`;
+}
+
+// ── 6. Libre ──────────────────────────────────────────────────────────────────────────────────
+async function libre(ctx) {
+  ctx.paso('Leer los archivos');
+  const fuentes = await textoFuentes(ctx, 40000);
+  ctx.paso('Pedir a la IA');
+  const r = await ctx.iaTexto([{ role: 'system', content: 'Sos un asistente para docentes de escuelas técnicas de Mendoza. Escribí en español rioplatense, claro.' + ctx.extra },
+    { role: 'user', content: `${ctx.tarea.prompt || 'Resumí estos archivos.'}\n\n${fuentes || '(sin archivos)'}` }]);
+  ctx.trabajo.resultado.texto = String(r).slice(0, 60000);
+}
+
+module.exports = { imagenes, capturas, cuadernillo, ejercicios, control_dcp: controlDcp, libre, Parar, textoDcp, textoFuentes, conImagenesDelBanco };

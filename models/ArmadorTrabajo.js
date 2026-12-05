@@ -1,0 +1,29 @@
+// Armador IA: una corrida de una tarea sobre unos archivos. La toma la cola (services/armador/cola).
+const mongoose = require('mongoose');
+const { Schema } = mongoose;
+
+const trabajoSchema = new Schema({
+  tarea:     { type: Schema.Types.ObjectId, ref: 'ArmadorTarea', required: true },
+  tareaFoto: { type: Schema.Types.Mixed, default: {} },       // nombre, tipo, modelo y conexión al lanzar
+  fuentes:   [{ fuente: { type: Schema.Types.ObjectId, ref: 'ArmadorFuente' }, nombre: String, desde: Number, hasta: Number, _id: false }],
+  destino:   { school: { type: Schema.Types.ObjectId, ref: 'School', default: null }, planMateria: { type: String, default: '' },
+               cuadernillo: { type: Schema.Types.ObjectId, ref: 'Cuadernillo', default: null } },
+  parametros: { type: Schema.Types.Mixed, default: {} },
+  estado:    { type: String, enum: ['cola', 'corriendo', 'listo', 'error', 'cancelado'], default: 'cola' },
+  cancelar:  { type: Boolean, default: false },
+  pasos:     [{ texto: String, estado: { type: String, enum: ['hecho', 'actual', 'pendiente', 'error'], default: 'pendiente' }, _id: false }],
+  avance:    { type: Number, default: 0 },
+  tokensEntrada: { type: Number, default: 0 },
+  tokensSalida:  { type: Number, default: 0 },
+  costo:     { type: Number, default: 0 },
+  resultado: { cuadernillo: { type: Schema.Types.ObjectId, ref: 'Cuadernillo', default: null },
+               imagenes: [{ type: Schema.Types.ObjectId, ref: 'BancoImagen' }], texto: { type: String, default: '' },
+               informe: { type: Schema.Types.Mixed, default: null } },
+  error:     { type: String, default: '' },
+  lanzadoPor: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  inicio:    { type: Date, default: null },
+  fin:       { type: Date, default: null },
+}, { timestamps: true, minimize: false });
+
+trabajoSchema.index({ estado: 1, createdAt: 1 });
+module.exports = mongoose.model('ArmadorTrabajo', trabajoSchema);

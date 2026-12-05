@@ -56,6 +56,9 @@ const RUTAS = [
   // declarada en ningún lado no la extraña nadie, y esa es exactamente la forma en que se
   // pierde una: no da error, deja de contarse.
   { id: 'derivados', label: 'Vistas previas convertidas (cache)', dir: path.join(__dirname, '../archivos/derivados') },
+  // Libros y apuntes que el superadmin sube al Armador IA (specs/armador-ia.spec.md). Fuera de
+  // /public a propósito: pueden tener derechos de autor y no tienen que bajarse por URL.
+  { id: 'armador',   label: 'Archivos de trabajo del Armador IA', dir: path.join(__dirname, '../archivos/armador') },
 ];
 
 // 5 minutos, no 60 segundos: como el refresco ya no se paga dentro del request, el TTL solo

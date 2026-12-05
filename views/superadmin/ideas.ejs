@@ -160,7 +160,7 @@
         <% if (!datos.cuadernillos.length) { %><p style="font-size:13px;color:var(--text-secondary);margin:0 0 8px">Todavía no hay cuadernillos. Importá el archivo .json que te entrega Claude.</p><% } %>
         <% datos.cuadernillos.forEach(c => { %>
           <div class="cu-fila" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;padding:6px 0;border-bottom:1px solid var(--border)">
-            <b style="flex:1 1 220px"><%= c.titulo %><% if (c.planMateria) { %><span style="display:block;font-weight:400;font-size:12px;color:var(--text-secondary)"><%= c.planMateria %></span><% } %></b><span class="ia-chip"><%= c.capitulos %> capítulos</span><span class="ia-chip"><%= c.copias %> copias · <%= c.publicados %> publicadas</span>
+            <b style="flex:1 1 220px"><%= c.titulo %><% if (c.planMateria) { %><span style="display:block;font-weight:400;font-size:12px;color:var(--text-secondary)"><%= c.planMateria %></span><% } %></b><% if (c.revision) { %><a class="ia-chip generada" href="/superadmin/armador#biblioteca" title="Lo armó el Armador IA: los docentes no lo ven hasta que lo pases a la biblioteca">En revisión</a><% } %><span class="ia-chip"><%= c.capitulos %> capítulos</span><span class="ia-chip"><%= c.copias %> copias · <%= c.publicados %> publicadas</span>
             <label style="font-size:12px">Materias: <input class="ia-in cu-clave" data-id="<%= c.id %>" value="<%= c.materiaClave %>" style="width:220px"></label>
             <a class="btn" href="/superadmin/ideas/cuadernillos/<%= c.id %>/ver" target="_blank" rel="noopener">Ver</a>
             <button class="btn cu-borrar" type="button" data-id="<%= c.id %>" data-titulo="<%= c.titulo %>">Quitar</button>

@@ -58,7 +58,7 @@ router.get('/', async (req, res) => {
         E.herramientas(),
       ]);
       // Cuadernillos de la biblioteca (specs/cuadernillo-ia.spec.md) y cuántas copias hicieron los docentes.
-      const biblioteca = await Cuadernillo.find({ school: sid, course: null }).select('titulo materiaClave planMateria plantilla piezas.capitulos createdAt').sort({ createdAt: -1 }).lean();
+      const biblioteca = await Cuadernillo.find({ school: sid, course: null }).select('titulo estado materiaClave planMateria plantilla piezas.capitulos createdAt').sort({ createdAt: -1 }).lean();
       const copias = await Cuadernillo.aggregate([{ $match: { school: sid, base: { $in: biblioteca.map(b => b._id) } } }, { $group: { _id: '$base', n: { $sum: 1 }, publicados: { $sum: { $cond: [{ $eq: ['$estado', 'publicado'] }, 1, 0] } } } }]);
       const nCopias = new Map(copias.map(c => [String(c._id), c]));
       plan = armarPlan(escuela, biblioteca, nCopias, curriculares);
@@ -71,7 +71,7 @@ router.get('/', async (req, res) => {
         d.n += p.n; d.creadas += p.creadas; d.descartadas += p.descartadas; d.costo += p.costo; d.tipos[p._id.tipo] = p.n; d.temas.push(...p.temas);
         docentes.set(k, d);
       }
-      datos = { plan, cuadernillos: biblioteca.map(b => ({ id: String(b._id), titulo: b.titulo, materiaClave: b.materiaClave, planMateria: b.planMateria ? (PLAN.MATERIAS[b.planMateria] || {}).nombre || '' : '', plantilla: b.plantilla, capitulos: (b.piezas.capitulos || []).length, fecha: b.createdAt, copias: (nCopias.get(String(b._id)) || {}).n || 0, publicados: (nCopias.get(String(b._id)) || {}).publicados || 0 })),
+      datos = { plan, cuadernillos: biblioteca.map(b => ({ id: String(b._id), titulo: b.titulo, revision: b.estado === 'revision', materiaClave: b.materiaClave, planMateria: b.planMateria ? (PLAN.MATERIAS[b.planMateria] || {}).nombre || '' : '', plantilla: b.plantilla, capitulos: (b.piezas.capitulos || []).length, fecha: b.createdAt, copias: (nCopias.get(String(b._id)) || {}).n || 0, publicados: (nCopias.get(String(b._id)) || {}).publicados || 0 })),
         cuadernilloActivo: !!(escuela.modules && escuela.modules.ideas && escuela.modules.ideas.cuadernillo), pedidos, docentes: [...docentes.values()].sort((a, b) => b.n - a.n), consumo, topes: I.topes(escuela), estados, curriculares, herramientas,
         docentesActivos: docentes.size, convertidas: pedidos.length ? Math.round(100 * pedidos.filter(p => p.estado === 'creada').length / pedidos.length) : 0 };
     }
@@ -168,9 +168,11 @@ function armarPlan(escuela, biblioteca, nCopias, curriculares) {
     const S = PLAN.SECTORES[sid];
     const dcp = curriculares.find(d => sinTilde(d.orientacion + ' ' + d.nombre).includes(S.claveDcp));
     const materias = S.materias.map(m => {
-      const libs = porMateria.get(m.id) || [];
+      // Lo que armó el Armador IA y está en revisión cuenta como «en preparación» (los docentes no lo ven).
+      const todos = porMateria.get(m.id) || [];
+      const libs = todos.filter(b => b.estado !== 'revision');
       const copias = libs.reduce((a, b) => a + ((nCopias.get(String(b._id)) || {}).n || 0), 0);
-      const estado = libs.length ? 'biblioteca' : preparando.has(m.id) ? 'preparando' : 'pendiente';
+      const estado = libs.length ? 'biblioteca' : (preparando.has(m.id) || todos.length) ? 'preparando' : 'pendiente';
       return { ...m, campoNombre: PLAN.CAMPOS[m.campo], estado, copias, cuadernillos: libs.map(b => ({ id: String(b._id), titulo: b.titulo })) };
     });
     const c = { materias: materias.length, biblioteca: materias.filter(m => m.estado === 'biblioteca').length, preparando: materias.filter(m => m.estado === 'preparando').length };

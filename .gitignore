@@ -14,6 +14,8 @@ archivos/soe/
 # Cache de vistas previas del corrector de entregas (PDF de Office, DXF de planos). Se
 # regenera del original y son derivados de entregas de menores: el repo es PUBLICO.
 archivos/derivados/
+# Libros y apuntes que el superadmin sube al Armador IA (pueden tener derechos de autor).
+archivos/armador/
 sin-commitear/
 backups/
 maintenance.json

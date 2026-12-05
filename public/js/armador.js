@@ -1,0 +1,411 @@
+// Armador IA (superadmin) — specs/armador-ia.spec.md. Todo se pinta con textContent.
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var D = null, TAB = (location.hash || '#tareas').slice(1), POLL = null;
+
+  var TIPOS = {
+    imagenes:    { t: 'Extraer imágenes', d: 'Saca las figuras de libros PDF, descarta adornos y las etiqueta.', icono: 'image_search', c: '#0b8043', vision: true, fuentes: true },
+    capturas:    { t: 'Guardar capturas', d: 'Mira cada página y recorta lo importante (tablas, esquemas, resúmenes).', icono: 'screenshot_region', c: '#e8710a', vision: true, fuentes: true },
+    cuadernillo: { t: 'Armar cuadernillo', d: 'Escribe un cuadernillo según el DCP de una materia, con ejercicios y respuestas.', icono: 'auto_stories', c: '#1a73e8' },
+    ejercicios:  { t: 'Ejercicios desde un documento', d: 'Agrega ejercicios a un cuadernillo a partir de un apunte o examen.', icono: 'edit_square', c: '#7c3aed', fuentes: true },
+    control_dcp: { t: 'Control contra el DCP', d: 'Revisa qué aprendizajes del DCP cubre un cuadernillo y qué falta.', icono: 'fact_check', c: '#188038' },
+    libre:       { t: 'Libre', d: 'Tu prompt sobre los archivos que elijas. Devuelve texto.', icono: 'chat', c: '#5f6368', fuentes: true },
+  };
+  var PROMPTS = {
+    imagenes: 'Priorizá esquemas técnicos, herramientas, instrumentos y procesos. Etiquetá con la materia probable (ej.: "medición y control", "electrotecnia").',
+    capturas: 'Guardá tablas de valores, cuadros resumen, esquemas rotulados y ejemplos resueltos. No guardes páginas de solo texto.',
+    cuadernillo: 'Lenguaje cercano para chicos de 14 a 17 años. Ejemplos de obras, talleres y máquinas reales de Mendoza. Unidades del SI.',
+    ejercicios: 'Variá la dificultad: empezá fácil y terminá con un caso práctico.',
+    control_dcp: 'Sé estricto: «cubierto» solo si el cuadernillo lo explica y lo ejercita.',
+    libre: 'Resumí cada archivo en 10 puntos y proponé 3 actividades para el aula.',
+  };
+  var EJ = { vf: 'Verdadero o falso', completar: 'Completar', multiple: 'Opción múltiple', unir: 'Unir con flechas', caso: 'Caso práctico', esquema: 'Rotular esquema', ordenar: 'Ordenar pasos', codigo: 'Código', desarrollo: 'Desarrollo' };
+  var ESTADOS = { cola: ['En cola', 'am'], corriendo: ['Trabajando', 'az'], listo: ['Listo', 'ok'], error: ['Error', 'no'], cancelado: ['Cancelado', ''] };
+
+  // ── Utilidades ──
+  function el(tag, a, hijos) {
+    var e = document.createElement(tag);
+    Object.keys(a || {}).forEach(function (k) {
+      var v = a[k];
+      if (v == null || v === false) return;
+      if (k === 'text') e.textContent = v; else if (k === 'class') e.className = v; else if (k.slice(0, 2) === 'on') e[k] = v; else if (k === 'value') e.value = v; else if (k === 'checked' || k === 'disabled' || k === 'selected') e[k] = !!v; else e.setAttribute(k, v === true ? '' : v);
+    });
+    (hijos || []).forEach(function (h) { if (h != null && h !== false) e.appendChild(typeof h === 'string' ? document.createTextNode(h) : h); });
+    return e;
+  }
+  var ic = function (n) { return el('span', { class: 'material-symbols-outlined', text: n }); };
+  function btn(texto, icono, fn, cls) { return el('button', { type: 'button', class: 'ar-btn ' + (cls || ''), onclick: fn }, [icono ? ic(icono) : null, texto]); }
+  function chip(t, cls) { return el('span', { class: 'ar-chip ' + (cls || ''), text: t }); }
+  async function api(url, body, form) {
+    var o = body === undefined ? {} : { method: 'POST', headers: form ? {} : { 'Content-Type': 'application/json' }, body: form ? body : JSON.stringify(body) };
+    var r = await fetch(url, Object.assign({ credentials: 'same-origin' }, o));
+    var d = {}; try { d = await r.json(); } catch (e) { /* sin cuerpo */ }
+    if (!r.ok) throw new Error(d.error || 'Error ' + r.status);
+    return d;
+  }
+  function toast(t) { var x = $('arToast'); x.textContent = t; x.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { x.hidden = true; }, 3200); }
+  var usd = function (n) { return 'US$ ' + (Number(n) || 0).toFixed(n && n < 0.1 ? 4 : 2); };
+  var peso = function (b) { return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB'; };
+  var fecha = function (f) { return f ? Fecha.diaMesHora(f) : ''; };   // public/js/fecha.js (hora de Mendoza)
+  function dialogo(titulo, cuerpo, pie) {
+    $('arDlgTit').textContent = titulo;
+    var c = $('arDlgCuerpo'); c.textContent = '';
+    c.appendChild(cuerpo);
+    if (pie) c.appendChild(el('div', { class: 'ar-pie' }, pie));
+    $('arDlg').hidden = false;
+  }
+  var cerrar = function () { $('arDlg').hidden = true; };
+  $('arDlgX').onclick = cerrar;
+  $('arDlg').onclick = function (ev) { if (ev.target === $('arDlg')) cerrar(); };
+  function campo(etiqueta, input, ayuda) { return el('label', {}, [etiqueta, input, ayuda ? el('small', { class: 'ar-ayuda', text: ayuda }) : null]); }
+  function select(opciones, valor) { var s = el('select', { class: 'ar-in' }); opciones.forEach(function (o) { s.appendChild(el('option', { value: o[0], text: o[1], selected: String(o[0]) === String(valor) })); }); return s; }
+  var conexion = function (id) { return D.conexiones.filter(function (c) { return c.id === id; })[0]; };
+
+  // ── Carga ──
+  async function cargar() {
+    var primera = !D;
+    D = await api('/superadmin/armador/datos');
+    // El banco tiene su propia búsqueda: no se repinta solo (se perdería lo que se está escribiendo).
+    kpis(); avisos(); if (primera || TAB !== 'banco') pintar();
+    var activos = D.trabajos.some(function (t) { return t.estado === 'cola' || t.estado === 'corriendo'; });
+    clearTimeout(POLL);
+    if (activos) POLL = setTimeout(function () { cargar().catch(function () {}); }, 4000);
+  }
+  function kpis() {
+    var k = $('arKpis'); k.textContent = '';
+    var ok = D.conexiones.filter(function (c) { return c.probadoOk; }).length;
+    [[ok + '/' + D.conexiones.length, 'conexiones probadas'], [D.tareas.length, 'tareas'], [D.banco, 'imágenes en el banco'], [usd(D.gastoMes), 'gastado este mes']].forEach(function (x) {
+      k.appendChild(el('div', { class: 'ar-k' }, [el('b', { text: String(x[0]) }), el('span', { text: x[1] })]));
+    });
+  }
+  function avisos() {
+    var a = $('arAvisos'); a.textContent = '';
+    if (!D.conexiones.length) a.appendChild(el('div', { class: 'az' }, [ic('info'), el('span', { text: 'Primer paso: en «Conexiones» cargá la clave de tu proveedor de IA (DeepSeek, OpenAI, Claude, Gemini u otro compatible). La clave se guarda cifrada y nunca se vuelve a mostrar.' })]));
+    var h = D.herramientas || {};
+    if (h.pdftoppm === false || h.pdfimages === false) a.appendChild(el('div', { class: 'am' }, [ic('warning'), el('span', { text: 'Faltan las herramientas de PDF en el servidor (poppler-utils). Sin ellas no se pueden leer páginas ni extraer imágenes de los libros.' })]));
+  }
+  function pintar() {
+    document.querySelectorAll('#arTabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === TAB); });
+    var p = $('arPanel'); p.textContent = '';
+    ({ tareas: tabTareas, trabajos: tabTrabajos, fuentes: tabFuentes, banco: tabBanco, biblioteca: tabBiblioteca, conexiones: tabConexiones }[TAB] || tabTareas)(p);
+  }
+  // Al cambiar de pestaña se pinta enseguida y se trae lo último del servidor (un trabajo pudo terminar).
+  document.querySelectorAll('#arTabs button').forEach(function (b) { b.onclick = function () { TAB = b.dataset.tab; history.replaceState(null, '', '#' + TAB); pintar(); cargar().catch(function () {}); }; });
+
+  // ── Tareas ──
+  function tabTareas(p) {
+    p.appendChild(el('div', { class: 'ar-barra' }, [el('p', { text: 'Cada tarea es un modelo de la IA con un trabajo fijo y tus indicaciones. Por ejemplo: «un modelo de visión que saque y etiquete las imágenes de los libros» u «otro que arme el cuadernillo según el DCP».' }),
+      btn('Nueva tarea', 'add', function () { editarTarea(null); }, 'pri')]));
+    if (!D.tareas.length) return p.appendChild(el('div', { class: 'ar-vacio', text: D.conexiones.length ? 'Todavía no hay tareas. Creá la primera.' : 'Primero cargá una conexión con tu clave.' }));
+    var g = el('div', { class: 'ar-grid' });
+    D.tareas.forEach(function (t) {
+      var T = TIPOS[t.tipo] || TIPOS.libre, c = conexion(t.conexion);
+      g.appendChild(el('div', { class: 'ar-card' }, [
+        el('h4', {}, [el('span', { class: 'ar-ic', style: 'background:' + T.c }, [ic(T.icono)]), el('span', { text: t.nombre })]),
+        el('div', { class: 'ar-meta' }, [chip(T.t, 'az'), chip(t.modelo), c ? el('span', { text: c.nombre }) : chip('sin conexión', 'no'), t.activa ? null : chip('pausada', 'am')]),
+        t.prompt ? el('div', { class: 'ar-prompt', text: t.prompt }) : null,
+        el('div', { class: 'ar-meta', text: 'Tope por trabajo: ' + usd(t.topeUsd) + (t.precioEntrada ? ' · ' + t.precioEntrada + ' / ' + t.precioSalida + ' US$ por millón' : ' · sin precios cargados') }),
+        el('div', { class: 'ar-acc' }, [btn('Lanzar', 'play_arrow', function () { lanzar(t); }, 'pri peq'), btn('Editar', 'edit', function () { editarTarea(t); }, 'peq'),
+          btn('Borrar', 'delete', async function (ev) { var b = ev.currentTarget; if (!b.dataset.ok) { b.dataset.ok = 1; b.lastChild.textContent = '¿Seguro?'; return; } await api('/superadmin/armador/tareas/' + t.id + '/borrar', {}); cargar(); }, 'peq rojo')]),
+      ]));
+    });
+    p.appendChild(g);
+  }
+
+  function editarTarea(t) {
+    if (!D.conexiones.length) { TAB = 'conexiones'; pintar(); return toast('Primero cargá una conexión.'); }
+    t = t || { tipo: 'imagenes', conexion: D.conexiones[0].id, temperatura: 0.4, maxTokens: 6000, topeUsd: 1, activa: true, precioEntrada: 0, precioSalida: 0 };
+    var tipo = t.tipo, f = el('div', { class: 'ar-form' });
+    var nombre = el('input', { class: 'ar-in', value: t.nombre || '', placeholder: 'Ej.: Etiquetador de imágenes', maxlength: 80 });
+    var tipos = el('div', { class: 'ar-tipos' });
+    var prompt = el('textarea', { class: 'ar-in', maxlength: 6000, placeholder: PROMPTS[tipo] });
+    prompt.value = t.prompt || '';
+    function pintarTipos() {
+      tipos.textContent = '';
+      Object.keys(TIPOS).forEach(function (k) {
+        var T = TIPOS[k];
+        tipos.appendChild(el('button', { type: 'button', class: 'ar-tipo' + (k === tipo ? ' on' : ''), onclick: function () { tipo = k; prompt.placeholder = PROMPTS[k]; pintarTipos(); avisoVision(); } },
+          [el('span', { class: 'ar-ic', style: 'background:' + T.c }, [ic(T.icono)]), el('div', {}, [el('b', { text: T.t }), el('small', { text: T.d })])]));
+      });
+    }
+    var con = select(D.conexiones.map(function (c) { return [c.id, c.nombre]; }), t.conexion);
+    var mod = el('select', { class: 'ar-in' }), modMano = el('input', { class: 'ar-in', placeholder: 'o escribí el id del modelo', value: '' });
+    var avis = el('div', { class: 'ar-ayuda' });
+    function pintarModelos() {
+      mod.textContent = '';
+      var c = conexion(con.value), lista = c ? c.modelos : [];
+      if (!lista.length) mod.appendChild(el('option', { value: '', text: '(traé los modelos en «Conexiones» o escribilo abajo)' }));
+      lista.forEach(function (m) { mod.appendChild(el('option', { value: m.id, text: m.id + (m.vision ? '  · ve imágenes' : ''), selected: m.id === t.modelo })); });
+      if (t.modelo && !lista.some(function (m) { return m.id === t.modelo; })) modMano.value = t.modelo;
+      avisoVision();
+    }
+    function avisoVision() {
+      var c = conexion(con.value), id = modMano.value.trim() || mod.value;
+      var m = c && c.modelos.filter(function (x) { return x.id === id; })[0];
+      avis.textContent = TIPOS[tipo].vision && m && !m.vision ? '⚠ Esta tarea necesita un modelo que vea imágenes, y este no está marcado así (lo podés marcar en «Conexiones»).' : '';
+    }
+    con.onchange = pintarModelos; mod.onchange = avisoVision; modMano.oninput = avisoVision;
+    var temp = el('input', { class: 'ar-in', type: 'number', step: '0.1', min: 0, max: 2, value: t.temperatura });
+    var mt = el('input', { class: 'ar-in', type: 'number', step: '500', min: 256, max: 64000, value: t.maxTokens });
+    var pe = el('input', { class: 'ar-in', type: 'number', step: '0.01', min: 0, value: t.precioEntrada });
+    var ps = el('input', { class: 'ar-in', type: 'number', step: '0.01', min: 0, value: t.precioSalida });
+    var tope = el('input', { class: 'ar-in', type: 'number', step: '0.5', min: 0, max: 100, value: t.topeUsd });
+    var activa = el('input', { type: 'checkbox', checked: t.activa });
+    var err = el('div', { class: 'ar-err' });
+    pintarTipos(); pintarModelos();
+    [campo('Nombre', nombre), el('div', {}, [el('div', { class: 'ar-ayuda', text: '¿Qué hace?', style: 'margin:0 0 6px' }), tipos]),
+      el('div', { class: 'fila' }, [campo('Conexión', con), campo('Modelo', mod)]), modMano, avis,
+      campo('Indicaciones (prompt)', prompt, 'Se suman a las reglas fijas de la tarea (formato, contrato del cuadernillo, sin datos de alumnos): no las reemplazan.'),
+      el('div', { class: 'fila' }, [campo('Temperatura', temp), campo('Máx. tokens por respuesta', mt), campo('US$ por millón (entrada)', pe), campo('US$ por millón (salida)', ps), campo('Tope por trabajo (US$)', tope)]),
+      el('label', { class: 'chk' }, [activa, 'Activa']), err].forEach(function (x) { f.appendChild(x); });
+    dialogo(t.id ? 'Editar tarea' : 'Nueva tarea', f, [btn('Cancelar', null, cerrar), btn('Guardar', 'save', async function () {
+      try {
+        await api('/superadmin/armador/tareas', { id: t.id, nombre: nombre.value, tipo: tipo, conexion: con.value, modelo: modMano.value.trim() || mod.value, prompt: prompt.value,
+          temperatura: temp.value, maxTokens: mt.value, precioEntrada: pe.value, precioSalida: ps.value, topeUsd: tope.value, activa: activa.checked });
+        cerrar(); toast('Tarea guardada.'); cargar();
+      } catch (e) { err.textContent = e.message; }
+    }, 'pri')]);
+  }
+
+  // ── Lanzar un trabajo ──
+  function lanzar(t) {
+    var T = TIPOS[t.tipo], f = el('div', { class: 'ar-form' }), sel = {};
+    f.appendChild(el('div', { class: 'ar-meta' }, [chip(T.t, 'az'), chip(t.modelo), el('span', { text: 'Tope: ' + usd(t.topeUsd) })]));
+    if (T.fuentes || t.tipo === 'cuadernillo') {
+      var caja = el('div', { class: 'ar-fuentes-sel' });
+      var aptas = D.fuentes.filter(function (x) { return !T.vision || x.tipo === 'pdf' || (t.tipo === 'imagenes' && x.tipo === 'imagen'); });
+      if (!aptas.length) caja.appendChild(el('div', { class: 'ar-ayuda', text: 'No hay archivos subidos' + (T.vision ? ' en PDF' : '') + '. Subilos en «Archivos de trabajo».' }));
+      aptas.forEach(function (x) {
+        var chk = el('input', { type: 'checkbox' }), d = el('input', { class: 'ar-in', type: 'number', min: 1, max: x.paginas || 1, value: 1 }), h = el('input', { class: 'ar-in', type: 'number', min: 1, max: x.paginas || 1, value: x.paginas || 1 });
+        sel[x.id] = { chk: chk, d: d, h: h };
+        caja.appendChild(el('label', { class: 'f' }, [chk, el('span', { text: x.nombre }), x.paginas ? el('small', { text: 'págs.' }) : null, x.paginas ? d : null, x.paginas ? el('small', { text: 'a' }) : null, x.paginas ? h : null]));
+      });
+      f.appendChild(campo(t.tipo === 'cuadernillo' ? 'Archivos de apoyo (opcional)' : 'Archivos', caja, T.vision ? 'Conviene elegir un rango de páginas: cada página se manda como imagen y cuesta.' : ''));
+    }
+    var P = {}, escuela, materia, cuad;
+    if (t.tipo === 'cuadernillo') {
+      escuela = select(D.escuelas.map(function (e) { return [e.id, e.nombre]; }));
+      materia = el('select', { class: 'ar-in' });
+      var pintarMaterias = function () {
+        materia.textContent = '';
+        var e = D.escuelas.filter(function (x) { return x.id === escuela.value; })[0], sect = e && e.sectores.length ? e.sectores : D.plan.map(function (s) { return s.id; });
+        D.plan.filter(function (s) { return sect.indexOf(s.id) >= 0; }).forEach(function (s) {
+          var g = el('optgroup', { label: s.nombre });
+          s.materias.forEach(function (m) { g.appendChild(el('option', { value: m.id, text: m.anio + '.° · ' + m.nombre })); });
+          materia.appendChild(g);
+        });
+      };
+      escuela.onchange = pintarMaterias; pintarMaterias();
+      P.paginas = el('input', { class: 'ar-in', type: 'number', min: 8, max: 40, value: 20 });
+      P.enfoque = select([['equilibrado', 'Equilibrado'], ['teoria', 'Más teoría'], ['practica', 'Más práctica']]);
+      P.plantilla = select([['revista', 'Revista'], ['simple', 'Simple'], ['tecnica', 'Técnico']]);
+      P.ejes = el('textarea', { class: 'ar-in', placeholder: 'Opcional: temas o ejes a cubrir. Si lo dejás vacío, se guía por el DCP.', style: 'min-height:60px' });
+      P.observaciones = el('textarea', { class: 'ar-in', placeholder: 'Opcional: algo más que tenga que saber (nivel del grupo, recursos del taller…)', style: 'min-height:60px' });
+      [el('div', { class: 'fila' }, [campo('Escuela', escuela), campo('Materia del plan', materia)]), el('div', { class: 'fila' }, [campo('Páginas', P.paginas), campo('Enfoque', P.enfoque), campo('Diseño', P.plantilla)]),
+        campo('Ejes', P.ejes), campo('Observaciones', P.observaciones),
+        el('div', { class: 'ar-ayuda', text: 'Queda como borrador «en revisión» en la pestaña Cuadernillos: lo revisás, lo corregís y lo pasás a la biblioteca para que lo vean los docentes.' })].forEach(function (x) { f.appendChild(x); });
+    }
+    if (t.tipo === 'ejercicios' || t.tipo === 'control_dcp') {
+      cuad = select(D.cuadernillos.map(function (c) { return [c.id, c.titulo + (c.materia ? ' · ' + c.materia : '') + (c.estado === 'revision' ? ' (en revisión)' : '')]; }));
+      f.appendChild(campo('Cuadernillo', cuad, t.tipo === 'ejercicios' ? 'Se agrega una actividad al final de cada capítulo. Se puede deshacer desde el editor.' : 'El resultado queda guardado en el cuadernillo.'));
+    }
+    if (t.tipo === 'ejercicios') {
+      P.tipos = {};
+      var cj = el('div', { class: 'ar-meta' });
+      Object.keys(EJ).forEach(function (k) { var c = el('input', { type: 'checkbox', checked: ['vf', 'multiple', 'completar', 'caso'].indexOf(k) >= 0 }); P.tipos[k] = c; cj.appendChild(el('label', { class: 'chk' }, [c, EJ[k]])); });
+      P.cantidad = el('input', { class: 'ar-in', type: 'number', min: 2, max: 40, value: 12 });
+      f.appendChild(campo('Tipos de ejercicio', cj)); f.appendChild(campo('Ítems en total (aprox.)', P.cantidad));
+    }
+    if (t.tipo === 'imagenes' || t.tipo === 'capturas') {
+      P.cantidad = el('input', { class: 'ar-in', type: 'number', min: 1, max: t.tipo === 'imagenes' ? 150 : 120, value: t.tipo === 'imagenes' ? 40 : 30 });
+      f.appendChild(campo('Máximo de ' + (t.tipo === 'imagenes' ? 'imágenes' : 'capturas') + ' a guardar', P.cantidad));
+      f.appendChild(el('div', { class: 'ar-ayuda', text: 'Las imágenes salen de libros con derechos de autor: cada una guarda de qué libro y página salió, y al usarla en un cuadernillo se agrega la fuente al epígrafe. Usalas solo con fines educativos dentro de la escuela.' }));
+    }
+    var err = el('div', { class: 'ar-err' }); f.appendChild(err);
+    dialogo('Lanzar: ' + t.nombre, f, [btn('Cancelar', null, cerrar), btn('Lanzar', 'play_arrow', async function (ev) {
+      var b = ev.currentTarget; b.disabled = true;
+      try {
+        var fuentes = Object.keys(sel).filter(function (k) { return sel[k].chk.checked; }).map(function (k) { return { id: k, desde: sel[k].d.value, hasta: sel[k].h.value }; });
+        var par = {};
+        ['paginas', 'enfoque', 'plantilla', 'ejes', 'observaciones', 'cantidad'].forEach(function (k) { if (P[k]) par[k] = P[k].value; });
+        if (P.tipos) par.tipos = Object.keys(P.tipos).filter(function (k) { return P.tipos[k].checked; });
+        await api('/superadmin/armador/trabajos', { tarea: t.id, fuentes: fuentes, parametros: par,
+          destino: { school: escuela ? escuela.value : (cuad ? (D.cuadernillos.filter(function (c) { return c.id === cuad.value; })[0] || {}).school : null), planMateria: materia ? materia.value : '', cuadernillo: cuad ? cuad.value : null } });
+        cerrar(); toast('Trabajo en marcha.'); TAB = 'trabajos'; history.replaceState(null, '', '#trabajos'); cargar();
+      } catch (e) { err.textContent = e.message; b.disabled = false; }
+    }, 'pri')]);
+  }
+
+  // ── Trabajos ──
+  function tabTrabajos(p) {
+    p.appendChild(el('div', { class: 'ar-barra' }, [el('p', { text: 'Los trabajos corren en el servidor de a uno. Podés cerrar esta página: siguen solos.' }), btn('Actualizar', 'refresh', cargar, 'peq')]));
+    if (!D.trabajos.length) return p.appendChild(el('div', { class: 'ar-vacio', text: 'Todavía no se lanzó ningún trabajo. Andá a «Tareas» y tocá «Lanzar».' }));
+    var tb = el('tbody');
+    D.trabajos.forEach(function (t) {
+      var E = ESTADOS[t.estado] || ['?', ''], T = TIPOS[t.tarea.tipo] || TIPOS.libre;
+      tb.appendChild(el('tr', { style: 'cursor:pointer', onclick: function () { detalle(t.id); } }, [
+        el('td', { text: fecha(t.creado) }),
+        el('td', {}, [el('b', { text: t.tarea.nombre }), el('div', { class: 'ar-meta' }, [chip(T.t), el('span', { text: t.tarea.modelo })])]),
+        el('td', { text: t.fuentes.map(function (f) { return f.nombre; }).join(', ') || '—', style: 'max-width:240px' }),
+        el('td', {}, [chip(E[0], E[1]), t.estado === 'corriendo' ? el('div', { class: 'ar-prog', style: 'margin-top:6px' }, [el('i', { style: 'width:' + t.avance + '%' })]) : null]),
+        el('td', { text: t.error || t.resultado.texto || '', style: 'font-size:12.5px;max-width:280px' }),
+        el('td', { text: usd(t.costo), style: 'white-space:nowrap' }),
+      ]));
+    });
+    p.appendChild(el('div', { class: 'ar-scroll' }, [el('table', { class: 'ar-tabla' }, [el('thead', {}, [el('tr', {}, ['Cuándo', 'Tarea', 'Archivos', 'Estado', 'Resultado', 'Costo'].map(function (h) { return el('th', { text: h }); }))]), tb])]));
+  }
+  async function detalle(id) {
+    var d = await api('/superadmin/armador/trabajos/' + id), t = d.trabajo, E = ESTADOS[t.estado] || ['?', ''];
+    var c = el('div', { class: 'ar-form' });
+    c.appendChild(el('div', { class: 'ar-meta' }, [chip(E[0], E[1]), chip(t.tarea.modelo), el('span', { text: t.tarea.conexion + ' · ' + usd(t.costo) + ' · ' + fecha(t.creado) })]));
+    var ul = el('ul', { class: 'ar-pasos' });
+    var ICP = { hecho: 'check_circle', actual: 'progress_activity', error: 'error', pendiente: 'radio_button_unchecked' };
+    t.pasos.forEach(function (p) { ul.appendChild(el('li', { class: p.estado }, [ic(ICP[p.estado] || 'radio_button_unchecked'), p.texto])); });
+    c.appendChild(ul);
+    if (t.error) c.appendChild(el('div', { class: 'ar-err', text: t.error }));
+    if (t.resultado.texto) c.appendChild(el('div', { class: 'ar-res', text: t.resultado.texto }));
+    if (t.resultado.informe) {
+      var inf = t.resultado.informe, tb = el('tbody');
+      inf.items.forEach(function (x) { tb.appendChild(el('tr', {}, [el('td', {}, [chip({ cubierto: 'Cubierto', parcial: 'Parcial', falta: 'Falta' }[x.estado], { cubierto: 'ok', parcial: 'am', falta: 'no' }[x.estado])]), el('td', {}, [el('b', { text: x.aprendizaje }), el('div', { class: 'ar-meta', text: [x.eje, x.donde].filter(Boolean).join(' · ') })])])); });
+      c.appendChild(el('table', { class: 'ar-tabla ar-dcp' }, [tb]));
+      if (inf.sugerencias.length) c.appendChild(el('div', { class: 'ar-res', text: 'Sugerencias:\n• ' + inf.sugerencias.join('\n• ') }));
+    }
+    if (d.imagenes.length) { var g = el('div', { class: 'ar-banco' }); d.imagenes.forEach(function (i) { g.appendChild(tarjetaImagen(i)); }); c.appendChild(g); }
+    var pie = [];
+    if (t.resultado.cuadernillo) pie.push(el('a', { class: 'ar-btn pri', href: '/cuadernillos/' + t.resultado.cuadernillo, target: '_blank' }, [ic('edit'), 'Abrir el cuadernillo']));
+    if (t.estado === 'cola' || t.estado === 'corriendo') pie.push(btn('Cancelar trabajo', 'stop_circle', async function () { await api('/superadmin/armador/trabajos/' + id + '/cancelar', {}); cerrar(); toast('Se pidió cancelar.'); cargar(); }, 'rojo'));
+    pie.push(btn('Cerrar', null, cerrar));
+    dialogo(t.tarea.nombre, c, pie);
+  }
+
+  // ── Archivos de trabajo ──
+  function tabFuentes(p) {
+    var inp = el('input', { type: 'file', multiple: true, hidden: true, accept: '.pdf,.doc,.docx,.odt,.txt,.md,.png,.jpg,.jpeg,.webp,.xlsx,.pptx' });
+    var drop = el('div', { class: 'ar-drop' }, [ic('upload_file'), el('div', { text: 'Arrastrá acá libros, apuntes o exámenes (PDF, Word, imágenes, texto) o tocá para elegir. Hasta 200 MB cada uno.' })]);
+    async function subir(files) {
+      if (!files.length) return;
+      var fd = new FormData(); Array.prototype.forEach.call(files, function (f) { fd.append('archivos', f); });
+      drop.lastChild.textContent = 'Subiendo ' + files.length + ' archivo(s)…';
+      try { var r = await api('/superadmin/armador/fuentes', fd, true); toast(r.n + ' archivo(s) subidos.'); cargar(); } catch (e) { drop.lastChild.textContent = e.message; }
+    }
+    drop.onclick = function () { inp.click(); }; inp.onchange = function () { subir(inp.files); };
+    drop.ondragover = function (ev) { ev.preventDefault(); drop.classList.add('sobre'); }; drop.ondragleave = function () { drop.classList.remove('sobre'); };
+    drop.ondrop = function (ev) { ev.preventDefault(); drop.classList.remove('sobre'); subir(ev.dataTransfer.files); };
+    p.appendChild(drop); p.appendChild(inp);
+    p.appendChild(el('p', { class: 'ar-ayuda', text: 'Estos archivos quedan guardados fuera de la parte pública del servidor: no se pueden bajar por un enlace y no se comparten con las escuelas.' }));
+    if (!D.fuentes.length) return;
+    var tb = el('tbody');
+    D.fuentes.forEach(function (f) {
+      tb.appendChild(el('tr', {}, [el('td', {}, [el('b', { text: f.nombre })]), el('td', {}, [chip(f.tipo.toUpperCase())]), el('td', { text: f.paginas ? f.paginas + ' págs.' : '—' }), el('td', { text: peso(f.bytes) }), el('td', { text: fecha(f.creado) }),
+        el('td', {}, [btn('Borrar', 'delete', async function (ev) { var b = ev.currentTarget; if (!b.dataset.ok) { b.dataset.ok = 1; b.lastChild.textContent = '¿Seguro?'; return; } await api('/superadmin/armador/fuentes/' + f.id + '/borrar', {}); cargar(); }, 'peq rojo')])]));
+    });
+    p.appendChild(el('div', { class: 'ar-scroll' }, [el('table', { class: 'ar-tabla' }, [el('thead', {}, [el('tr', {}, ['Archivo', 'Tipo', 'Páginas', 'Tamaño', 'Subido', ''].map(function (h) { return el('th', { text: h }); }))]), tb])]));
+  }
+
+  // ── Banco de imágenes ──
+  function tarjetaImagen(i) {
+    return el('button', { type: 'button', class: 'ar-img', onclick: function () { editarImagen(i); } }, [el('img', { src: i.url, alt: i.titulo, loading: 'lazy' }),
+      el('div', {}, [el('b', { text: i.titulo || '(sin título)' }), el('small', { text: (i.fuente && i.fuente.nombre ? i.fuente.nombre + (i.fuente.pagina ? ' · p. ' + i.fuente.pagina : '') : i.tipo) })])]);
+  }
+  function tabBanco(p) {
+    var q = el('input', { class: 'ar-in', type: 'search', placeholder: 'Buscar por título o etiqueta…', style: 'max-width:340px' });
+    var g = el('div', { class: 'ar-banco' });
+    p.appendChild(el('div', { class: 'ar-barra' }, [q, el('p', { text: 'Los docentes las ven en el editor del cuadernillo, en «Agregar → Imagen guardada».' })]));
+    p.appendChild(g);
+    var tm = null;
+    async function buscar() {
+      var r = await api('/superadmin/armador/banco?q=' + encodeURIComponent(q.value.trim()));
+      g.textContent = '';
+      if (!r.imagenes.length) g.appendChild(el('div', { class: 'ar-vacio', style: 'grid-column:1/-1', text: q.value ? 'No hay imágenes con eso.' : 'El banco está vacío. Lanzá una tarea de «Extraer imágenes» o «Guardar capturas».' }));
+      r.imagenes.forEach(function (i) { g.appendChild(tarjetaImagen(i)); });
+    }
+    q.oninput = function () { clearTimeout(tm); tm = setTimeout(buscar, 300); };
+    buscar();
+  }
+  function editarImagen(i) {
+    var tit = el('input', { class: 'ar-in', value: i.titulo, maxlength: 140 }), des = el('textarea', { class: 'ar-in', style: 'min-height:60px', maxlength: 600 }), tags = el('input', { class: 'ar-in', value: (i.tags || []).join(', ') });
+    des.value = i.descripcion || '';
+    var err = el('div', { class: 'ar-err' });
+    var c = el('div', { class: 'ar-form' }, [el('img', { src: i.url, alt: '', style: 'max-width:100%;max-height:340px;object-fit:contain;background:#f8f9fa;border-radius:10px' }),
+      i.fuente && i.fuente.nombre ? el('div', { class: 'ar-meta', text: 'Fuente: ' + i.fuente.nombre + (i.fuente.pagina ? ', página ' + i.fuente.pagina : '') + ' · ' + i.ancho + '×' + i.alto + ' px' }) : null,
+      campo('Título', tit), campo('Descripción', des), campo('Etiquetas (separadas por coma)', tags), err]);
+    dialogo('Imagen del banco', c, [btn('Quitar del banco', 'delete', async function (ev) { var b = ev.currentTarget; if (!b.dataset.ok) { b.dataset.ok = 1; b.lastChild.textContent = '¿Seguro? (los cuadernillos que ya la usan la conservan)'; return; } await api('/superadmin/armador/banco/' + i.id + '/borrar', {}); cerrar(); cargar(); }, 'rojo'),
+      btn('Guardar', 'save', async function () { try { await api('/superadmin/armador/banco/' + i.id, { titulo: tit.value, descripcion: des.value, tags: tags.value }); cerrar(); toast('Guardado.'); pintar(); } catch (e) { err.textContent = e.message; } }, 'pri')]);
+  }
+
+  // ── Cuadernillos de la biblioteca ──
+  function tabBiblioteca(p) {
+    p.appendChild(el('div', { class: 'ar-barra' }, [el('p', { text: 'Lo que arma el Armador queda «en revisión»: los docentes todavía no lo ven. Abrilo, corregilo en el editor y pasalo a la biblioteca.' })]));
+    if (!D.cuadernillos.length) return p.appendChild(el('div', { class: 'ar-vacio', text: 'Todavía no hay cuadernillos en la biblioteca.' }));
+    var esc = {}; D.escuelas.forEach(function (e) { esc[e.id] = e.nombre; });
+    var tb = el('tbody');
+    D.cuadernillos.forEach(function (c) {
+      var rev = c.estado === 'revision';
+      tb.appendChild(el('tr', {}, [el('td', {}, [el('b', { text: c.titulo }), el('div', { class: 'ar-meta', text: [c.materia, esc[c.school]].filter(Boolean).join(' · ') })]),
+        el('td', {}, [chip(rev ? 'En revisión' : 'En la biblioteca', rev ? 'am' : 'ok')]),
+        el('td', { text: c.dcp == null ? '—' : c.dcp + ' % del DCP' }),
+        el('td', {}, [el('div', { class: 'ar-acc' }, [el('a', { class: 'ar-btn peq', href: '/cuadernillos/' + c.id, target: '_blank' }, [ic('edit'), 'Editar']), el('a', { class: 'ar-btn peq', href: '/cuadernillos/' + c.id + '/ver?clave=1', target: '_blank' }, [ic('visibility'), 'Ver']),
+          btn(rev ? 'Pasar a la biblioteca' : 'Volver a revisión', rev ? 'library_add_check' : 'undo', async function () { await api('/superadmin/armador/cuadernillos/' + c.id + '/estado', { estado: rev ? 'biblioteca' : 'revision' }); toast(rev ? 'Ya lo ven los docentes de la materia.' : 'Los docentes ya no lo ven.'); cargar(); }, rev ? 'pri peq' : 'peq')])])]));
+    });
+    p.appendChild(el('div', { class: 'ar-scroll' }, [el('table', { class: 'ar-tabla' }, [el('thead', {}, [el('tr', {}, ['Cuadernillo', 'Estado', 'Control DCP', ''].map(function (h) { return el('th', { text: h }); }))]), tb])]));
+  }
+
+  // ── Conexiones ──
+  function tabConexiones(p) {
+    p.appendChild(el('div', { class: 'ar-barra' }, [el('p', { text: 'Sirve cualquier proveedor con API compatible con OpenAI. Una conexión puede tener muchos modelos: cada tarea elige el suyo.' }), btn('Nueva conexión', 'add', function () { editarConexion(null); }, 'pri')]));
+    if (!D.conexiones.length) return p.appendChild(el('div', { class: 'ar-vacio', text: 'Todavía no hay conexiones.' }));
+    var g = el('div', { class: 'ar-grid' });
+    D.conexiones.forEach(function (c) {
+      var msg = el('div', { class: 'ar-meta', text: c.probadoEn ? (c.probadoOk ? '✓ ' : '✗ ') + (c.probadoMsg || '') + ' · ' + fecha(c.probadoEn) : 'Sin probar todavía.' });
+      var mods = el('div', { class: 'ar-meta' });
+      c.modelos.slice(0, 8).forEach(function (m) { mods.appendChild(chip(m.id + (m.vision ? ' 👁' : ''), m.vision ? 'az' : '')); });
+      if (c.modelos.length > 8) mods.appendChild(el('span', { text: '+' + (c.modelos.length - 8) + ' más' }));
+      g.appendChild(el('div', { class: 'ar-card' }, [
+        el('h4', {}, [el('span', { class: 'ar-ic', style: 'background:#202124' }, [ic('key')]), el('span', { text: c.nombre })]),
+        el('div', { class: 'ar-meta' }, [chip(D.proveedores[c.proveedor] ? D.proveedores[c.proveedor].nombre : c.proveedor), c.tieneClave ? chip('clave ••••' + c.claveFin, 'ok') : chip('sin clave', 'no')]),
+        el('div', { class: 'ar-meta', text: c.baseUrl }), mods.childNodes.length ? mods : el('div', { class: 'ar-meta', text: 'Sin modelos: tocá «Traer modelos».' }), msg,
+        el('div', { class: 'ar-acc' }, [
+          btn('Traer modelos', 'sync', async function (ev) { var b = ev.currentTarget; b.disabled = true; try { await api('/superadmin/armador/conexiones/' + c.id + '/modelos', {}); toast('Modelos actualizados.'); cargar(); } catch (e) { msg.textContent = '✗ ' + e.message; b.disabled = false; } }, 'peq'),
+          btn('Probar', 'bolt', async function (ev) { var b = ev.currentTarget; b.disabled = true; msg.textContent = 'Probando…'; try { var r = await api('/superadmin/armador/conexiones/' + c.id + '/probar', {}); toast(r.ok ? 'La conexión funciona.' : 'No funcionó: ' + r.mensaje); cargar(); } catch (e) { msg.textContent = '✗ ' + e.message; b.disabled = false; } }, 'peq'),
+          btn('Editar', 'edit', function () { editarConexion(c); }, 'peq'),
+          btn('Borrar', 'delete', async function (ev) { var b = ev.currentTarget; if (!b.dataset.ok) { b.dataset.ok = 1; b.lastChild.textContent = '¿Seguro?'; return; } try { await api('/superadmin/armador/conexiones/' + c.id + '/borrar', {}); cargar(); } catch (e) { msg.textContent = e.message; } }, 'peq rojo')]),
+      ]));
+    });
+    p.appendChild(g);
+  }
+  function editarConexion(c) {
+    c = c || { proveedor: 'deepseek', nombre: '', baseUrl: D.proveedores.deepseek.baseUrl, jsonNativo: true, modelos: [] };
+    var prov = select(Object.keys(D.proveedores).map(function (k) { return [k, D.proveedores[k].nombre]; }), c.proveedor);
+    var nombre = el('input', { class: 'ar-in', value: c.nombre, maxlength: 60, placeholder: 'Ej.: DeepSeek de la plataforma' });
+    var url = el('input', { class: 'ar-in', value: c.baseUrl, placeholder: 'https://…/v1' });
+    var clave = el('input', { class: 'ar-in', type: 'password', autocomplete: 'off', placeholder: c.tieneClave ? '••••' + c.claveFin + ' (dejalo vacío para no cambiarla)' : 'Pegá acá la clave de la API' });
+    var json = el('input', { type: 'checkbox', checked: c.jsonNativo });
+    prov.onchange = function () { var P = D.proveedores[prov.value]; if (P.baseUrl) url.value = P.baseUrl; json.checked = P.jsonNativo; if (!nombre.value) nombre.placeholder = P.nombre; };
+    var lista = el('div', { class: 'ar-fuentes-sel' }), modelos = c.modelos.map(function (m) { return { id: m.id, vision: m.vision }; });
+    var nuevo = el('input', { class: 'ar-in', placeholder: 'Agregar un modelo a mano (ej.: deepseek-chat)' });
+    function pintarModelos() {
+      lista.textContent = '';
+      if (!modelos.length) lista.appendChild(el('div', { class: 'ar-ayuda', text: 'Guardá la conexión y tocá «Traer modelos», o agregalos a mano.' }));
+      modelos.forEach(function (m, i) {
+        var v = el('input', { type: 'checkbox', checked: m.vision, onchange: function () { m.vision = v.checked; } });
+        lista.appendChild(el('div', { class: 'f' }, [el('span', { text: m.id }), el('label', { class: 'chk' }, [v, 've imágenes']), btn('', 'close', function () { modelos.splice(i, 1); pintarModelos(); }, 'peq')]));
+      });
+    }
+    nuevo.onkeydown = function (ev) { if (ev.key === 'Enter' && nuevo.value.trim()) { ev.preventDefault(); modelos.push({ id: nuevo.value.trim(), vision: false }); nuevo.value = ''; pintarModelos(); } };
+    pintarModelos();
+    var err = el('div', { class: 'ar-err' });
+    var f = el('div', { class: 'ar-form' }, [el('div', { class: 'fila' }, [campo('Proveedor', prov), campo('Nombre', nombre)]), campo('Dirección de la API', url),
+      campo('Clave de la API', clave, 'Se guarda cifrada en el servidor y nunca se vuelve a mostrar completa (solo los últimos 4 caracteres).'),
+      el('label', { class: 'chk' }, [json, 'El proveedor acepta «respuesta en JSON» (response_format)']),
+      campo('Modelos', lista, 'Marcá «ve imágenes» en los modelos de visión: son los que sirven para extraer imágenes y capturas.'), nuevo, err]);
+    dialogo(c.id ? 'Editar conexión' : 'Nueva conexión', f, [btn('Cancelar', null, cerrar), btn('Guardar', 'save', async function () {
+      try {
+        await api('/superadmin/armador/conexiones', { id: c.id, proveedor: prov.value, nombre: nombre.value, baseUrl: url.value, clave: clave.value, jsonNativo: json.checked, modelos: modelos });
+        clave.value = ''; cerrar(); toast('Conexión guardada. Ahora tocá «Traer modelos» y «Probar».'); cargar();
+      } catch (e) { err.textContent = e.message; }
+    }, 'pri')]);
+  }
+
+  cargar().catch(function (e) { $('arPanel').textContent = ''; $('arPanel').appendChild(el('div', { class: 'ar-vacio', text: 'No se pudo cargar: ' + e.message })); });
+})();

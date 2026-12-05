@@ -1,0 +1,270 @@
+// Armador IA (specs/armador-ia.spec.md): pantalla del superadministrador para conectar proveedores de
+// IA, definir tareas (modelo + prompt + tipo), subir archivos de trabajo, lanzar trabajos y revisar
+// el banco de imágenes y los cuadernillos que quedan en revisión.
+const express  = require('express');
+const mongoose = require('mongoose');
+const multer   = require('multer');
+const path     = require('path');
+const fs       = require('fs');
+const crypto   = require('crypto');
+
+const School      = require('../models/School');
+const Cuadernillo = require('../models/Cuadernillo');
+const Conexion    = require('../models/ArmadorConexion');
+const Tarea       = require('../models/ArmadorTarea');
+const Fuente      = require('../models/ArmadorFuente');
+const Trabajo     = require('../models/ArmadorTrabajo');
+const BancoImagen = require('../models/BancoImagen');
+const { requireAuth }       = require('../middleware/auth');
+const { requireSuperAdmin } = require('../middleware/superadmin');
+const { logAudit }          = require('../middleware/audit');
+const { logDeRuta }         = require('../middleware/route-log');
+const { cifrar }  = require('../services/armador/cifrado');
+const CL   = require('../services/armador/cliente');
+const PDF  = require('../services/armador/pdf');
+const cola = require('../services/armador/cola');
+const PLAN = require('../config/dcpMaterias');
+const E    = require('../services/motor/extraer');
+
+const router = express.Router();
+router.use(requireAuth, requireSuperAdmin);
+const valido = (id) => mongoose.isValidObjectId(id);
+const str = (x) => (x == null ? '' : String(x));
+const num = (x, def, min, max) => { const n = Number(x); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
+const PUB = path.join(__dirname, '../public');
+// Los libros y apuntes de trabajo NO van a public/: no tienen que poder bajarse por URL.
+const RAIZ = path.join(__dirname, '..');
+const DIR_FUENTES = path.join(RAIZ, 'archivos', 'armador', 'fuentes');
+
+const conexionVista = (c) => ({ id: String(c._id), nombre: c.nombre, proveedor: c.proveedor, baseUrl: c.baseUrl, jsonNativo: c.jsonNativo, tieneClave: !!c.claveCifrada,
+  claveFin: c.claveFin, modelos: c.modelos || [], probadoEn: c.probadoEn, probadoOk: c.probadoOk, probadoMsg: c.probadoMsg });
+const trabajoVista = (t) => ({ id: String(t._id), tarea: t.tareaFoto, estado: t.estado, avance: t.avance, costo: t.costo, pasos: t.pasos, error: t.error,
+  fuentes: (t.fuentes || []).map(f => ({ nombre: f.nombre, desde: f.desde, hasta: f.hasta })), destino: t.destino, parametros: t.parametros,
+  resultado: { cuadernillo: t.resultado && t.resultado.cuadernillo ? String(t.resultado.cuadernillo) : null, imagenes: (t.resultado && t.resultado.imagenes || []).length,
+    texto: t.resultado ? t.resultado.texto : '', informe: t.resultado ? t.resultado.informe : null }, creado: t.createdAt, fin: t.fin });
+
+router.get('/', (req, res) => res.render('superadmin/armador', { activePage: 'armador' }));
+
+// Todo lo que necesita la pantalla.
+router.get('/datos', async (req, res) => {
+  try {
+    const [conexiones, tareas, fuentes, trabajos, nBanco, escuelas, revision, herr] = await Promise.all([
+      Conexion.find().sort({ nombre: 1 }), Tarea.find().sort({ createdAt: 1 }).lean(), Fuente.find().sort({ createdAt: -1 }).lean(),
+      Trabajo.find().sort({ createdAt: -1 }).limit(40).lean(), BancoImagen.countDocuments(), School.find().select('name modules.ideas.sectores').sort({ name: 1 }).lean(),
+      Cuadernillo.find({ course: null }).select('titulo estado planMateria school updatedAt controlDcp.porcentaje').sort({ updatedAt: -1 }).limit(100).lean(), PDF.herramientas(),
+    ]);
+    const mes = new Date(); mes.setDate(1); mes.setHours(0, 0, 0, 0);
+    const gastoMes = (await Trabajo.aggregate([{ $match: { createdAt: { $gte: mes } } }, { $group: { _id: null, c: { $sum: '$costo' } } }]))[0];
+    res.json({
+      proveedores: CL.PROVEEDORES, tipos: Tarea.TIPOS, conexiones: conexiones.map(conexionVista),
+      tareas: tareas.map(t => ({ ...t, id: String(t._id), conexion: String(t.conexion) })),
+      fuentes: fuentes.map(f => ({ id: String(f._id), nombre: f.nombre, tipo: f.tipo, paginas: f.paginas, bytes: f.bytes, notas: f.notas, creado: f.createdAt })),
+      trabajos: trabajos.map(trabajoVista), banco: nBanco, gastoMes: gastoMes ? Math.round(gastoMes.c * 100) / 100 : 0,
+      escuelas: escuelas.map(e => ({ id: String(e._id), nombre: e.name, sectores: (e.modules && e.modules.ideas && e.modules.ideas.sectores) || [] })),
+      plan: Object.entries(PLAN.SECTORES).map(([id, s]) => ({ id, nombre: s.nombre, materias: s.materias.map(m => ({ id: m.id, nombre: m.nombre, anio: m.anio })) })),
+      cuadernillos: revision.map(c => ({ id: String(c._id), titulo: c.titulo, estado: c.estado, school: String(c.school), materia: c.planMateria ? (PLAN.MATERIAS[c.planMateria] || {}).nombre || '' : '', dcp: c.controlDcp ? c.controlDcp.porcentaje : null })),
+      herramientas: herr,
+    });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo cargar' }); }
+});
+
+// ── Conexiones ───────────────────────────────────────────────────────────────────────────────
+router.post('/conexiones', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const c = b.id && valido(b.id) ? await Conexion.findById(b.id) : new Conexion({ creadoPor: res.locals.user._id });
+    if (!c) return res.status(404).json({ error: 'No existe' });
+    const prov = CL.PROVEEDORES[b.proveedor] ? b.proveedor : 'otro';
+    const url = str(b.baseUrl || CL.PROVEEDORES[prov].baseUrl).trim().replace(/\/+$/, '');
+    // Solo https. Las pruebas locales (nunca producción) pueden apuntar a una IA falsa en 127.0.0.1.
+    const local = process.env.NODE_ENV !== 'production' && process.env.ARMADOR_HTTP_LOCAL === '1' && /^http:\/\/127\.0\.0\.1:\d+(\/[\w./-]*)?$/.test(url);
+    if (!local && !/^https:\/\/[\w.-]+(:\d+)?(\/[\w./-]*)?$/.test(url)) return res.status(400).json({ error: 'La dirección tiene que empezar con https://' });
+    c.nombre = str(b.nombre).trim().slice(0, 60) || CL.PROVEEDORES[prov].nombre;
+    c.proveedor = prov; c.baseUrl = url; c.jsonNativo = b.jsonNativo === undefined ? CL.PROVEEDORES[prov].jsonNativo : !!b.jsonNativo;
+    // La clave solo se cambia si viene una nueva; nunca se devuelve.
+    const k = str(b.clave).trim();
+    if (k) { if (k.length < 12 || k.length > 400 || /\s/.test(k)) return res.status(400).json({ error: 'Esa clave no parece válida.' }); c.claveCifrada = cifrar(k); c.claveFin = k.slice(-4); c.probadoEn = null; c.probadoOk = false; }
+    if (Array.isArray(b.modelos)) c.modelos = b.modelos.map(m => ({ id: str(m.id).trim().slice(0, 120), vision: !!m.vision })).filter(m => m.id).slice(0, 300);
+    await c.save();
+    logAudit(req, 'armador.conexion', [], { nombre: c.nombre, proveedor: prov, claveNueva: !!k });
+    res.json({ ok: true, conexion: conexionVista(c) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo guardar' }); }
+});
+
+router.post('/conexiones/:id/modelos', async (req, res) => {
+  try {
+    const c = valido(req.params.id) && await Conexion.findById(req.params.id);
+    if (!c) return res.status(404).json({ error: 'No existe' });
+    const r = await CL.listarModelos(c);
+    if (!r.ok) return res.status(502).json({ error: r.error });
+    const antes = new Map((c.modelos || []).map(m => [m.id, m.vision]));
+    c.modelos = r.modelos.map(m => ({ id: m.id, vision: antes.has(m.id) ? antes.get(m.id) : m.vision })).slice(0, 300);
+    await c.save();
+    res.json({ ok: true, conexion: conexionVista(c) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+
+router.post('/conexiones/:id/probar', async (req, res) => {
+  try {
+    const c = valido(req.params.id) && await Conexion.findById(req.params.id);
+    if (!c) return res.status(404).json({ error: 'No existe' });
+    const modelo = str((req.body || {}).modelo) || (c.modelos[0] && c.modelos[0].id);
+    if (!modelo) return res.status(400).json({ error: 'Cargá o traé al menos un modelo.' });
+    const t0 = Date.now();
+    const r = await CL.chat(c, modelo, [{ role: 'user', content: 'Respondé solo este JSON: {"ok": true}' }], { json: true, maxTokens: 40, timeoutMs: 30000 });
+    c.probadoEn = new Date(); c.probadoOk = !!(r.ok && r.json && r.json.ok); c.probadoMsg = r.ok ? `${modelo} respondió en ${((Date.now() - t0) / 1000).toFixed(1)} s` : r.error;
+    await c.save();
+    res.json({ ok: c.probadoOk, mensaje: c.probadoMsg, conexion: conexionVista(c) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo probar' }); }
+});
+
+router.post('/conexiones/:id/borrar', async (req, res) => {
+  try {
+    if (!valido(req.params.id)) return res.status(400).json({ error: 'No válido' });
+    if (await Tarea.exists({ conexion: req.params.id })) return res.status(400).json({ error: 'Hay tareas que usan esta conexión: cambialas o borralas primero.' });
+    await Conexion.deleteOne({ _id: req.params.id });
+    logAudit(req, 'armador.conexion.borrar', [], {});
+    res.json({ ok: true });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo borrar' }); }
+});
+
+// ── Tareas ───────────────────────────────────────────────────────────────────────────────────
+router.post('/tareas', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const t = b.id && valido(b.id) ? await Tarea.findById(b.id) : new Tarea({ creadoPor: res.locals.user._id });
+    if (!t) return res.status(404).json({ error: 'No existe' });
+    if (!Tarea.TIPOS.includes(b.tipo)) return res.status(400).json({ error: 'Elegí qué hace la tarea.' });
+    const c = valido(b.conexion) && await Conexion.findById(b.conexion);
+    if (!c) return res.status(400).json({ error: 'Elegí la conexión.' });
+    const modelo = str(b.modelo).trim().slice(0, 120);
+    if (!modelo) return res.status(400).json({ error: 'Elegí el modelo.' });
+    Object.assign(t, { nombre: str(b.nombre).trim().slice(0, 80) || 'Tarea', tipo: b.tipo, conexion: c._id, modelo, prompt: str(b.prompt).slice(0, 6000),
+      temperatura: num(b.temperatura, 0.5, 0, 2), maxTokens: num(b.maxTokens, 6000, 256, 64000), precioEntrada: num(b.precioEntrada, 0, 0, 1000),
+      precioSalida: num(b.precioSalida, 0, 0, 1000), topeUsd: num(b.topeUsd, 1, 0, 100), activa: b.activa !== false });
+    await t.save();
+    logAudit(req, 'armador.tarea', [], { nombre: t.nombre, tipo: t.tipo });
+    res.json({ ok: true, id: String(t._id) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo guardar' }); }
+});
+router.post('/tareas/:id/borrar', async (req, res) => {
+  try { if (valido(req.params.id)) await Tarea.deleteOne({ _id: req.params.id }); res.json({ ok: true }); }
+  catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo borrar' }); }
+});
+
+// ── Archivos de trabajo ──────────────────────────────────────────────────────────────────────
+const subida = multer({
+  storage: multer.diskStorage({ destination: (req, file, cb) => { fs.mkdirSync(DIR_FUENTES, { recursive: true }); cb(null, DIR_FUENTES); },
+    filename: (req, file, cb) => cb(null, crypto.randomUUID() + (path.extname(file.originalname || '').toLowerCase().replace(/[^.\w]/g, '') || '')) }),
+  limits: { fileSize: 200 * 1024 * 1024, files: 10 },
+  fileFilter: (req, file, cb) => cb(null, !!E.tipoDe(file.originalname, file.mimetype)),
+});
+router.post('/fuentes', subida.array('archivos', 10), async (req, res) => {
+  try {
+    if (!req.files || !req.files.length) return res.status(400).json({ error: 'Elegí archivos PDF, Word, imágenes o texto (hasta 200 MB cada uno).' });
+    const creadas = [];
+    for (const f of req.files) {
+      const tipo = E.tipoDe(f.originalname, f.mimetype);
+      let paginas = 0;
+      if (tipo === 'pdf') paginas = await PDF.paginas(f.path).catch(() => 0);
+      const nombre = Buffer.from(f.originalname, 'latin1').toString('utf8').slice(0, 160);
+      creadas.push(await Fuente.create({ nombre, url: `archivos/armador/fuentes/${f.filename}`, mime: f.mimetype, tipo, paginas, bytes: f.size, subidoPor: res.locals.user._id }));
+    }
+    logAudit(req, 'armador.fuentes', [], { n: creadas.length });
+    res.json({ ok: true, n: creadas.length });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudieron subir' }); }
+});
+router.post('/fuentes/:id/borrar', async (req, res) => {
+  try {
+    const f = valido(req.params.id) && await Fuente.findById(req.params.id);
+    if (f) { fs.rm(path.join(RAIZ, f.url), () => {}); await f.deleteOne(); }
+    res.json({ ok: true });   // Las imágenes del banco que salieron de este archivo quedan.
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo borrar' }); }
+});
+
+// ── Trabajos ─────────────────────────────────────────────────────────────────────────────────
+router.post('/trabajos', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const t = valido(b.tarea) && await Tarea.findById(b.tarea).lean();
+    if (!t || !t.activa) return res.status(400).json({ error: 'Elegí una tarea activa.' });
+    const c = await Conexion.findById(t.conexion).lean();
+    if (!c || !c.claveCifrada) return res.status(400).json({ error: 'La conexión de esa tarea no tiene clave.' });
+    const fuentes = [];
+    for (const x of (Array.isArray(b.fuentes) ? b.fuentes : []).slice(0, 10)) {
+      const f = valido(x.id) && await Fuente.findById(x.id).lean();
+      if (!f) continue;
+      const max = f.paginas || 1, desde = num(x.desde, 1, 1, max), hasta = num(x.hasta, max, desde, max);
+      fuentes.push({ fuente: f._id, nombre: f.nombre, desde, hasta });
+    }
+    const d = b.destino || {};
+    const destino = { school: valido(d.school) ? d.school : null, planMateria: PLAN.MATERIAS[str(d.planMateria)] ? str(d.planMateria) : '', cuadernillo: valido(d.cuadernillo) ? d.cuadernillo : null };
+    const faltan = { imagenes: !fuentes.length && 'Elegí al menos un archivo.', capturas: !fuentes.length && 'Elegí al menos un archivo PDF.',
+      cuadernillo: (!destino.planMateria || !destino.school) && 'Elegí la escuela y la materia del plan.', ejercicios: (!destino.cuadernillo || !fuentes.length) && 'Elegí el cuadernillo y al menos un archivo.',
+      control_dcp: !destino.cuadernillo && 'Elegí el cuadernillo.', libre: false }[t.tipo];
+    if (faltan) return res.status(400).json({ error: faltan });
+    const P = b.parametros || {};
+    const parametros = { paginas: num(P.paginas, 20, 8, 40), enfoque: ['teoria', 'equilibrado', 'practica'].includes(P.enfoque) ? P.enfoque : 'equilibrado', ejes: str(P.ejes).slice(0, 1500),
+      observaciones: str(P.observaciones).slice(0, 1500), cantidad: num(P.cantidad, 20, 1, 150), plantilla: ['revista', 'simple', 'tecnica'].includes(P.plantilla) ? P.plantilla : 'revista',
+      tipos: (Array.isArray(P.tipos) ? P.tipos : []).map(str).filter(x => /^[a-z]{2,12}$/.test(x)).slice(0, 9), capitulo: P.capitulo === '' || P.capitulo == null ? null : num(P.capitulo, null, 0, 20),
+      portada: str(P.portada).slice(0, 40) };
+    const tr = await Trabajo.create({ tarea: t._id, tareaFoto: { nombre: t.nombre, tipo: t.tipo, modelo: t.modelo, conexion: c.nombre }, fuentes, destino, parametros, lanzadoPor: res.locals.user._id });
+    logAudit(req, 'armador.trabajo', [], { tarea: t.nombre, tipo: t.tipo });
+    cola.despertar();
+    res.json({ ok: true, id: String(tr._id) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo lanzar' }); }
+});
+router.get('/trabajos/:id', async (req, res) => {
+  try {
+    const t = valido(req.params.id) && await Trabajo.findById(req.params.id).lean();
+    if (!t) return res.status(404).json({ error: 'No existe' });
+    const imagenes = t.resultado && t.resultado.imagenes && t.resultado.imagenes.length ? await BancoImagen.find({ _id: { $in: t.resultado.imagenes } }).lean() : [];
+    res.json({ trabajo: trabajoVista(t), imagenes: imagenes.map(bancoVista) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+router.post('/trabajos/:id/cancelar', async (req, res) => {
+  try {
+    await Trabajo.updateOne({ _id: req.params.id, estado: 'cola' }, { $set: { estado: 'cancelado', fin: new Date() } });
+    await Trabajo.updateOne({ _id: req.params.id, estado: 'corriendo' }, { $set: { cancelar: true } });
+    res.json({ ok: true });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+
+// ── Banco de imágenes ────────────────────────────────────────────────────────────────────────
+const bancoVista = (i) => ({ id: String(i._id), url: i.url, ancho: i.ancho, alto: i.alto, tipo: i.tipo, titulo: i.titulo, descripcion: i.descripcion, tags: i.tags, fuente: i.fuente, creado: i.createdAt });
+router.get('/banco', async (req, res) => {
+  try {
+    const q = str(req.query.q).trim().slice(0, 80);
+    const filtro = q ? { $or: [{ tags: q.toLowerCase() }, { titulo: new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }] } : {};
+    const lista = await BancoImagen.find(filtro).sort({ createdAt: -1 }).limit(200).lean();
+    res.json({ imagenes: lista.map(bancoVista) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+router.post('/banco/:id', async (req, res) => {
+  try {
+    const b = req.body || {};
+    await BancoImagen.updateOne({ _id: req.params.id }, { $set: { titulo: str(b.titulo).slice(0, 140), descripcion: str(b.descripcion).slice(0, 600),
+      tags: (Array.isArray(b.tags) ? b.tags : str(b.tags).split(',')).map(x => str(x).trim().toLowerCase().slice(0, 40)).filter(Boolean).slice(0, 12) } });
+    res.json({ ok: true });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo guardar' }); }
+});
+router.post('/banco/:id/borrar', async (req, res) => {
+  try {
+    const i = valido(req.params.id) && await BancoImagen.findById(req.params.id);
+    if (i) { await i.deleteOne(); }   // El archivo queda: puede estar en cuadernillos ya publicados.
+    res.json({ ok: true });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo borrar' }); }
+});
+
+// ── Cuadernillos en revisión → biblioteca ────────────────────────────────────────────────────
+router.post('/cuadernillos/:id/estado', async (req, res) => {
+  try {
+    const e = ['revision', 'biblioteca'].includes((req.body || {}).estado) ? req.body.estado : null;
+    if (!e || !valido(req.params.id)) return res.status(400).json({ error: 'No válido' });
+    await Cuadernillo.updateOne({ _id: req.params.id, course: null }, { $set: { estado: e } });
+    logAudit(req, 'armador.cuadernillo.estado', [], { estado: e });
+    res.json({ ok: true });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+
+module.exports = router;

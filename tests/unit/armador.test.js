@@ -1,0 +1,73 @@
+// Armador IA (specs/armador-ia.spec.md): cifrado de claves, cliente de la IA, imágenes del banco.
+const { test } = require('node:test');
+const assert = require('node:assert');
+const { cifrar, descifrar } = require('../../services/armador/cifrado');
+const CL = require('../../services/armador/cliente');
+const T = require('../../services/armador/tareas');
+const S = require('../../services/cuadernillo');
+
+test('AR-01 la clave se cifra (no queda en claro) y se descifra; con otra llave no sirve', () => {
+  const k = 'sk-prueba-1234567890abcdef';
+  const c = cifrar(k);
+  assert.ok(!c.includes(k) && c !== cifrar(k), 'cifrado distinto cada vez y sin la clave en claro');
+  assert.strictEqual(descifrar(c), k);
+  const antes = process.env.ARMADOR_CLAVE;
+  process.env.ARMADOR_CLAVE = 'otra-llave-distinta';
+  try { assert.strictEqual(descifrar(c), ''); } finally { if (antes === undefined) delete process.env.ARMADOR_CLAVE; else process.env.ARMADOR_CLAVE = antes; }
+  assert.strictEqual(descifrar(''), '');
+  assert.strictEqual(descifrar('basura'), '');
+});
+
+test('AR-02 leerJson tolera ``` y texto alrededor; costoDe por millón de tokens', () => {
+  assert.deepStrictEqual(CL.leerJson('```json\n{"a":1}\n```'), { a: 1 });
+  assert.deepStrictEqual(CL.leerJson('Acá va: {"b":[1,2]} listo'), { b: [1, 2] });
+  assert.strictEqual(CL.leerJson('nada'), null);
+  assert.strictEqual(CL.costoDe({ entrada: 1e6, salida: 5e5 }, { entrada: 0.27, salida: 1.1 }), 0.82);
+  assert.strictEqual(CL.costoDe({ entrada: 1000, salida: 1000 }, {}), 0);
+});
+
+test('AR-03 detecta modelos de visión y arma el mensaje de imagen', () => {
+  ['gpt-4o-mini', 'gemini-2.0-flash', 'qwen2.5-vl-72b', 'claude-sonnet-4-5'].forEach(m => assert.ok(CL.PARECE_VISION.test(m), m));
+  ['deepseek-chat', 'deepseek-reasoner'].forEach(m => assert.ok(!CL.PARECE_VISION.test(m), m));
+  const im = CL.imagen(Buffer.from([0xff, 0xd8, 0xff]), 'image/jpeg');
+  assert.strictEqual(im.type, 'image_url');
+  assert.match(im.image_url.url, /^data:image\/jpeg;base64,/);
+});
+
+test('AR-04 chat: manda modelo, JSON y clave; cuenta tokens; avisa errores del proveedor', async () => {
+  const con = { baseUrl: 'https://x.test/v1/', claveCifrada: cifrar('sk-abcdefghijklmnop'), jsonNativo: true };
+  let visto;
+  const ok = async (url, o) => { visto = { url, o }; return { ok: true, json: async () => ({ choices: [{ message: { content: '{"listo":true}' } }], usage: { prompt_tokens: 2e6, completion_tokens: 1e6 } }) }; };
+  const r = await CL.chat(con, 'deepseek-chat', [{ role: 'user', content: 'hola' }], { fetchImpl: ok, precios: { entrada: 0.5, salida: 1 } });
+  assert.deepStrictEqual(r.json, { listo: true });
+  assert.strictEqual(visto.url, 'https://x.test/v1/chat/completions');
+  assert.strictEqual(visto.o.headers.Authorization, 'Bearer sk-abcdefghijklmnop');
+  const b = JSON.parse(visto.o.body);
+  assert.strictEqual(b.model, 'deepseek-chat'); assert.deepStrictEqual(b.response_format, { type: 'json_object' });
+  assert.strictEqual(r.uso.costo, 2);
+  const mal = async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'invalid key' } }) });
+  const e = await CL.chat(con, 'm', [], { fetchImpl: mal });
+  assert.ok(!e.ok && /401/.test(e.error) && /invalid key/.test(e.error));
+  const sin = await CL.chat({ ...con, claveCifrada: '' }, 'm', [], { fetchImpl: ok });
+  assert.ok(!sin.ok && /clave/.test(sin.error));
+});
+
+test('AR-05 el cuadernillo acepta imágenes del banco y rechaza otras rutas', () => {
+  const C = S.normalizar({ materia: 'M', titulo: 'T', capitulos: [{ titulo: 'C', bloques: [
+    { tipo: 'imagen', url: '/archivos/banco/0f8d2c1e-1a2b-4c3d-9e8f-001122334455.webp', ancho: 800, alto: 600 },
+    { tipo: 'imagen', url: '/archivos/banco/../../etc/passwd.webp' },
+    { tipo: 'imagen', url: 'https://otro.sitio/foto.png' },
+    { tipo: 'imagen', url: '/archivos/armador/fuentes/libro.pdf' },
+  ] }] });
+  const urls = C.capitulos[0].bloques.filter(b => b.tipo === 'imagen').map(b => b.url);
+  assert.deepStrictEqual(urls, ['/archivos/banco/0f8d2c1e-1a2b-4c3d-9e8f-001122334455.webp']);
+});
+
+test('AR-06 la IA pide imágenes del banco por ID: solo entran las que existen', async () => {
+  const id = 'a'.repeat(24);
+  const ctx = { modelos: { BancoImagen: { find: (q) => ({ select: () => ({ lean: async () => (q._id.$in.includes(id) ? [{ _id: id, url: '/archivos/banco/x.webp', ancho: 10, alto: 10, titulo: 'Calibre' }] : []) }) }) } } };
+  const r = await T.conImagenesDelBanco(ctx, [{ tipo: 'texto', texto: 'a' }, { tipo: 'imagen', banco: id }, { tipo: 'imagen', banco: 'b'.repeat(24) }, { tipo: 'imagen', banco: 'no-es-id' }]);
+  assert.deepStrictEqual(r.map(b => b.tipo), ['texto', 'imagen']);
+  assert.strictEqual(r[1].url, '/archivos/banco/x.webp');
+  assert.strictEqual(r[1].epigrafe, 'Calibre');
+});

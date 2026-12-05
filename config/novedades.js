@@ -271,7 +271,7 @@ const NOVEDADES = [
       {
         donde: '#ceDeshacer',
         titulo: 'Agregá lo que quieras y deshacé sin miedo',
-        texto: 'Pasá por encima de cualquier parte y tocá **«+ Agregar aquí»**: texto, imagen o foto, dibujo, separador, '
+        texto: 'Pasá por encima de cualquier parte y tocá **«+ Agregar aquí»**: texto, tu foto, una **imagen guardada** de los libros, dibujo, separador, '
              + 'recuadro, tabla, ejercicio o un pedido a la IA. Todo se guarda solo; si algo no te gusta, **Deshacer**.',
       },
     ],

@@ -396,6 +396,7 @@
     var opciones = [
       [{ icono: 'notes' }, 'Texto', '#202124', function () { agregarBloque({ tipo: 'texto', texto: 'Escribí acá el texto.' }); }],
       [{ icono: 'image' }, 'Imagen o foto', '#1a73e8', function () { cerrarMenu(); subirImagen(function (img) { agregarBloque({ tipo: 'imagen', url: img.url, ancho: img.ancho, alto: img.alto, tamano: 'M' }); }); }],
+      [{ icono: 'photo_library' }, 'Imagen guardada', '#0b8043', function () { bancoImagenes(m, function (img) { agregarBloque({ tipo: 'imagen', url: img.url, ancho: img.ancho, alto: img.alto, tamano: 'M', epigrafe: img.epigrafe }); }); }],
       [{ icono: 'category' }, 'Dibujo del banco', '#e8710a', function () { m.textContent = ''; m.appendChild(el('div', { class: 'mt', text: 'Elegí un dibujo' })); m.appendChild(gridBanco(function (k) { agregarBloque({ tipo: 'diagrama', dibujo: k, epigrafe: '' }); })); }],
       [{ icono: 'horizontal_rule' }, 'Separador', '#5f6368', function () { agregarBloque({ tipo: 'separador', estilo: 'linea' }); }],
       [{ icono: 'lightbulb' }, 'Recuadro', '#d97706', function () { agregarBloque({ tipo: 'clave', texto: 'Escribí acá la idea importante.' }); }],
@@ -451,6 +452,32 @@
     });
     return g;
   }
+  // Imágenes y capturas que el Armador IA guardó en el banco (specs/armador-ia.spec.md).
+  function bancoImagenes(m, fn) {
+    m.textContent = '';
+    m.appendChild(el('div', { class: 'mt', text: 'Imágenes guardadas' }));
+    var q = el('input', { type: 'search', class: 'ce-in', placeholder: 'Buscar: calibre, circuito, ladrillo…', style: 'width:100%;margin-bottom:8px' });
+    var g = el('div', { class: 'ce-banco', style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-height:300px;overflow:auto;min-width:300px' });
+    m.appendChild(q); m.appendChild(g);
+    var t = null;
+    async function cargar() {
+      g.textContent = '';
+      g.appendChild(el('div', { text: 'Buscando…', style: 'grid-column:1/-1;color:#5f6368;font-size:13px' }));
+      try {
+        var r = await fetch('/cuadernillos/banco/buscar?q=' + encodeURIComponent(q.value.trim()), { credentials: 'same-origin' }).then(function (x) { return x.json(); });
+        g.textContent = '';
+        if (!r.imagenes || !r.imagenes.length) return g.appendChild(el('div', { text: q.value ? 'No hay imágenes con eso.' : 'Todavía no hay imágenes guardadas.', style: 'grid-column:1/-1;color:#5f6368;font-size:13px' }));
+        r.imagenes.forEach(function (i) {
+          var cred = i.fuente && i.fuente.nombre ? ' (Fuente: ' + i.fuente.nombre + (i.fuente.pagina ? ', p. ' + i.fuente.pagina : '') + ')' : '';
+          g.appendChild(el('button', { type: 'button', title: i.titulo, style: 'padding:0;border:1px solid #dadce0;border-radius:8px;background:#fff;cursor:pointer;overflow:hidden;aspect-ratio:4/3',
+            onclick: function () { cerrarMenu(); fn({ url: i.url, ancho: i.ancho, alto: i.alto, epigrafe: (i.titulo + cred).slice(0, 200) }); } },
+            [el('img', { src: i.url, alt: i.titulo, loading: 'lazy', style: 'width:100%;height:100%;object-fit:contain' })]));
+        });
+      } catch (e) { g.textContent = ''; g.appendChild(el('div', { text: 'No se pudo buscar.', style: 'grid-column:1/-1;color:#c5221f' })); }
+    }
+    q.oninput = function () { clearTimeout(t); t = setTimeout(cargar, 300); };
+    cargar(); setTimeout(function () { q.focus(); }, 50);
+  }
   function subirImagen(fn) {
     var inp = $('ceArchivo'); inp.value = '';
     inp.onchange = async function () {
@@ -482,7 +509,7 @@
       var t = campo('titulo', D.piezas.titulo, { max: 120 }), st = campo('subtitulo', D.piezas.subtitulo, { area: true, rows: 3, max: 240 });
       p.append(lbl('Título'), t, lbl('Subtítulo'), st, el('button', { type: 'button', class: 'ce-btn pri', onclick: async function () { var r = await op({ op: 'titulo', titulo: t.value, subtitulo: st.value }, false); if (r) $('ceTitulo').textContent = D.piezas.titulo; } }, [ic('check'), 'Guardar']));
     };
-    $('cePublicar').onclick = async function () {
+    if ($('cePublicar')) $('cePublicar').onclick = async function () {
       var b = this;
       if (!b.dataset.ok) { b.dataset.ok = '1'; aviso('Se publica la versión del alumno (sin respuestas ni bloques ocultos) como actividad borrador, oculta hasta que la muestres. Tocá de nuevo para confirmar.'); setTimeout(function () { delete b.dataset.ok; }, 8000); return; }
       delete b.dataset.ok; b.disabled = true;

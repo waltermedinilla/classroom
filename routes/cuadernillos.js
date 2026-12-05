@@ -13,6 +13,7 @@ const crypto   = require('crypto');
 const Course     = require('../models/Course');
 const Activity   = require('../models/Activity');
 const IdeaPedido = require('../models/IdeaPedido');
+const BancoImagen = require('../models/BancoImagen');
 const Cuadernillo        = require('../models/Cuadernillo');
 const CuadernilloVersion = require('../models/CuadernilloVersion');
 const { requireAuth }       = require('../middleware/auth');
@@ -27,8 +28,17 @@ const B  = require('../public/js/cuadernillo/banco');
 const R  = require('../public/js/cuadernillo/render');
 
 const router = express.Router();
-router.use(requireAuth, requireModuloPara('ideas'), (req, res, next) =>
-  opcionActiva(res.locals.school, 'ideas', 'cuadernillo') ? next() : res.status(404).json({ error: 'Los cuadernillos no están habilitados en esta escuela.' }));
+// El superadministrador no tiene escuela: entra igual, solo para revisar y corregir los cuadernillos de la
+// biblioteca (los que arma el Armador IA, specs/armador-ia.spec.md). Las copias de los docentes no las toca.
+const esSuper = (res) => !!(res.locals.user && res.locals.user.role === 'superadmin');
+const moduloIdeas = requireModuloPara('ideas');
+router.use(requireAuth, (req, res, next) => {
+  if (esSuper(res)) return next();
+  moduloIdeas(req, res, (e) => {
+    if (e) return next(e);
+    opcionActiva(res.locals.school, 'ideas', 'cuadernillo') ? next() : res.status(404).json({ error: 'Los cuadernillos no están habilitados en esta escuela.' });
+  });
+});
 
 const valido = (id) => mongoose.isValidObjectId(id);
 const str = (x) => (x == null ? '' : String(x));
@@ -61,7 +71,10 @@ async function cargar(req, res, { editar = false, html = false } = {}) {
   if (!valido(req.params.id)) return no(404, 'Cuadernillo no encontrado');
   const c = await Cuadernillo.findById(req.params.id);
   const u = res.locals.user;
+  if (esSuper(res)) return c && !c.course ? { c, course: null, super: true } : no(404, 'Cuadernillo no encontrado');
   if (!c || String(c.school) !== String(u.school)) return no(404, 'Cuadernillo no encontrado');
+  // Lo que armó el Armador IA y todavía no revisó el superadmin no lo ve nadie más.
+  if (!c.course && c.estado === 'revision') return no(404, 'Cuadernillo no encontrado');
   if (!c.course) return editar ? no(403, 'Los cuadernillos de la biblioteca no se editan: tocá «Usar en mi materia».') : { c, course: null };
   if (String(c.owner) !== String(u._id)) return no(403, 'Acceso denegado');
   const course = await Course.findById(c.course).select('name school division owner coTeachers').populate('division', 'name');
@@ -75,6 +88,16 @@ const resumen = (c) => ({ id: String(c._id), titulo: c.titulo, materia: c.piezas
 
 // El banco de ilustraciones de Ideas también lo usa el editor en el navegador.
 router.get('/recursos/ilus.js', (req, res) => res.type('application/javascript').set('Cache-Control', 'public, max-age=3600').sendFile(path.join(__dirname, '../services/ideasIlustraciones.js')));
+
+// GET /cuadernillos/banco/buscar?q= — imágenes y capturas del banco (las guarda el Armador IA).
+router.get('/banco/buscar', async (req, res) => {
+  try {
+    const q = str(req.query.q).trim().slice(0, 60);
+    const filtro = q ? { $or: [{ tags: norm(q) }, { titulo: new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }, { tags: q.toLowerCase() }] } : {};
+    const lista = await BancoImagen.find(filtro).select('url ancho alto titulo fuente').sort({ createdAt: -1 }).limit(60).lean();
+    res.json({ imagenes: lista.map(i => ({ url: i.url, ancho: i.ancho, alto: i.alto, titulo: i.titulo, fuente: i.fuente ? { nombre: i.fuente.nombre, pagina: i.fuente.pagina } : null })) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo buscar' }); }
+});
 
 // GET /cuadernillos/materia/:courseId — biblioteca de la materia (y del resto de la escuela) + mis copias.
 router.get('/materia/:courseId', async (req, res) => {
@@ -115,8 +138,8 @@ router.get('/:id', async (req, res) => {
   try {
     const x = await cargar(req, res, { html: true });
     if (!x) return;
-    if (!x.course) return res.redirect(`/cuadernillos/${x.c._id}/ver`);
-    res.render('cuadernillos/editor', { c: x.c, course: x.course });
+    if (!x.course && !x.super) return res.redirect(`/cuadernillos/${x.c._id}/ver`);
+    res.render('cuadernillos/editor', { c: x.c, course: x.course, superadmin: !!x.super });
   } catch (err) { logDeRuta(err, res); res.status(500).send('Error del servidor'); }
 });
 
@@ -125,9 +148,9 @@ router.get('/:id/data', async (req, res) => {
   try {
     const x = await cargar(req, res);
     if (!x) return;
-    const ia = IA.configurada();
+    const ia = IA.configurada() && !x.super;   // En la biblioteca, la IA es la del Armador.
     res.json({ id: String(x.c._id), titulo: x.c.titulo, plantilla: x.c.plantilla, estado: x.c.estado, version: x.c.version, piezas: x.c.piezas,
-      editable: !!x.course, materia: x.course ? x.course.name : x.c.piezas.materia, curso: x.course && x.course.division ? x.course.division.name : '',
+      editable: !!x.course || !!x.super, superadmin: !!x.super, materia: x.course ? x.course.name : x.c.piezas.materia, curso: x.course && x.course.division ? x.course.division.name : '',
       plantillas: S.PLANTILLAS, colores: S.COLORES, tiposEj: S.TIPOS_EJ, banco: B.CATALOGO, esquemas: B.ESQUEMAS,
       ia, quedan: ia ? Math.max(0, I.topes(res.locals.school).diario - await I.pedidosHoy(res.locals.user._id)) : 0,
       historial: await CuadernilloVersion.countDocuments({ cuadernillo: x.c._id }), activity: x.c.activity ? String(x.c.activity) : null });
@@ -140,9 +163,9 @@ router.get('/:id/ver', async (req, res) => {
     const x = await cargar(req, res, { html: true });
     if (!x) return;
     const pl = S.PLANTILLAS[req.query.plantilla] ? req.query.plantilla : x.c.plantilla;
-    const clave = req.query.clave === '1' && !!x.course;
+    const clave = req.query.clave === '1' && (!!x.course || !!x.super);
     const piezas = clave ? x.c.piezas : S.paraAlumno(x.c.piezas);
-    res.set('Cache-Control', 'no-store').send(R.documento(piezas, { clave, plantilla: pl, css: css(pl), script: script(), escuela: res.locals.school ? res.locals.school.name : '', barra: barra({ id: String(x.c._id), clave, pl, editable: !!x.course }) }));
+    res.set('Cache-Control', 'no-store').send(R.documento(piezas, { clave, plantilla: pl, css: css(pl), script: script(), escuela: res.locals.school ? res.locals.school.name : '', barra: barra({ id: String(x.c._id), clave, pl, editable: !!x.course || !!x.super }) }));
   } catch (err) { logDeRuta(err, res); res.status(500).send('Error del servidor'); }
 });
 
@@ -171,7 +194,7 @@ async function guardarCambio(x, user, accion, fn) {
   return r;
 }
 
-const imagenOk = (c) => (url) => url.startsWith(`/archivos/${c.school}/cuadernillos/${c._id}/`) && fs.existsSync(path.join(PUB, url));
+const imagenOk = (c) => (url) => (url.startsWith(`/archivos/${c.school}/cuadernillos/${c._id}/`) || url.startsWith('/archivos/banco/')) && fs.existsSync(path.join(PUB, url));
 
 // POST /cuadernillos/:id/op { op, id, ... } — una operación del editor.
 router.post('/:id/op', async (req, res) => {
@@ -251,6 +274,7 @@ router.post('/:id/ia', async (req, res) => {
   try {
     const x = await cargar(req, res, { editar: true });
     if (!x) return;
+    if (!x.course) return res.status(400).json({ error: 'En la biblioteca, la IA se usa desde el Armador IA.' });
     if (!IA.configurada()) return res.status(503).json({ error: 'La IA no está configurada en el servidor.' });
     const u = res.locals.user;
     if (await I.pedidosHoy(u._id) >= I.topes(res.locals.school).diario) return res.status(429).json({ error: 'Llegaste al tope de pedidos de hoy.' });
@@ -284,6 +308,7 @@ router.post('/:id/publicar', async (req, res) => {
   try {
     const x = await cargar(req, res, { editar: true });
     if (!x) return;
+    if (!x.course) return res.status(400).json({ error: 'Los cuadernillos de la biblioteca no se publican: cada docente publica su copia.' });
     const piezas = S.paraAlumno(x.c.piezas);
     const html = R.documento(piezas, { clave: false, plantilla: x.c.plantilla, css: css(x.c.plantilla), script: script(), escuela: res.locals.school ? res.locals.school.name : '',
       barra: '<div class="cbarra" style="position:sticky;top:0;z-index:9;text-align:center;background:#202124;padding:10px"><style>@media print{.cbarra{display:none}}</style><button type="button" onclick="window.print()" style="background:#1a73e8;color:#fff;border:0;border-radius:16px;padding:8px 16px;font:600 14px Inter,sans-serif;cursor:pointer">Imprimir / guardar PDF</button></div>' });

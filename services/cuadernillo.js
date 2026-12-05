@@ -96,7 +96,8 @@ function normalizarBloque(b, { idViejo, imagenOk } = {}) {
     }
     case 'imagen': {
       const url = str(b.url);
-      if (!/^\/archivos\/[0-9a-f]{24}\/cuadernillos\/[0-9a-f]{24}\/[\w.-]+\.(webp|png|jpe?g)$/.test(url) || (imagenOk && !imagenOk(url))) return null;
+      // Imágenes propias del cuadernillo o del banco de imágenes del Armador IA.
+      if (!/^\/archivos\/([0-9a-f]{24}\/cuadernillos\/[0-9a-f]{24}|banco)\/[\w.-]+\.(webp|png|jpe?g)$/.test(url) || (imagenOk && !imagenOk(url))) return null;
       return { ...base, url, epigrafe: t(b.epigrafe, 240), ancho: Number(b.ancho) || 0, alto: Number(b.alto) || 0 };
     }
     case 'separador': return { ...base, estilo: ['linea', 'puntos', 'espacio'].includes(b.estilo) ? b.estilo : 'linea' };

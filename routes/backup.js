@@ -76,6 +76,11 @@ const IdeaPerfil          = require('../models/IdeaPerfil');
 const IdeaPedido          = require('../models/IdeaPedido');
 const Cuadernillo         = require('../models/Cuadernillo');
 const CuadernilloVersion  = require('../models/CuadernilloVersion');
+const ArmadorConexion     = require('../models/ArmadorConexion');
+const ArmadorTarea        = require('../models/ArmadorTarea');
+const ArmadorFuente       = require('../models/ArmadorFuente');
+const ArmadorTrabajo      = require('../models/ArmadorTrabajo');
+const BancoImagen         = require('../models/BancoImagen');
 const GruposTaller        = require('../models/GruposTaller');
 const RotacionTaller      = require('../models/RotacionTaller');
 const TemplateAssignment  = require('../models/TemplateAssignment');
@@ -148,6 +153,12 @@ const CARPETAS_EXCLUIDAS = {
   // se regenera solo en el primer clic.
   [path.join(__dirname, '../archivos/derivados')]:
     'se regenera del original; respaldarla duplica el peso sin agregar información',
+
+  // Libros y apuntes que el superadmin sube al Armador IA (specs/armador-ia.spec.md). Son
+  // copias de originales que el superadmin conserva, pueden pesar cientos de MB y lo que se
+  // sacó de ellos (imágenes del banco, cuadernillos) ya está en public/archivos y en la base.
+  [path.join(__dirname, '../archivos/armador')]:
+    'copias de libros que el superadmin conserva; lo útil que se extrajo ya se respalda aparte',
 };
 
 // Backups de seguridad pre-restore: persisten en disco (no en /tmp) para no perderse
@@ -291,6 +302,12 @@ const COLLECTIONS = [
   // Cuadernillos (specs/cuadernillo-ia.spec.md): la biblioteca, las copias de cada docente y su historial.
   { name: 'cuadernillos',       model: Cuadernillo,       optional: true },
   { name: 'cuadernilloversions', model: CuadernilloVersion, optional: true },
+  // Armador IA (specs/armador-ia.spec.md). La clave de la conexión va cifrada con JWT_SECRET.
+  { name: 'armadorconexions',   model: ArmadorConexion,   optional: true },
+  { name: 'armadortareas',      model: ArmadorTarea,      optional: true },
+  { name: 'armadorfuentes',     model: ArmadorFuente,     optional: true },
+  { name: 'armadortrabajos',    model: ArmadorTrabajo,    optional: true },
+  { name: 'bancoimagens',       model: BancoImagen,       optional: true },
 
   // Auditoría. Es un registro, no datos de la escuela, pero es el único lugar donde queda
   // asentado quién hizo qué — incluida la lectura de un legajo del SOE. Si se pierde, no
