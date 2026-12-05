@@ -277,6 +277,32 @@ const NOVEDADES = [
     ],
   },
   {
+    // Cuadernillos, Ampliación 2 §4 y §5: versiones y ediciones del docente y del alumno.
+    id: 'cuadernillo-versiones',
+    desde: '2026-12-05',
+    hasta: null,
+    titulo: 'Versiones y edición del docente',
+    para: 'Docentes con Ideas y la opción Cuadernillos',
+    roles: ['teacher', 'jefe', 'jefetaller', 'directivo', 'admin'],
+    modulo: 'ideas',
+    opcion: 'cuadernillo',
+    pantalla: /^\/cuadernillos\/[0-9a-f]{24}\/?$/,
+    pasos: [
+      {
+        donde: '#ceVersiones',
+        titulo: 'Todo queda guardado en versiones',
+        texto: 'Cada cambio tuyo o de la IA queda como una **versión**. Podés guardar una con nombre («Antes del examen»), '
+             + 'mirar cualquiera y **volver** a ella. Si la biblioteca suma algo nuevo, te avisa y lo sumás sin perder lo tuyo.',
+      },
+      {
+        donde: '#ceClave',
+        titulo: 'Dos ediciones: la tuya y la del alumno',
+        texto: 'El **PDF docente** trae las respuestas, las **notas para el docente** y lo marcado «Solo para el docente». '
+             + 'El **PDF alumno** no: es lo que se publica en la materia.',
+      },
+    ],
+  },
+  {
     // Base de conocimiento (specs/base-conocimiento.spec.md): la primera vez que se abre la página.
     id: 'base-conocimiento',
     desde: '2026-12-05',

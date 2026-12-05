@@ -100,6 +100,7 @@ async function copiar(orig, school) {
   }
   if (orig.controlDcp) nuevo.controlDcp = orig.controlDcp;
   await nuevo.save();
+  await require('../cuadernilloVersiones').registrar(nuevo, { origen: 'copia', resumen: 'Copiado de la biblioteca de otra escuela' });
   return nuevo;
 }
 

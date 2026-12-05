@@ -10,6 +10,9 @@ const cuadernilloSchema = new Schema({
   course: { type: Schema.Types.ObjectId, ref: 'Course', default: null },
   owner:  { type: Schema.Types.ObjectId, ref: 'User', default: null },
   base:   { type: Schema.Types.ObjectId, ref: 'Cuadernillo', default: null },   // de qué cuadernillo de la biblioteca salió
+  // Novedades de la biblioteca (Ampliación 2 §4): versión de la biblioteca y bloques que ya conocía la copia.
+  baseVersion: { type: Number, default: 0 },
+  baseIds:     [{ type: String }],
   // Biblioteca: con qué materias se muestra (palabras del nombre de la materia, p. ej. "sismorresistente").
   materiaClave: { type: String, default: '' },
   // A qué materia del plan corresponde (config/dcpMaterias.js, p. ej. 'electricidad:electrotecnia-i').

@@ -12,7 +12,8 @@ const nuevoId = (pre = 'b') => pre + crypto.randomBytes(5).toString('hex');
 
 const PLANTILLAS = { revista: 'Revista', simple: 'Simple (blanco y negro)', tecnica: 'Técnico (lámina de plano)' };
 const COLORES = ['azul', 'rojo', 'amarillo', 'naranja', 'verde', 'violeta', 'gris'];
-const TIPOS_BLOQUE = ['texto', 'subtitulo', 'definicion', 'clave', 'cuidado', 'dato', 'ejemplo', 'formula', 'tabla', 'conceptos', 'diagrama', 'actividad', 'imagen', 'separador'];
+// 'nota': Nota para el docente (tiempos, orientaciones, materiales). Solo sale en la edición del docente.
+const TIPOS_BLOQUE = ['texto', 'subtitulo', 'definicion', 'clave', 'cuidado', 'dato', 'ejemplo', 'formula', 'tabla', 'conceptos', 'diagrama', 'actividad', 'imagen', 'separador', 'nota'];
 const RECUADROS = ['definicion', 'clave', 'cuidado', 'dato'];
 const TIPOS_EJ = {
   vf: 'Verdadero o falso', completar: 'Completar', multiple: 'Opción múltiple', unir: 'Unir con flechas',
@@ -66,7 +67,7 @@ function normalizarBloque(b, { idViejo, imagenOk } = {}) {
   const id = idViejo || (typeof b.id === 'string' && /^b[0-9a-f]{10}$/.test(b.id) ? b.id : nuevoId('b'));
   const base = { id, tipo: b.tipo, ...opciones(b) };
   switch (b.tipo) {
-    case 'texto': case 'subtitulo': case 'clave': case 'cuidado': case 'dato': {
+    case 'texto': case 'subtitulo': case 'clave': case 'cuidado': case 'dato': case 'nota': {
       const texto = t(b.texto, b.tipo === 'subtitulo' ? 140 : 2500);
       return texto ? { ...base, texto } : null;
     }
@@ -261,10 +262,11 @@ function ajustar(C, id, o) {
   return b;
 }
 
-// La versión del alumno: sin bloques ocultos (la clave la saca el render).
+// La edición del alumno: sin bloques «Solo para el docente» ni notas para el docente (las
+// respuestas las saca el render).
 function paraAlumno(C) {
   const c = JSON.parse(JSON.stringify(C));
-  c.capitulos.forEach(cap => { cap.bloques = cap.bloques.filter(b => !b.oculto); });
+  c.capitulos.forEach(cap => { cap.bloques = cap.bloques.filter(b => !b.oculto && b.tipo !== 'nota'); });
   return c;
 }
 

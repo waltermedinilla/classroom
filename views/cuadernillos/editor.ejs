@@ -20,8 +20,9 @@
     <span class="ce-sp"></span>
     <button class="ce-btn" type="button" id="ceDeshacer"><span class="material-symbols-outlined">undo</span><span class="ce-tx">Deshacer</span></button>
     <label class="ce-btn ce-sel"><span class="material-symbols-outlined">palette</span><select id="cePlantilla" aria-label="Diseño"></select></label>
-    <a class="ce-btn" id="ceClave" target="_blank" rel="noopener" href="/cuadernillos/<%= c._id %>/ver?clave=1"><span class="material-symbols-outlined">lock</span><span class="ce-tx">Ver clave</span></a>
-    <a class="ce-btn" id="cePdf" target="_blank" rel="noopener" href="/cuadernillos/<%= c._id %>/ver"><span class="material-symbols-outlined">print</span><span class="ce-tx">PDF</span></a>
+    <button class="ce-btn" type="button" id="ceVersiones" title="Versiones: quién cambió qué, volver a una anterior"><span class="material-symbols-outlined">history</span><span class="ce-tx">Versiones</span></button>
+    <a class="ce-btn" id="ceClave" target="_blank" rel="noopener" href="/cuadernillos/<%= c._id %>/ver?clave=1" title="Con respuestas, notas y lo que es solo para el docente"><span class="material-symbols-outlined">lock</span><span class="ce-tx">PDF docente</span></a>
+    <a class="ce-btn" id="cePdf" target="_blank" rel="noopener" href="/cuadernillos/<%= c._id %>/ver" title="Lo que reciben los alumnos"><span class="material-symbols-outlined">print</span><span class="ce-tx">PDF alumno</span></a>
 <% if (course) { %>
     <button class="ce-btn pri" type="button" id="cePublicar"><span class="material-symbols-outlined">assignment_add</span><span class="ce-tx">Publicar en la materia</span></button>
     <% } %>
@@ -35,6 +36,7 @@
   <div class="ce-menu" id="ceMenu" hidden></div>
   <div class="ce-toast" id="ceToast" role="status" hidden></div>
   <input type="file" id="ceArchivo" accept="image/jpeg,image/png,image/webp" hidden>
+  <script src="/js/fecha.js"></script>
   <script src="/cuadernillos/recursos/ilus.js"></script>
   <script src="/js/cuadernillo/banco.js"></script>
   <script src="/js/cuadernillo/render.js"></script>

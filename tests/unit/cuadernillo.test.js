@@ -133,3 +133,35 @@ test('CU-07 · el banco de dibujos: todo lo del catálogo dibuja SVG', () => {
   for (const k of B.ESQUEMAS) { const q = B.esquema(k); assert.ok(q.etiquetas.length >= 4 && q.etiquetas.length <= 8, k); assert.match(q.svg, /<svg/); }
   assert.strictEqual(B.dibujar('constructor'), '');
 });
+
+test('CU-09 edición del docente y del alumno: nota y «Solo para el docente» (Ampliación 2 §5)', () => {
+  const S2 = require('../../services/cuadernillo'), R2 = require('../../public/js/cuadernillo/render');
+  const C = S2.normalizar({ materia: 'M', titulo: 'T', capitulos: [{ titulo: 'C', bloques: [
+    { tipo: 'texto', texto: 'Para todos' }, { tipo: 'nota', texto: 'Tiempo estimado: 40 minutos' }, { tipo: 'texto', texto: 'Secreto del docente', oculto: true }] }] });
+  assert.ok(C.capitulos[0].bloques.some(b => b.tipo === 'nota'), 'la nota pasa el contrato');
+  const alumno = S2.paraAlumno(C);
+  assert.deepStrictEqual(alumno.capitulos[0].bloques.map(b => b.texto), ['Para todos']);
+  const hA = R2.piezasHTML(C, { clave: false }), hD = R2.piezasHTML(C, { clave: true });
+  assert.ok(!/Tiempo estimado|Secreto del docente/.test(hA), 'la edición del alumno no los muestra');
+  assert.ok(/Nota para el docente/.test(hD) && /Tiempo estimado/.test(hD) && /Secreto del docente/.test(hD), 'la del docente sí');
+});
+
+test('CU-10 versiones: comparar y sumar novedades de la biblioteca sin tocar lo del docente (§4)', () => {
+  const V = require('../../services/cuadernilloVersiones');
+  const lib0 = { titulo: 'L', capitulos: [{ id: 'c1', titulo: 'Uno', bloques: [{ id: 'b1', tipo: 'texto', texto: 'a' }, { id: 'b2', tipo: 'texto', texto: 'b' }] }] };
+  const copia = { piezas: JSON.parse(JSON.stringify(lib0)), baseIds: V.idsDe(lib0) };
+  copia.piezas.capitulos[0].bloques[0].texto = 'a (cambiado por el docente)';
+  copia.piezas.capitulos[0].bloques.splice(1, 1);   // el docente borró b2
+  const lib1 = JSON.parse(JSON.stringify(lib0));
+  lib1.capitulos[0].bloques.splice(1, 0, { id: 'b9', tipo: 'texto', texto: 'nuevo en la biblioteca' });
+  lib1.capitulos.push({ id: 'c2', titulo: 'Dos', bloques: [{ id: 'b5', tipo: 'texto', texto: 'capítulo nuevo' }] });
+  const d = V.comparar(lib0, lib1);
+  assert.strictEqual(d.total, 2); assert.deepStrictEqual(d.ids.agregados.sort(), ['b5', 'b9']);
+  const nuevos = V.nuevosDeBiblioteca(copia, { piezas: lib1 });
+  assert.deepStrictEqual(nuevos.map(n => n.bloque.id).sort(), ['b5', 'b9'], 'no vuelve a traer b2 (lo borró el docente)');
+  const n = V.sumarDeBiblioteca(copia.piezas, { piezas: lib1 }, nuevos);
+  assert.strictEqual(n, 2);
+  assert.deepStrictEqual(copia.piezas.capitulos[0].bloques.map(b => b.id), ['b1', 'b9'], 'después del bloque que lo precede');
+  assert.strictEqual(copia.piezas.capitulos[0].bloques[0].texto, 'a (cambiado por el docente)', 'lo del docente no se toca');
+  assert.strictEqual(copia.piezas.capitulos[1].titulo, 'Dos');
+});

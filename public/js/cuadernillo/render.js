@@ -20,6 +20,7 @@
     clave: '<svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="3"/><path d="M13 12h9M19 12v4M22 12v3" stroke="currentColor" stroke-width="3"/></svg>',
     ejemplo: '<svg viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>',
     actividad: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z" fill="currentColor"/></svg>',
+    nota: '<svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z" fill="currentColor"/><path d="M8 11h8M8 15h8M8 7h5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
   };
   const TITULO_CAJA = { definicion: 'Definición', cuidado: '¡Cuidado!', dato: 'Dato curioso', clave: 'Idea clave' };
   const caja = (tipo, titulo, cuerpo, color) => `<div class="caja ${tipo}${color ? ' col-' + color : ''}"><div class="ct"><span class="ci">${ICON[tipo]}</span>${titulo}</div>${cuerpo}</div>`;
@@ -52,6 +53,7 @@
       case 'subtitulo': return `<h3>${esc(b.texto)}</h3>`;
       case 'definicion': return caja('definicion', 'Definición' + (b.termino ? ' · ' + esc(b.termino) : ''), `<p>${md(b.texto)}</p>`, b.color);
       case 'cuidado': case 'dato': case 'clave': return caja(b.tipo, TITULO_CAJA[b.tipo], `<p>${md(b.texto)}</p>`, b.color);
+      case 'nota': return caja('nota', 'Nota para el docente', `<p>${md(b.texto)}</p>`);
       case 'formula': return `<div class="formula"><div class="fx">${esc(b.expresion)}</div><table>${b.donde.map(d => `<tr><td class="s">${esc(d[0])}</td><td>${esc(d[1])}</td></tr>`).join('')}</table></div>`;
       case 'tabla': return `<div class="tabla">${b.titulo ? `<div class="tt">${esc(b.titulo)}</div>` : ''}<table><tr>${b.columnas.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${b.filas.map(f => `<tr>${f.map((c, i) => `<td${i === 0 ? ' class="f0"' : ''}>${md(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
       case 'diagrama': return figura(B.dibujar(b.dibujo, b.datos), b.epigrafe);
@@ -69,7 +71,8 @@
     C.capitulos.forEach((cap, i) => {
       out.push({ c: cap.id, b: cap.id, cap: i, nueva: true, tipo: 'capitulo', html: `<div class="cab" style="--c:${COL[i % COL.length]}"><div class="num"><small class="lam">LÁMINA</small>${String(i + 1).padStart(2, '0')}</div><div><div class="kick">Capítulo ${i + 1}</div><h2>${esc(cap.titulo)}</h2>${cap.intro ? `<p>${md(cap.intro)}</p>` : ''}</div></div>` });
       cap.bloques.forEach(b => {
-        if (b.oculto && !editor) return;
+        // Edición del alumno: sin «Solo para el docente» ni notas. La del docente (clave) los muestra.
+        if ((b.oculto || b.tipo === 'nota') && !editor && !clave) return;
         const comun = { c: cap.id, b: b.id, cap: i, tipo: b.tipo, nueva: !!b.hojaNueva, oculto: !!b.oculto };
         if (b.tipo === 'actividad') {
           out.push({ ...comun, pegado: true, html: `<div class="act"><span class="ci">${ICON.actividad}</span>${esc(b.titulo)}</div>` });

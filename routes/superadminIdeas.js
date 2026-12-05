@@ -225,6 +225,7 @@ router.post('/cuadernillos', subidaJson.single('archivo'), async (req, res) => {
     if (!piezas.capitulos.length) return res.status(400).json({ error: 'El cuadernillo no tiene capítulos.' });
     const pl = CS.PLANTILLAS[b.plantilla] ? b.plantilla : 'revista';
     const c = await Cuadernillo.create({ school: b.escuela, course: null, owner: null, estado: 'biblioteca', materiaClave: clave, planMateria, titulo: piezas.titulo, plantilla: pl, piezas, importadoPor: res.locals.user._id });
+    await require('../services/cuadernilloVersiones').registrar(c, { user: res.locals.user._id, rol: 'superadmin', origen: 'importado', resumen: 'Cuadernillo importado a la biblioteca' });
     logAudit(req, 'ideas.cuadernillo.importar', [], { titulo: piezas.titulo, clave });
     res.json({ ok: true, id: String(c._id), titulo: piezas.titulo, capitulos: piezas.capitulos.length });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo importar' }); }

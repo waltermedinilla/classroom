@@ -10,6 +10,7 @@ const sharp = require('sharp');
 const PDF = require('./pdf');
 const { imagen: imgMsg } = require('./cliente');
 const S = require('../cuadernillo');
+const V = require('../cuadernilloVersiones');
 const CI = require('../cuadernilloIA');
 const PLAN = require('../../config/dcpMaterias');
 const B = require('../../public/js/cuadernillo/banco');
@@ -202,6 +203,7 @@ ${fuentes ? `\nArchivos de apoyo:\n${fuentes}` : ''}`;
     portada: { ilustracion: P.portada || '' }, capitulos, cierre: ci });
   const c = await ctx.modelos.Cuadernillo.create({ school: tr.destino.school, course: null, owner: null, estado: 'revision', materiaClave: m.nombre, planMateria: m.id,
     titulo: piezas.titulo, plantilla: ['revista', 'simple', 'tecnica'].includes(P.plantilla) ? P.plantilla : 'revista', piezas, importadoPor: tr.lanzadoPor });
+  await V.registrar(c, { user: tr.lanzadoPor, origen: 'armador', resumen: `Armado por el Armador IA (${piezas.capitulos.length} capítulos)` });
   tr.resultado.cuadernillo = c._id;
   tr.resultado.texto = `Borrador «${piezas.titulo}»: ${piezas.capitulos.length} capítulos. Revisalo y pasalo a la biblioteca.`;
 }
@@ -253,7 +255,9 @@ async function ejercicios(ctx) {
   }
   if (!n) throw new Parar('La IA no armó ejercicios válidos.');
   await ctx.modelos.CuadernilloVersion.create({ cuadernillo: c._id, piezas: c.piezas, accion: 'armador:ejercicios', user: tr.lanzadoPor });
+  await V.asegurarInicial(c, tr.lanzadoPor);
   c.piezas = C; c.markModified('piezas'); c.version += 1; await c.save();
+  await V.registrar(c, { user: tr.lanzadoPor, origen: 'documento', resumen: `+${n} ítems de ejercicio desde «${nombre}»` });
   tr.resultado.cuadernillo = c._id;
   tr.resultado.texto = `Se agregaron ${n} ítems de ejercicio a «${c.titulo}» (se puede deshacer desde el editor).`;
 }
@@ -309,7 +313,9 @@ Devolvé {"agregados":[{"capitulo":N o null,"tituloNuevo":"si capitulo es null",
   if (!n) throw new Parar('La IA no devolvió bloques válidos.');
   const piezas = S.normalizar(C);
   await ctx.modelos.CuadernilloVersion.create({ cuadernillo: c._id, piezas: c.piezas, accion: 'armador:completar', user: tr.lanzadoPor });
+  await V.asegurarInicial(c, tr.lanzadoPor);
   c.piezas = piezas; c.markModified('piezas'); c.version += 1; await c.save();
+  await V.registrar(c, { user: tr.lanzadoPor, origen: 'dcp', resumen: `Completó ${falta.length} aprendizajes del DCP que faltaban (+${n} bloques)` });
   tr.resultado.cuadernillo = c._id;
   tr.resultado.texto = `Se agregaron ${n} bloques para ${falta.length} aprendizajes que faltaban.`;
 }

@@ -264,8 +264,11 @@ plan; si no se escriben claves de materias, se usa el nombre de la materia.
 
 ## Ampliación 2: IA propia, parámetros, control contra el DCP, documentos y versiones
 
-> **Estado:** BORRADOR (Walter, 2026-12-05). Maquetas: `maqueta-ia-config.png`, `maqueta-ia-generar.png`,
-> `maqueta-ia-revision.png`, `maqueta-versiones.png`. Falta: aprobación y la decisión E1.
+> **Estado:** §1–§3 quedaron cubiertas por el **Armador IA** (`specs/armador-ia.spec.md`: conexiones y tareas,
+> armar según el DCP, control contra el DCP, completar, ejercicios desde un documento, superadmin en el editor
+> y piloto automático). **§4 y §5 IMPLEMENTADAS** (2026-12-05, Walter: «tener versiones de cuadernillos, y uno
+> para el docente y otro para el alumno»). Pendiente: **pedidos del directivo** (E1) y **ejercicios desde un
+> documento para el docente** (E2).
 
 ### Lo que pidió Walter
 - «Poder incluir otra IA para que los vaya generando y así no tener que pedírtelo a vos»: un espacio
@@ -326,6 +329,18 @@ plan; si no se escriben claves de materias, se usa el nombre de la materia.
   **«Solo para el docente»** (reemplaza «Ocultar al alumno»), más un bloque nuevo **Nota para el docente**
   (tiempos, orientaciones didácticas, materiales). La **del alumno** no los tiene.
 - PDF docente y PDF alumno por separado; «Publicar» publica siempre la edición del alumno.
+
+### Implementación de §4 y §5 (2026-12-05)
+- `CuadernilloVersion` tiene dos clases: `paso` (foto antes de cada cambio, para Deshacer, las últimas 40) y
+  `version` (cómo quedó, con número, autor, rol, origen, resumen y nombre; se guardan todas; los cambios a
+  mano de la misma persona en 10 minutos se juntan). `services/cuadernilloVersiones.js`.
+- Editor: botón **Versiones** (lista, guardar con nombre, ver, volver), **PDF docente** / **PDF alumno**,
+  «Solo para el docente» (antes «Ocultar al alumno») y el bloque nuevo **Nota para el docente**.
+- Copia del docente: guarda la versión y los bloques de la biblioteca que conocía (`baseVersion`,
+  `baseIds`). Si la biblioteca cambia, aviso «Hay una versión nueva» con **Sumar a mi cuadernillo**
+  (cada bloque nuevo va después del que lo precede; lo que el docente cambió o borró no se toca) o «Ahora no».
+- Se registran versiones también desde el Armador (armado, ejercicios, completar), la importación y las copias.
+- Novedad guiada `cuadernillo-versiones`. Pruebas: CU-09, CU-10 y E2E (versiones, ediciones, novedad de la biblioteca).
 
 ### Decisiones abiertas
 - **E1.** ¿El directivo puede **generar y aplicar** con la IA (dentro de los topes), o solo **pedir** y lo

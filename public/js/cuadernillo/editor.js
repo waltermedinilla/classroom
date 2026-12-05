@@ -27,10 +27,10 @@
   function estado(m) { $('ceEstado').textContent = m; }
 
   var D = null, sel = null, ocupado = false;
-  var TIPO_NOMBRE = { texto: 'Texto', subtitulo: 'Subtítulo', definicion: 'Definición', clave: 'Idea clave', cuidado: '¡Cuidado!', dato: 'Dato curioso', ejemplo: 'Ejemplo resuelto', formula: 'Fórmula', tabla: 'Tabla', conceptos: 'Conceptos', diagrama: 'Dibujo', imagen: 'Imagen', separador: 'Separador', actividad: 'Actividad', capitulo: 'Capítulo' };
+  var TIPO_NOMBRE = { texto: 'Texto', subtitulo: 'Subtítulo', definicion: 'Definición', clave: 'Idea clave', cuidado: '¡Cuidado!', dato: 'Dato curioso', ejemplo: 'Ejemplo resuelto', formula: 'Fórmula', tabla: 'Tabla', conceptos: 'Conceptos', diagrama: 'Dibujo', imagen: 'Imagen', separador: 'Separador', actividad: 'Actividad', capitulo: 'Capítulo', nota: 'Nota para el docente' };
   // Íconos por tipo (el nombre termina en _ICONOS para que tools/iconos.js los encuentre).
   var TIPO_ICONOS = {
-    texto: 'notes', subtitulo: 'title', definicion: 'push_pin', clave: 'key', cuidado: 'warning', dato: 'lightbulb', ejemplo: 'task_alt', formula: 'function', tabla: 'table', conceptos: 'grid_view', diagrama: 'category', imagen: 'image', separador: 'horizontal_rule', actividad: 'edit_square', capitulo: 'bookmark', vf: 'rule', completar: 'edit_note', multiple: 'checklist', unir: 'swap_horiz', caso: 'search', esquema: 'schema', ordenar: 'format_list_numbered', codigo: 'terminal', desarrollo: 'notes'
+    texto: 'notes', subtitulo: 'title', definicion: 'push_pin', clave: 'key', cuidado: 'warning', dato: 'lightbulb', ejemplo: 'task_alt', formula: 'function', tabla: 'table', conceptos: 'grid_view', diagrama: 'category', imagen: 'image', separador: 'horizontal_rule', nota: 'sticky_note_2', actividad: 'edit_square', capitulo: 'bookmark', vf: 'rule', completar: 'edit_note', multiple: 'checklist', unir: 'swap_horiz', caso: 'search', esquema: 'schema', ordenar: 'format_list_numbered', codigo: 'terminal', desarrollo: 'notes'
 };
   var ICONO_TIPO = TIPO_ICONOS;
 
@@ -62,7 +62,8 @@
     hojas.querySelectorAll('.pz').forEach(function (p) {
       if (p.dataset.tipo === 'cierre') return;
       p.appendChild(el('button', { class: 'ce-mas', type: 'button', title: 'Agregar aquí', onclick: function (ev) { ev.stopPropagation(); abrirMenu(p, this); } }, [ic('add'), el('span', { text: 'Agregar aquí' })]));
-      if (p.classList.contains('oculto')) p.appendChild(el('span', { class: 'ce-oc', text: 'Oculto al alumno' }));
+      if (p.classList.contains('oculto')) p.appendChild(el('span', { class: 'ce-oc', text: 'Solo para el docente' }));
+      else if (p.dataset.tipo === 'nota') p.appendChild(el('span', { class: 'ce-oc', text: 'Solo en la edición del docente' }));
     });
     miniaturas();
     centro.scrollTop = scroll;
@@ -176,7 +177,7 @@
     if (!sel) {
       p.appendChild(el('h2', {}, [ic('touch_app'), 'Tocá cualquier parte']));
       p.appendChild(el('p', { class: 'ce-sub', text: 'Tocá un texto, un recuadro, un dibujo o un ejercicio para cambiarlo. Con «+ Agregar aquí» (aparece al pasar por encima) sumás texto, imágenes, dibujos, separadores, recuadros, tablas, ejercicios o le pedís algo a la IA.' }));
-      p.appendChild(nota('Todo se guarda solo. Si algo no te gusta, tocá Deshacer. Las respuestas de los ejercicios nunca salen en la versión del alumno: miralas con «Ver clave».', 'lock'));
+      p.appendChild(nota('Todo se guarda solo. Si algo no te gusta, tocá Deshacer. Las respuestas, las notas y lo marcado «Solo para el docente» nunca salen en la edición del alumno: miralos en «Edición del docente».', 'lock'));
       if (D.ia) p.appendChild(nota('Hoy te quedan ' + D.quedan + ' pedidos a la IA. Cada ayuda es un pedido chico.', 'savings'));
       return;
     }
@@ -193,7 +194,7 @@
     var botonGuardar = function (fn) { return el('button', { type: 'button', class: 'ce-btn pri', onclick: fn }, [ic('check'), 'Guardar']); };
     var t;
     switch (b.tipo) {
-      case 'texto': case 'subtitulo': case 'clave': case 'cuidado': case 'dato': case 'definicion': {
+      case 'texto': case 'subtitulo': case 'clave': case 'cuidado': case 'dato': case 'definicion': case 'nota': {
         var term = b.tipo === 'definicion' ? campo('termino', b.termino, { ph: 'Término', max: 120 }) : null;
         t = campo('texto', b.texto, { area: b.tipo !== 'subtitulo', rows: 6, max: b.tipo === 'subtitulo' ? 140 : 2500 });
         if (term) { form.appendChild(lbl('Término')); form.appendChild(term); }
@@ -285,7 +286,7 @@
     p.appendChild(lbl('Más opciones'));
     p.appendChild(el('div', { class: 'ce-chips' }, [
       el('button', { type: 'button', class: b.hojaNueva ? 'on' : '', onclick: function () { op({ op: 'ajustar', id: b.id, opciones: { hojaNueva: !b.hojaNueva } }); } }, [ic('insert_page_break'), b.hojaNueva ? 'Empieza en hoja nueva ✓' : 'Empezar en hoja nueva']),
-      el('button', { type: 'button', class: b.oculto ? 'on' : '', onclick: function () { op({ op: 'ajustar', id: b.id, opciones: { oculto: !b.oculto } }); } }, [ic(b.oculto ? 'visibility' : 'visibility_off'), b.oculto ? 'Mostrar al alumno' : 'Ocultar al alumno']),
+      el('button', { type: 'button', class: b.oculto ? 'on' : '', onclick: function () { op({ op: 'ajustar', id: b.id, opciones: { oculto: !b.oculto } }); } }, [ic(b.oculto ? 'visibility' : 'visibility_off'), b.oculto ? 'Mostrar también al alumno' : 'Solo para el docente']),
     ]));
   }
 
@@ -400,6 +401,7 @@
       [{ icono: 'category' }, 'Dibujo del banco', '#e8710a', function () { m.textContent = ''; m.appendChild(el('div', { class: 'mt', text: 'Elegí un dibujo' })); m.appendChild(gridBanco(function (k) { agregarBloque({ tipo: 'diagrama', dibujo: k, epigrafe: '' }); })); }],
       [{ icono: 'horizontal_rule' }, 'Separador', '#5f6368', function () { agregarBloque({ tipo: 'separador', estilo: 'linea' }); }],
       [{ icono: 'lightbulb' }, 'Recuadro', '#d97706', function () { agregarBloque({ tipo: 'clave', texto: 'Escribí acá la idea importante.' }); }],
+      [{ icono: 'sticky_note_2' }, 'Nota para el docente', '#6d28d9', function () { agregarBloque({ tipo: 'nota', texto: 'Tiempo estimado, orientaciones y materiales para esta parte.' }); }],
       [{ icono: 'table' }, 'Tabla', '#188038', function () { agregarBloque({ tipo: 'tabla', titulo: '', columnas: ['Columna 1', 'Columna 2'], filas: [['', ''], ['', '']].map(function () { return ['…', '…']; }) }); }],
       [{ icono: 'edit_square' }, 'Ejercicio', '#7c3aed', function () { menuEjercicio(m, despues, x); }],
       [{ icono: 'auto_awesome' }, 'Pedirle a la IA', '#1a73e8', function () { menuIA(m, despues); }],
@@ -509,13 +511,57 @@
       var t = campo('titulo', D.piezas.titulo, { max: 120 }), st = campo('subtitulo', D.piezas.subtitulo, { area: true, rows: 3, max: 240 });
       p.append(lbl('Título'), t, lbl('Subtítulo'), st, el('button', { type: 'button', class: 'ce-btn pri', onclick: async function () { var r = await op({ op: 'titulo', titulo: t.value, subtitulo: st.value }, false); if (r) $('ceTitulo').textContent = D.piezas.titulo; } }, [ic('check'), 'Guardar']));
     };
+    $('ceVersiones').onclick = versiones;
+    novedadBiblioteca();
     if ($('cePublicar')) $('cePublicar').onclick = async function () {
       var b = this;
-      if (!b.dataset.ok) { b.dataset.ok = '1'; aviso('Se publica la versión del alumno (sin respuestas ni bloques ocultos) como actividad borrador, oculta hasta que la muestres. Tocá de nuevo para confirmar.'); setTimeout(function () { delete b.dataset.ok; }, 8000); return; }
+      if (!b.dataset.ok) { b.dataset.ok = '1'; aviso('Se publica la edición del alumno (sin respuestas, notas ni bloques «Solo para el docente») como actividad borrador, oculta hasta que la muestres. Tocá de nuevo para confirmar.'); setTimeout(function () { delete b.dataset.ok; }, 8000); return; }
       delete b.dataset.ok; b.disabled = true;
       try { var r = await api('/cuadernillos/' + ID + '/publicar', {}); D.activity = r.activity; aviso(r.actualizado ? 'Listo: se actualizó el adjunto de la actividad.' : 'Listo: quedó como actividad borrador (oculta) en la materia, con el cuadernillo adjunto.'); }
       catch (e) { aviso(e.message, true); } finally { b.disabled = false; }
     };
+  }
+
+  // ── Versiones (specs/cuadernillo-ia.spec.md, Ampliación 2 §4) ──
+  async function versiones() {
+    var p = $('cePanel'); sel = null; marcar(); p.textContent = '';
+    p.appendChild(el('h2', {}, [ic('history'), 'Versiones']));
+    p.appendChild(nota('Cada cambio queda guardado con quién lo hizo. Podés ver cualquier versión y volver a ella (eso también se puede deshacer).', 'info'));
+    var nom = el('input', { type: 'text', class: 'ce-in', maxlength: '80', placeholder: 'Ej.: Antes del examen de diciembre' });
+    p.append(lbl('Guardar esta versión con un nombre'), el('div', { style: 'display:flex;gap:6px' }, [nom, el('button', { type: 'button', class: 'ce-btn pri', onclick: async function () {
+      if (!nom.value.trim()) return nom.focus();
+      try { await api('/cuadernillos/' + ID + '/versiones', { nombre: nom.value }); aviso('Versión guardada.'); versiones(); } catch (e) { aviso(e.message, true); } } }, [ic('bookmark_add'), 'Guardar'])]));
+    var lista = el('div', { class: 'ce-vers', text: 'Cargando…' }); p.appendChild(lista);
+    var r;
+    try { r = await api('/cuadernillos/' + ID + '/versiones'); } catch (e) { lista.textContent = e.message; return; }
+    lista.textContent = '';
+    var ICO = { mano: 'edit', ia: 'auto_awesome', documento: 'description', dcp: 'fact_check', biblioteca: 'local_library', armador: 'precision_manufacturing', restaurar: 'restore', importado: 'upload_file', copia: 'content_copy' };
+    r.versiones.forEach(function (v, i) {
+      var cuando = window.Fecha ? Fecha.diaMesHora(v.fecha) : '';   // public/js/fecha.js (hora de Mendoza)
+      lista.appendChild(el('div', { class: 'ce-ver' + (i === 0 ? ' act' : '') }, [
+        el('div', { class: 'ce-ver-ic' }, [ic(ICO[v.origen] || 'edit')]),
+        el('div', { class: 'ce-ver-tx' }, [el('b', { text: 'Versión ' + v.numero + (v.nombre ? ' · «' + v.nombre + '»' : '') + (i === 0 ? ' (actual)' : '') }),
+          el('span', { text: v.resumen || v.origenTexto }), el('small', { text: [v.autor, cuando].filter(Boolean).join(' · ') })]),
+        el('div', { class: 'ce-ver-acc' }, [el('a', { class: 'ce-btn', href: '/cuadernillos/' + ID + '/versiones/' + v.id + '/ver', target: '_blank', rel: 'noopener', title: 'Ver esta versión' }, [ic('visibility')]),
+          i === 0 ? null : el('button', { type: 'button', class: 'ce-btn', title: 'Volver a esta versión', onclick: async function () {
+            var b = this; if (!b.dataset.ok) { b.dataset.ok = '1'; aviso('Tocá de nuevo para volver a la versión ' + v.numero + '. Se puede deshacer.'); setTimeout(function () { delete b.dataset.ok; }, 6000); return; }
+            try { var x = await api('/cuadernillos/' + ID + '/versiones/' + v.id + '/volver', {}); D.piezas = x.piezas; D.historial++; $('ceTitulo').textContent = D.piezas.titulo; pintar(); aviso('Listo: volviste a la versión ' + v.numero + '.'); versiones(); }
+            catch (e) { aviso(e.message, true); } } }, [ic('restore')])])]));
+    });
+  }
+  // Novedades de la biblioteca: si el cuadernillo de la biblioteca cambió, se puede sumar lo nuevo.
+  function novedadBiblioteca() {
+    var n = D.novedadBiblioteca, vieja = $('ceNovBib');
+    if (vieja) vieja.remove();
+    if (!n) return;
+    var caja = el('div', { class: 'ce-novbib', id: 'ceNovBib' }, [ic('local_library'),
+      el('div', {}, [el('b', { text: 'Hay una versión nueva en la biblioteca' }), el('span', { text: n.bloques + ' bloque' + (n.bloques > 1 ? 's' : '') + ' nuevo' + (n.bloques > 1 ? 's' : '') + ' en: ' + n.capitulos.join(', ') + '. Lo que vos cambiaste no se toca.' })]),
+      el('a', { class: 'ce-btn', href: '/cuadernillos/' + D.base + '/ver', target: '_blank', rel: 'noopener' }, [ic('visibility'), 'Ver la biblioteca']),
+      el('button', { type: 'button', class: 'ce-btn pri', onclick: async function () {
+        try { var r = await api('/cuadernillos/' + ID + '/biblioteca/sumar', {}); D.piezas = r.piezas; D.historial++; D.novedadBiblioteca = null; pintar(); novedadBiblioteca(); aviso('Listo: se sumaron ' + r.sumados + ' bloques a tu cuadernillo.'); }
+        catch (e) { aviso(e.message, true); } } }, [ic('add'), 'Sumar a mi cuadernillo']),
+      el('button', { type: 'button', class: 'ce-btn', onclick: async function () { try { await api('/cuadernillos/' + ID + '/biblioteca/ignorar', {}); D.novedadBiblioteca = null; novedadBiblioteca(); } catch (e) { aviso(e.message, true); } } }, ['Ahora no'])]);
+    $('ceCentro').prepend(caja);
   }
 
   // ── Inicio ──

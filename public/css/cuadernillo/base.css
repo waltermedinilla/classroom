@@ -112,3 +112,8 @@ pre.cod { background: #1f2937; color: #e5e7eb; font-family: 'DejaVu Sans Mono', 
 .portada { overflow: hidden; }
 /* Cada pieza es su propio contexto: junto a una imagen flotante se acomoda al lado, sin quedar debajo. */
 .pz { display: flow-root; }
+
+/* Edición del docente: notas y bloques «Solo para el docente» (specs/cuadernillo-ia.spec.md, Ampliación 2 §5) */
+.caja.nota { background: #f5f3ff; border-color: #c4b5fd; border-style: dashed; } .caja.nota .ci { background: #6d28d9; } .caja.nota .ct { color: #5b21b6; }
+body.con-clave .pz.oculto { outline: 2px dashed #a78bfa; outline-offset: 3px; border-radius: 8px; position: relative; }
+body.con-clave .pz.oculto::before { content: 'Solo para el docente'; position: absolute; top: -9px; right: 8px; background: #6d28d9; color: #fff; font: 700 7.5pt Inter, sans-serif; padding: 1px 8px; border-radius: 8px; }

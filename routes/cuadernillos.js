@@ -21,6 +21,7 @@ const { requireModuloPara } = require('../middleware/modulos');
 const { opcionActiva }      = require('../config/modulos');
 const { logDeRuta }         = require('../middleware/route-log');
 const S  = require('../services/cuadernillo');
+const V  = require('../services/cuadernilloVersiones');
 const CI = require('../services/cuadernilloIA');
 const IA = require('../services/ia/texto');
 const I  = require('../services/ideas');
@@ -127,8 +128,11 @@ router.post('/:id/usar', async (req, res) => {
     if (!course) return;
     const piezas = JSON.parse(JSON.stringify(x.c.piezas));
     piezas.curso = course.division ? `${course.division.name}` : piezas.curso;
+    const lib = x.c.course ? null : x.c;   // copia de la biblioteca: recuerda qué versión y qué bloques conocía
     const c = await Cuadernillo.create({ school: course.school, course: course._id, owner: res.locals.user._id, base: x.c.course ? x.c.base : x.c._id,
-      titulo: x.c.titulo, plantilla: x.c.plantilla, estado: 'borrador', piezas });
+      titulo: x.c.titulo, plantilla: x.c.plantilla, estado: 'borrador', piezas,
+      baseVersion: lib ? lib.version : x.c.baseVersion, baseIds: lib ? V.idsDe(lib.piezas) : x.c.baseIds });
+    await V.registrar(c, { user: res.locals.user._id, rol: res.locals.user.role, origen: 'copia', resumen: lib ? 'Copia de la biblioteca' : 'Copia de «' + x.c.titulo + '»' });
     res.json({ ok: true, id: String(c._id) });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo copiar' }); }
 });
@@ -153,7 +157,8 @@ router.get('/:id/data', async (req, res) => {
       editable: !!x.course || !!x.super, superadmin: !!x.super, materia: x.course ? x.course.name : x.c.piezas.materia, curso: x.course && x.course.division ? x.course.division.name : '',
       plantillas: S.PLANTILLAS, colores: S.COLORES, tiposEj: S.TIPOS_EJ, banco: B.CATALOGO, esquemas: B.ESQUEMAS,
       ia, quedan: ia ? Math.max(0, I.topes(res.locals.school).diario - await I.pedidosHoy(res.locals.user._id)) : 0,
-      historial: await CuadernilloVersion.countDocuments({ cuadernillo: x.c._id }), activity: x.c.activity ? String(x.c.activity) : null });
+      historial: await CuadernilloVersion.countDocuments({ cuadernillo: x.c._id, tipo: { $ne: 'version' } }), versiones: await CuadernilloVersion.countDocuments({ cuadernillo: x.c._id, tipo: 'version' }),
+      novedadBiblioteca: await novedadBiblioteca(x.c), base: x.c.base ? String(x.c.base) : null, activity: x.c.activity ? String(x.c.activity) : null });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo cargar' }); }
 });
 
@@ -173,23 +178,26 @@ function barra({ id, clave, pl, editable }) {
   const op = Object.entries(S.PLANTILLAS).map(([k, v]) => `<a href="/cuadernillos/${id}/ver?plantilla=${k}${clave ? '&clave=1' : ''}" style="${k === pl ? 'background:#1a73e8;color:#fff' : ''}">${R.esc(v)}</a>`).join('');
   return `<div class="cbarra" style="position:sticky;top:0;z-index:9;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;background:#202124;color:#fff;padding:10px;font:500 13px Inter,sans-serif">
   <style>@media print{.cbarra{display:none!important}} .cbarra a,.cbarra button{color:#fff;text-decoration:none;border:1px solid #5f6368;border-radius:16px;padding:6px 12px;background:none;font:inherit;cursor:pointer}</style>
-  ${clave ? '<b style="color:#f28b82">CLAVE · solo para el docente</b>' : ''}<span>Diseño:</span>${op}
-  ${editable ? `<a href="/cuadernillos/${id}/ver?plantilla=${pl}${clave ? '' : '&clave=1'}">${clave ? 'Ver sin la clave' : 'Ver con la clave'}</a>` : ''}
+  ${clave ? '<b style="color:#c4b5fd">EDICIÓN DEL DOCENTE · con respuestas y notas</b>' : (editable ? '<b>Edición del alumno</b>' : '')}<span>Diseño:</span>${op}
+  ${editable ? `<a href="/cuadernillos/${id}/ver?plantilla=${pl}${clave ? '' : '&clave=1'}">${clave ? 'Ver la edición del alumno' : 'Ver la edición del docente'}</a>` : ''}
   <button type="button" onclick="window.print()" style="background:#1a73e8;border-color:#1a73e8">Imprimir / guardar PDF</button>
   <span style="opacity:.7">En «Destino» elegí «Guardar como PDF»; márgenes: ninguno; activá «Gráficos de fondo».</span></div>`;
 }
 
 // ── Cambios del editor ───────────────────────────────────────────────────────────────────────
-async function guardarCambio(x, user, accion, fn) {
+async function guardarCambio(x, user, accion, fn, { origen, resumen } = {}) {
   const antes = JSON.parse(JSON.stringify(x.c.piezas));
   const C = JSON.parse(JSON.stringify(x.c.piezas));
   const r = fn(C);
+  await V.asegurarInicial(x.c, user._id);
   await CuadernilloVersion.create({ cuadernillo: x.c._id, piezas: antes, accion, user: user._id });
   x.c.piezas = C; x.c.markModified('piezas'); x.c.version += 1;
   if (accion === 'titulo') x.c.titulo = C.titulo;
   await x.c.save();
-  // Se conservan las últimas 40 versiones.
-  const viejas = await CuadernilloVersion.find({ cuadernillo: x.c._id }).sort({ createdAt: -1 }).skip(40).select('_id').lean();
+  // Versión (Ampliación 2 §4): a mano se juntan; la IA y lo demás quedan cada una con su resumen.
+  await V.registrar(x.c, { user: user._id, rol: user.role, origen: origen || (/^ia:/.test(accion) ? 'ia' : 'mano'), resumen });
+  // Para «Deshacer» se conservan los últimos 40 pasos (las versiones, todas).
+  const viejas = await CuadernilloVersion.find({ cuadernillo: x.c._id, tipo: { $ne: 'version' } }).sort({ createdAt: -1 }).skip(40).select('_id').lean();
   if (viejas.length) await CuadernilloVersion.deleteMany({ _id: { $in: viejas.map(v => v._id) } });
   return r;
 }
@@ -242,12 +250,117 @@ router.post('/:id/deshacer', async (req, res) => {
   try {
     const x = await cargar(req, res, { editar: true });
     if (!x) return;
-    const v = await CuadernilloVersion.findOne({ cuadernillo: x.c._id }).sort({ createdAt: -1, _id: -1 });
+    const v = await CuadernilloVersion.findOne({ cuadernillo: x.c._id, tipo: { $ne: 'version' } }).sort({ createdAt: -1, _id: -1 });
     if (!v) return res.status(400).json({ error: 'No hay nada para deshacer.' });
     x.c.piezas = v.piezas; x.c.markModified('piezas'); x.c.titulo = v.piezas.titulo || x.c.titulo; x.c.version += 1;
     await x.c.save(); await v.deleteOne();
-    res.json({ ok: true, piezas: x.c.piezas, version: x.c.version, historial: await CuadernilloVersion.countDocuments({ cuadernillo: x.c._id }) });
+    await V.registrar(x.c, { user: res.locals.user._id, rol: res.locals.user.role, origen: 'mano' });
+    res.json({ ok: true, piezas: x.c.piezas, version: x.c.version, historial: await CuadernilloVersion.countDocuments({ cuadernillo: x.c._id, tipo: { $ne: 'version' } }) });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo deshacer' }); }
+});
+
+// ── Versiones (Ampliación 2 §4) ──────────────────────────────────────────────────────────────
+async function novedadBiblioteca(c) {
+  if (!c.course || !c.base) return null;
+  const lib = await Cuadernillo.findOne({ _id: c.base, course: null, estado: 'biblioteca' }).select('piezas version titulo').lean();
+  if (!lib || lib.version <= (c.baseVersion || 0)) return null;
+  const nuevos = V.nuevosDeBiblioteca(c, lib);
+  return nuevos.length ? { bloques: nuevos.length, capitulos: [...new Set(nuevos.map(n => n.capTitulo))].slice(0, 6) } : null;
+}
+
+const versionVista = (v, nombres) => ({ id: String(v._id), numero: v.numero, nombre: v.nombre, origen: v.origen, origenTexto: V.ORIGEN[v.origen] || v.origen,
+  resumen: v.resumen, autor: nombres.get(String(v.user)) || (v.origen === 'armador' ? 'Armador IA' : ''), rol: v.rol, fecha: v.actualizadoEl || v.createdAt, cambios: v.cambios });
+
+router.get('/:id/versiones', async (req, res) => {
+  try {
+    const x = await cargar(req, res, { editar: true });
+    if (!x) return;
+    await V.asegurarInicial(x.c, res.locals.user._id);
+    const vs = await CuadernilloVersion.find({ cuadernillo: x.c._id, tipo: 'version' }).sort({ numero: -1 }).select('-piezas').limit(300).lean();
+    const User = require('../models/User');
+    const us = await User.find({ _id: { $in: [...new Set(vs.map(v => String(v.user)).filter(id => mongoose.isValidObjectId(id)))] } }).select('name').lean();
+    const nombres = new Map(us.map(u => [String(u._id), u.name]));
+    res.json({ versiones: vs.map(v => versionVista(v, nombres)), novedadBiblioteca: await novedadBiblioteca(x.c) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo cargar' }); }
+});
+
+// Guardar versión con nombre («Antes del examen de diciembre»).
+router.post('/:id/versiones', async (req, res) => {
+  try {
+    const x = await cargar(req, res, { editar: true });
+    if (!x) return;
+    const nombre = str((req.body || {}).nombre).trim().slice(0, 80);
+    if (!nombre) return res.status(400).json({ error: 'Escribí un nombre para la versión.' });
+    await V.asegurarInicial(x.c, res.locals.user._id);
+    await V.registrar(x.c, { user: res.locals.user._id, rol: res.locals.user.role, origen: 'mano', nombre, resumen: 'Versión guardada con nombre' });
+    res.json({ ok: true });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo guardar' }); }
+});
+
+async function versionDe(x, vid) {
+  if (!mongoose.isValidObjectId(vid)) return null;
+  return CuadernilloVersion.findOne({ _id: vid, cuadernillo: x.c._id, tipo: 'version' }).lean();
+}
+
+// Ver una versión (solo lectura) con lo que cambió respecto de la actual.
+router.get('/:id/versiones/:vid/ver', async (req, res) => {
+  try {
+    const x = await cargar(req, res, { editar: true, html: true });
+    if (!x) return;
+    const v = await versionDe(x, req.params.vid);
+    if (!v) return res.status(404).send('Versión no encontrada');
+    const d = V.comparar(v.piezas, x.c.piezas);
+    const clave = req.query.clave === '1';
+    const piezas = clave ? v.piezas : S.paraAlumno(v.piezas);
+    const resumen = d.total ? d.capitulos.map(c => `${R.esc(c.titulo)}: ${[c.agregados && `${c.agregados} agregado${c.agregados > 1 ? 's' : ''} después`, c.borrados && `${c.borrados} borrado${c.borrados > 1 ? 's' : ''} después`, c.cambiados && `${c.cambiados} cambiado${c.cambiados > 1 ? 's' : ''} después`].filter(Boolean).join(', ')}`).join(' · ') : 'Igual a la actual.';
+    const barraV = `<div class="cbarra" style="position:sticky;top:0;z-index:9;background:#3c2a00;color:#fff;padding:10px 14px;font:500 13px Inter,sans-serif;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center">
+      <style>@media print{.cbarra{display:none!important}} .cbarra a,.cbarra button{color:#fff;text-decoration:none;border:1px solid #a18f6a;border-radius:16px;padding:6px 12px;background:none;font:inherit;cursor:pointer}</style>
+      <b>Versión ${v.numero}${v.nombre ? ' · «' + R.esc(v.nombre) + '»' : ''}</b><span style="opacity:.85">${R.esc(V.ORIGEN[v.origen] || v.origen)} · ${R.esc(v.resumen || '')}</span>
+      <span style="opacity:.85">Desde esta versión hasta hoy: ${resumen}</span>
+      <a href="/cuadernillos/${x.c._id}/versiones/${v._id}/ver${clave ? '' : '?clave=1'}">${clave ? 'Edición del alumno' : 'Edición del docente'}</a>
+      <button type="button" onclick="window.print()">Imprimir</button></div>`;
+    res.set('Cache-Control', 'no-store').send(R.documento(piezas, { clave, plantilla: x.c.plantilla, css: css(x.c.plantilla), script: script(), escuela: res.locals.school ? res.locals.school.name : '', barra: barraV }));
+  } catch (err) { logDeRuta(err, res); res.status(500).send('Error del servidor'); }
+});
+
+// Volver a una versión: queda como una versión nueva (y se puede deshacer).
+router.post('/:id/versiones/:vid/volver', async (req, res) => {
+  try {
+    const x = await cargar(req, res, { editar: true });
+    if (!x) return;
+    const v = await versionDe(x, req.params.vid);
+    if (!v) return res.status(404).json({ error: 'Versión no encontrada' });
+    await guardarCambio(x, res.locals.user, 'volver', (C) => { Object.keys(C).forEach(k => delete C[k]); Object.assign(C, JSON.parse(JSON.stringify(v.piezas))); return true; },
+      { origen: 'restaurar', resumen: `Volvió a la versión ${v.numero}${v.nombre ? ' «' + v.nombre + '»' : ''}` });
+    x.c.titulo = x.c.piezas.titulo || x.c.titulo; await x.c.save();
+    res.json({ ok: true, piezas: x.c.piezas, version: x.c.version });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo volver a esa versión' }); }
+});
+
+// Novedades de la biblioteca: sumar a la copia del docente los bloques nuevos (lo suyo no se toca).
+router.post('/:id/biblioteca/sumar', async (req, res) => {
+  try {
+    const x = await cargar(req, res, { editar: true });
+    if (!x) return;
+    if (!x.c.course || !x.c.base) return res.status(400).json({ error: 'Este cuadernillo no salió de la biblioteca.' });
+    const lib = await Cuadernillo.findOne({ _id: x.c.base, course: null, estado: 'biblioteca' }).lean();
+    if (!lib) return res.status(404).json({ error: 'El cuadernillo de la biblioteca ya no está.' });
+    const nuevos = V.nuevosDeBiblioteca(x.c, lib);
+    let n = 0;
+    if (nuevos.length) await guardarCambio(x, res.locals.user, 'biblioteca', (C) => { n = V.sumarDeBiblioteca(C, lib, nuevos); return n; },
+      { origen: 'biblioteca', resumen: `+${nuevos.length} bloque${nuevos.length > 1 ? 's' : ''} nuevo${nuevos.length > 1 ? 's' : ''} de la biblioteca` });
+    x.c.baseVersion = lib.version; x.c.baseIds = V.idsDe(lib.piezas); await x.c.save();
+    res.json({ ok: true, sumados: n, piezas: x.c.piezas, version: x.c.version });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo sumar' }); }
+});
+router.post('/:id/biblioteca/ignorar', async (req, res) => {
+  try {
+    const x = await cargar(req, res, { editar: true });
+    if (!x || !x.c.base) return x ? res.status(400).json({ error: 'No salió de la biblioteca' }) : undefined;
+    const lib = await Cuadernillo.findById(x.c.base).select('piezas version').lean();
+    if (lib) { x.c.baseVersion = lib.version; x.c.baseIds = V.idsDe(lib.piezas); await x.c.save(); }
+    res.json({ ok: true });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
 });
 
 // POST /cuadernillos/:id/imagen — sube una imagen (se guarda optimizada en WebP, máx. 1600 px).
