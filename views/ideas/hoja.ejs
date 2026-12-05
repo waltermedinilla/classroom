@@ -2,7 +2,7 @@
     "Ampliación"): clásica, visual y misiones. Con clave=true agrega las respuestas (solo docente).
     Todo lo que viene de la IA se imprime escapado. %>
 <% const S = r.secciones || []; const COL = ['#1a73e8', '#188038', '#e8710a', '#8430ce', '#d01884', '#00897b', '#5f6368', '#3f51b5', '#795548'];
-   const NEON = ['#38bdf8', '#4ade80', '#fb923c', '#a78bfa', '#f472b6', '#2dd4bf', '#cbd5e1', '#818cf8', '#fbbf24'];
+   const NEON = ['#0284c7', '#16a34a', '#ea580c', '#7c3aed', '#db2777', '#0d9488', '#64748b', '#4f46e5', '#ca8a04'];
    const total = S.length ? S.reduce((a, s) => a + s.puntos, 0) : (r.rubrica || []).reduce((a, x) => a + (x.puntos || 0), 0);
    const ilus = ILUS.cabecera(materia, pedido.tema); const ICOS = ['caja', 'funcion', 'podio', 'sensor'];
    const titulo = S.length ? `${tipoNombre}${pedido.periodo ? ' · ' + X.PERIODOS[pedido.periodo] : ''}` : r.titulo;
@@ -53,14 +53,16 @@
   .paso { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 10px; font-size: 14.5px; } .paso .n { flex: 0 0 34px; height: 34px; border-radius: 10px; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
   .paso .ic { flex: 0 0 44px; height: 44px; background: #f8f9fa; border-radius: 12px; padding: 4px; margin-left: auto; }
 <% } else { %>
-  body { background: #0b1120; } .hoja { background: #0f172a; color: #e2e8f0; }
-  .p { padding: 40px 44px; } .badge { font-size: 12px; font-weight: 700; letter-spacing: 1.5px; color: #facc15; border: 1px solid #facc15; border-radius: 20px; padding: 4px 12px; display: inline-block; }
-  .hero { display: flex; align-items: center; gap: 16px; } .hero .r { flex: 0 0 150px; } h1 { font-size: 32px; margin: 14px 0 4px; color: #fff; } h1 span { color: #38bdf8; } .sub { color: #94a3b8; font-size: 14px; }
-  .s { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 14px 16px; margin-top: 14px; }
-  .s h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 16px; color: #fff; } .s h3 .nv { font-size: 11px; letter-spacing: 1px; color: var(--c); border: 1px solid var(--c); border-radius: 10px; padding: 2px 8px; }
-  .s h3 .pt { margin-left: auto; color: #facc15; font-weight: 800; } .vf .m { color: #38bdf8; } pre.cod { background: #0b1120; border-color: #334155; color: #e2e8f0; }
-  .esp { border-color: #475569; } .lin, .lineas, .mc, .unir, .vf { color: #cbd5e1; } .clave { color: #fca5a5; }
-  .alumno { display: flex; gap: 10px; margin-top: 12px; font-size: 12px; color: #94a3b8; } .alumno div { flex: 1; border-bottom: 1px solid #475569; padding-bottom: 4px; }
+  /* Misiones: clara, como un juego de niveles (Walter: "no todo oscuro"). */
+  body { background: #e8eaed; } .hoja { background: #fff; color: #202124; }
+  .p { padding: 0 44px 40px; } .mtop { margin: 0 -44px 6px; padding: 30px 44px 20px; background: linear-gradient(160deg, #e0f2fe 0%, #fef9c3 100%); border-bottom: 3px dashed #7dd3fc; }
+  .badge { font-size: 12px; font-weight: 700; letter-spacing: 1.5px; color: #92400e; background: #fde68a; border-radius: 20px; padding: 4px 12px; display: inline-block; }
+  .hero { display: flex; align-items: center; gap: 16px; } .hero .r { flex: 0 0 150px; } h1 { font-size: 32px; margin: 14px 0 4px; color: #0c4a6e; } h1 span { color: #0284c7; } .sub { color: #475569; font-size: 14px; }
+  .s { background: #fff; border: 2px solid color-mix(in srgb, var(--c) 35%, #fff); border-left: 8px solid var(--c); border-radius: 16px; padding: 14px 16px; margin-top: 14px; }
+  .s h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 16px; color: #0f172a; } .s h3 .nv { font-size: 11px; letter-spacing: 1px; color: #fff; background: var(--c); border-radius: 10px; padding: 3px 9px; }
+  .s h3 .pt { margin-left: auto; color: #92400e; background: #fef3c7; border-radius: 12px; padding: 2px 10px; font-weight: 800; } .vf .m { color: #0284c7; } pre.cod { background: #f1f5f9; border-color: #cbd5e1; color: #0f172a; }
+  .esp { border-color: #cbd5e1; } .lin, .lineas, .mc, .unir, .vf { color: #202124; } .clave { color: #d93025; }
+  .alumno { display: flex; gap: 10px; margin-top: 14px; font-size: 12px; color: #475569; } .alumno div { flex: 1; border-bottom: 1px solid #94a3b8; padding-bottom: 4px; }
   .esq { background: #fff; border-radius: 10px; padding: 6px; }
 <% } %>
 </style>
@@ -88,7 +90,7 @@
   // Sin ejercicios: las consignas paso a paso (TP, clase, proyecto).
   const consignas = (estilo) => (r.consignas || []).map((c, k) => estilo === 'visual'
     ? `<div class="paso"><div class="n" style="background:${COL[k % COL.length]}">${k + 1}</div><div style="flex:1;padding-top:6px">${esc(c)}</div><div class="ic">${ILUS.icono(ICOS[k % 4], COL[k % COL.length])}</div></div>`
-    : estilo === 'misiones' ? `<div class="s" style="--c:${NEON[k % NEON.length]}"><h3><span class="nv">NIVEL ${k + 1}</span></h3><div style="font-size:14px;color:#cbd5e1">${esc(c)}</div></div>`
+    : estilo === 'misiones' ? `<div class="s" style="--c:${NEON[k % NEON.length]}"><h3><span class="nv">NIVEL ${k + 1}</span></h3><div style="font-size:14px">${esc(c)}</div></div>`
     : `<li>${esc(c)}</li>`).join('');
 %>
 <% if (diseno === 'clasica') { %>
@@ -120,14 +122,14 @@
   </div>
 <% } else { %>
   <div class="p">
-    <span class="badge"><%= materia.toUpperCase() %> · <%= curso %></span>
-    <div class="hero"><div style="flex:1"><h1><%= S.length ? 'Misión:' : '' %> <span><%= S.length ? pedido.tema : r.titulo %></span></h1><div class="sub"><%= S.length ? titulo + ' · cada nivel suma puntos' : sub %></div></div><div class="r"><%- ILUS.robot('#38bdf8', '#facc15') %></div></div>
+    <div class="mtop"><span class="badge"><%= materia.toUpperCase() %> · <%= curso %></span>
+    <div class="hero"><div style="flex:1"><h1><%= S.length ? 'Misión:' : '' %> <span><%= S.length ? pedido.tema : r.titulo %></span></h1><div class="sub"><%= S.length ? titulo + ' · cada nivel suma puntos' : sub %></div></div><div class="r"><%- ILUS.robot('#38bdf8', '#facc15') %></div></div></div>
     <div class="alumno"><div>Equipo / alumno/a</div><div>Fecha</div><div>Puntos: ___ / <%= total || 10 %></div></div>
     <% if (!S.length) { %><%- consignas('misiones') %>
     <% } else { S.forEach((s, i) => { %>
       <div class="s" style="--c:<%= NEON[i % NEON.length] %>"><h3><span class="nv">NIVEL <%= i + 1 %></span><%= s.nombre %><span class="pt">+<%= pts(s.puntos) %></span></h3><%- bloque(s, i) %></div>
     <% }) } %>
-    <% if (clave && r.clave) { %><div class="s"><h3 class="clave">Clave (solo docente)</h3><div style="font-size:13px;white-space:pre-wrap;color:#cbd5e1"><%= r.clave %></div></div><% } %>
+    <% if (clave && r.clave) { %><div class="s"><h3 class="clave">Clave (solo docente)</h3><div style="font-size:13px;white-space:pre-wrap"><%= r.clave %></div></div><% } %>
   </div>
 <% } %>
 </div>
