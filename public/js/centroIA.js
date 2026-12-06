@@ -237,7 +237,17 @@
       tipo = 'err'; icono = 'error';
       titulo = 'Falló: ' + u.tarea + ' ' + queHace(u) + ' · ' + u.modelo + ' · ' + hace(u.fin);
       detalle = u.error;
-      acciones.push(boton('Ver qué pasó', irSec(u.piloto ? 'piloto' : 'trabajos')));
+      if (u.piloto) {
+        // Del piloto: la materia se reintenta o se saltea en la fila (si no, el piloto la reintenta solo, hasta 3 veces).
+        var fila = function (accion, ok) { return async function () { try { await api('/superadmin/armador/piloto/materia', { planMateria: u.planMateria, accion: accion }); guardarOculto(u.id); alertaBarra(ok); setTimeout(barra, 1200); } catch (e) { alertaBarra(e.message); } }; };
+        if (['fila', 'frenada', 'salteada'].indexOf(d.ultimoEnFila) >= 0) acciones.push(boton('Reintentar la materia', fila('reintentar', 'Va primera en la fila.')));
+        if (['fila', 'frenada'].indexOf(d.ultimoEnFila) >= 0) acciones.push(boton('Saltear la materia', fila('saltear', 'Salteada: el piloto sigue con la próxima.')));
+        if (d.ultimoEnFila === 'fila') detalle += ' El piloto la vuelve a intentar solo (hasta 3 veces).';
+        acciones.push(boton('Ver el piloto', irSec('piloto')));
+      } else {
+        acciones.push(boton('Reintentar', async function () { try { await api('/superadmin/armador/trabajos/' + u.id + '/repetir', {}); guardarOculto(u.id); barra(); } catch (e) { alertaBarra(e.message); } }));
+        acciones.push(boton('Ver qué pasó', irSec('trabajos')));
+      }
       acciones.push(boton('Ocultar', function () { guardarOculto(u.id); barra(); }));
     } else if (P.encendido) {
       var pausado = P.pausadoHasta && new Date(P.pausadoHasta) > new Date();

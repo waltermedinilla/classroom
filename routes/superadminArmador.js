@@ -39,7 +39,7 @@ const DIR_FUENTES = path.join(RAIZ, 'archivos', 'armador', 'fuentes');
 
 const conexionVista = (c) => ({ id: String(c._id), nombre: c.nombre, proveedor: c.proveedor, baseUrl: c.baseUrl, jsonNativo: c.jsonNativo, tieneClave: !!c.claveCifrada,
   claveFin: c.claveFin, modelos: c.modelos || [], probadoEn: c.probadoEn, probadoOk: c.probadoOk, probadoMsg: c.probadoMsg });
-const trabajoVista = (t) => ({ id: String(t._id), tarea: t.tareaFoto, estado: t.estado, avance: t.avance, costo: t.costo, pasos: t.pasos, error: t.error, respuestaFallida: t.respuestaFallida || '',
+const trabajoVista = (t) => ({ id: String(t._id), tarea: t.tareaFoto, estado: t.estado, avance: t.avance, costo: t.costo, pasos: t.pasos, error: t.error, respuestaFallida: t.respuestaFallida || '', piloto: !!t.piloto, tareaId: String(t.tarea),
   fuentes: (t.fuentes || []).map(f => ({ nombre: f.nombre, desde: f.desde, hasta: f.hasta })), destino: t.destino, parametros: t.parametros,
   resultado: { cuadernillo: t.resultado && t.resultado.cuadernillo ? String(t.resultado.cuadernillo) : null, imagenes: (t.resultado && t.resultado.imagenes || []).length,
     texto: t.resultado ? t.resultado.texto : '', informe: t.resultado ? t.resultado.informe : null }, creado: t.createdAt, fin: t.fin });
@@ -136,8 +136,9 @@ router.post('/piloto/materia', async (req, res) => {
     if (accion === 'subir' || accion === 'bajar') {
       const i = fila.indexOf(it), j = accion === 'subir' ? i - 1 : i + 1;
       if (i >= 0 && fila[j]) { const o = it.orden; it.orden = fila[j].orden; fila[j].orden = o; }
-    } else if (accion === 'reintentar' && ['frenada', 'salteada'].includes(it.estado)) Object.assign(it, { estado: 'fila', errores: 0, mensaje: '', orden: (fila[0] ? fila[0].orden : 1) - 1 });
-    else if (accion === 'saltear' && it.estado === 'fila') Object.assign(it, { estado: 'salteada', mensaje: 'Salteada a mano.' });
+    } else if (accion === 'reintentar' && ['frenada', 'salteada', 'fila'].includes(it.estado)) Object.assign(it, { estado: 'fila', errores: 0, mensaje: '', orden: Math.min(it.orden, fila[0] ? fila[0].orden - 1 : it.orden) });
+    // Saltear también una que quedó frenada (o que viene fallando y el piloto iba a reintentar).
+    else if (accion === 'saltear' && ['fila', 'frenada'].includes(it.estado)) Object.assign(it, { estado: 'salteada', mensaje: 'Salteada a mano.' });
     else return res.status(400).json({ error: 'No se puede' });
     p.markModified('cola'); await p.save();
     res.json({ ok: true, piloto: await pilotoVista() });
@@ -297,6 +298,27 @@ router.get('/trabajos/:id', async (req, res) => {
     const imagenes = t.resultado && t.resultado.imagenes && t.resultado.imagenes.length ? await BancoImagen.find({ _id: { $in: t.resultado.imagenes } }).lean() : [];
     res.json({ trabajo: trabajoVista(t), imagenes: imagenes.map(bancoVista) });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+// Repetir un trabajo que falló o se canceló: mismos archivos, destino y parámetros. Se puede elegir
+// otra tarea del mismo tipo (p. ej. la misma con otro modelo). Los del piloto se manejan desde la fila.
+router.post('/trabajos/:id/repetir', async (req, res) => {
+  try {
+    const o = valido(req.params.id) && await Trabajo.findById(req.params.id).lean();
+    if (!o) return res.status(404).json({ error: 'No existe' });
+    if (o.piloto) return res.status(400).json({ error: 'Este trabajo es del piloto: reintentá o salteá la materia desde «Piloto automático».' });
+    if (!['error', 'cancelado'].includes(o.estado)) return res.status(400).json({ error: 'Solo se repite un trabajo que falló o se canceló.' });
+    const pedida = valido((req.body || {}).tarea) ? req.body.tarea : o.tarea;
+    const t = await Tarea.findById(pedida).lean();
+    if (!t || !t.activa) return res.status(400).json({ error: 'Elegí una tarea activa.' });
+    if (t.tipo !== (o.tareaFoto || {}).tipo) return res.status(400).json({ error: 'La tarea tiene que ser del mismo tipo.' });
+    const c = await Conexion.findById(t.conexion).lean();
+    if (!c || !c.claveCifrada) return res.status(400).json({ error: 'La conexión de esa tarea no tiene clave.' });
+    const tr = await Trabajo.create({ tarea: t._id, tareaFoto: { nombre: t.nombre, tipo: t.tipo, modelo: t.modelo, conexion: c.nombre }, fuentes: o.fuentes, destino: o.destino,
+      parametros: o.parametros, lanzadoPor: res.locals.user._id });
+    logAudit(req, 'armador.trabajo', [], { tarea: t.nombre, tipo: t.tipo, repite: String(o._id) });
+    cola.despertar();
+    res.json({ ok: true, id: String(tr._id) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo repetir' }); }
 });
 router.post('/trabajos/:id/cancelar', async (req, res) => {
   try {
