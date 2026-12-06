@@ -62,8 +62,11 @@ async function chat(conexion, modelo, messages, { json = true, maxTokens = 4000,
       body: JSON.stringify(cuerpo),
     });
     if (!r.ok) {
-      let det = ''; try { const e = await r.json(); det = (e.error && (e.error.message || e.error)) || ''; } catch (e) { /* nada */ }
-      return { ok: false, error: `El proveedor contestó ${r.status}${det ? ': ' + String(det).slice(0, 200) : ''}` };
+      let det = '', crudo = ''; try { crudo = typeof r.text === 'function' ? await r.text() : JSON.stringify(await r.json()); const e = JSON.parse(crudo); det = (e.error && (e.error.message || e.error.type || e.error)) || e.message || ''; } catch (e) { det = crudo; }
+      // OpenCode: hay modelos que solo sirven proveedores que entrenan con lo que se les manda.
+      // No sugerimos habilitar esa opción (los cuadernillos y la base son material de la escuela).
+      if (/TrainingNotAllowed|trains on request data/i.test(crudo)) return { ok: false, error: `${modelo}: solo lo ofrecen proveedores que entrenan con los datos que se les mandan. Elegí otro modelo.` };
+      return { ok: false, error: `El proveedor contestó ${r.status}${det ? ': ' + String(typeof det === 'string' ? det : JSON.stringify(det)).slice(0, 200) : ''}` };
     }
     const data = await r.json();
     const u = data.usage || {};

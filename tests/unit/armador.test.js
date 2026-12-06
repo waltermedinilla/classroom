@@ -105,3 +105,11 @@ test('AR-09 OpenCode Go: el chat manda x-opencode-session (el del trabajo, o uno
   await CL.chat({ ...go, proveedor: 'deepseek' }, 'm', [{ role: 'user', content: 'hola' }], { sesion: 'x', fetchImpl });
   assert.ok(!('x-opencode-session' in pedidos[2]));
 });
+
+test('AR-10 modelo que exige permitir entrenamiento: mensaje claro, sin sugerir habilitarlo', async () => {
+  const cuerpo = JSON.stringify({ type: 'error', error: { type: 'Account.TrainingNotAllowed', message: 'Every provider serving this model trains on request data.' } });
+  const fetchImpl = async () => ({ ok: false, status: 400, text: async () => cuerpo, json: async () => JSON.parse(cuerpo) });
+  const r = await CL.chat({ proveedor: 'opencode_go', baseUrl: 'https://x/v1', claveCifrada: cifrar('k') }, 'beam-contributor', [{ role: 'user', content: 'x' }], { fetchImpl });
+  assert.ok(!r.ok);
+  assert.match(r.error, /^beam-contributor: .*Elegí otro modelo\.$/);
+});

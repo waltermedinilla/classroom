@@ -465,12 +465,28 @@
         el('div', { class: 'ar-meta', text: c.baseUrl }), mods.childNodes.length ? mods : el('div', { class: 'ar-meta', text: 'Sin modelos: tocá «Traer modelos».' }), msg,
         el('div', { class: 'ar-acc' }, [
           btn('Traer modelos', 'sync', async function (ev) { var b = ev.currentTarget; b.disabled = true; try { await api('/superadmin/armador/conexiones/' + c.id + '/modelos', {}); toast('Modelos actualizados.'); cargar(); } catch (e) { msg.textContent = '✗ ' + e.message; b.disabled = false; } }, 'peq'),
-          btn('Probar', 'bolt', async function (ev) { var b = ev.currentTarget; b.disabled = true; msg.textContent = 'Probando…'; try { var r = await api('/superadmin/armador/conexiones/' + c.id + '/probar', {}); toast(r.ok ? 'La conexión funciona.' : 'No funcionó: ' + r.mensaje); cargar(); } catch (e) { msg.textContent = '✗ ' + e.message; b.disabled = false; } }, 'peq'),
+          btn('Probar', 'bolt', function () { probarConexion(c, msg); }, 'peq'),
           btn('Editar', 'edit', function () { editarConexion(c); }, 'peq'),
           btn('Borrar', 'delete', async function (ev) { var b = ev.currentTarget; if (!b.dataset.ok) { b.dataset.ok = 1; b.lastChild.textContent = '¿Seguro?'; return; } try { await api('/superadmin/armador/conexiones/' + c.id + '/borrar', {}); cargar(); } catch (e) { msg.textContent = e.message; } }, 'peq rojo')]),
       ]));
     });
     p.appendChild(g);
+  }
+  // Probar: con un solo modelo prueba directo; con varios deja elegir cuál (el primero de la lista
+  // puede ser uno que la cuenta no tiene habilitado, como pasa en OpenCode Go).
+  async function correrPrueba(c, modelo, msg) {
+    msg.textContent = 'Probando ' + modelo + '…';
+    try { var r = await api('/superadmin/armador/conexiones/' + c.id + '/probar', { modelo: modelo }); toast(r.ok ? 'La conexión funciona.' : 'No funcionó: ' + r.mensaje); cargar(); }
+    catch (e) { msg.textContent = '✗ ' + e.message; }
+  }
+  function probarConexion(c, msg) {
+    if (c.modelos.length <= 1) return correrPrueba(c, c.modelos[0] ? c.modelos[0].id : '', msg);
+    var usados = D.tareas.filter(function (t) { return t.conexion === c.id; }).map(function (t) { return t.modelo; });
+    var previo = (/^(\S+) respondió/.exec(c.probadoMsg || '') || [])[1];
+    var elegido = usados[0] || previo || c.modelos[0].id;
+    var sel = select(c.modelos.map(function (m) { return [m.id, m.id + (m.vision ? ' 👁' : '') + (usados.indexOf(m.id) >= 0 ? ' (lo usa una tarea)' : '')]; }), elegido);
+    dialogo('Probar ' + c.nombre, el('div', {}, [campo('Modelo', sel, 'Se le manda un pedido corto y se mide cuánto tarda en contestar.')]),
+      [btn('Cancelar', null, cerrar), btn('Probar', 'bolt', function () { cerrar(); correrPrueba(c, sel.value, msg); }, 'pri')]);
   }
   function editarConexion(c) {
     c = c || { proveedor: 'deepseek', nombre: '', baseUrl: D.proveedores.deepseek.baseUrl, jsonNativo: true, modelos: [] };
