@@ -37,7 +37,7 @@ async function correr(trabajo, { fetchImpl } = {}) {
     avance(n) { trabajo.avance = Math.max(trabajo.avance, Math.min(99, n)); guardar(); },
     check() { /* se lee el pedido de cancelar al guardar cada paso */ if (trabajo._cancelar) throw new T.Parar('Cancelado.'); },
     async ia(messages, o = {}) {
-      const r = await CL.chat(conexion, tarea.modelo, messages, { json: true, maxTokens: o.maxTokens || tarea.maxTokens, temperature: tarea.temperatura, precios, fetchImpl });
+      const r = await CL.chat(conexion, tarea.modelo, messages, { json: true, maxTokens: o.maxTokens || tarea.maxTokens, temperature: tarea.temperatura, precios, sesion: String(trabajo._id), fetchImpl });
       cuenta(r);
       if (!r.ok) throw new T.Parar(r.error);
       return r.json;
@@ -52,7 +52,7 @@ async function correr(trabajo, { fetchImpl } = {}) {
       }
     },
     async iaTexto(messages) {
-      const r = await CL.chat(conexion, tarea.modelo, messages, { json: false, maxTokens: tarea.maxTokens, temperature: tarea.temperatura, precios, fetchImpl });
+      const r = await CL.chat(conexion, tarea.modelo, messages, { json: false, maxTokens: tarea.maxTokens, temperature: tarea.temperatura, precios, sesion: String(trabajo._id), fetchImpl });
       cuenta(r);
       if (!r.ok) throw new T.Parar(r.error);
       return r.texto;

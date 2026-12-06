@@ -19,7 +19,7 @@
 .pl-al { font-size:11.5px; font-weight:700; color:var(--text-secondary); text-transform:uppercase; letter-spacing:.6px; margin:10px 16px 4px; }
 .pl-fila { display:flex; align-items:center; gap:10px; padding:8px 12px; margin:0 6px; border-radius:10px; font-size:13.5px; flex-wrap:wrap; } .pl-fila:nth-child(odd) { background:#f8f9fa; }
 .pl-m { flex:1 1 260px; } .pl-m small { display:block; color:var(--text-secondary); font-size:11.5px; } .pl-m small a { color:var(--primary); }
-.pl-l { border:0; background:none; color:var(--primary); font:500 12.5px inherit; cursor:pointer; display:inline-flex; align-items:center; gap:3px; text-decoration:none; padding:2px 4px; } .pl-l .material-symbols-outlined { font-size:16px; }
+.pl-l { border:0; background:none; color:var(--primary); font-family:inherit; font-weight:500; font-size:12.5px; cursor:pointer; display:inline-flex; align-items:center; gap:3px; text-decoration:none; padding:2px 4px; } .pl-l .material-symbols-outlined { font-size:16px; }
 .pl-sec > :last-child { margin-bottom:10px; }
 .ia-chip { font-size:12px; font-weight:600; padding:2px 9px; border-radius:10px; background:#f1f3f4; color:#5f6368; white-space:nowrap; }
 .ia-chip.creada { background:#e6f4ea; color:#137333; } .ia-chip.generada { background:#fef7e0; color:#8a5300; } .ia-chip.error { background:#fce8e6; color:#b3261e; }
@@ -40,7 +40,7 @@
 .ci-nav .h .material-symbols-outlined { color:#1a73e8; }
 .ci-nav .g { font-size:10.5px; text-transform:uppercase; letter-spacing:.5px; color:var(--text-secondary); margin:12px 10px 4px; }
 .ci-nav a { display:flex; align-items:center; gap:9px; padding:7px 10px; border-radius:18px; font-size:13.5px; color:var(--text); text-decoration:none; }
-.ci-nav a .material-symbols-outlined { font-size:19px; color:var(--text-secondary); }
+.ci-nav a .material-symbols-outlined { font-size:19px; color:var(--text-secondary); width:20px; flex:0 0 20px; overflow:hidden; }
 .ci-nav a:hover { background:rgba(0,0,0,.04); }
 .ci-nav a.on { background:#e8f0fe; color:#1a73e8; font-weight:500; } .ci-nav a.on .material-symbols-outlined { color:#1a73e8; }
 .ci-nav a .ci-b { margin-left:auto; font-size:11px; font-weight:700; border-radius:10px; padding:1px 7px; background:#e8f0fe; color:#1a73e8; white-space:nowrap; }
@@ -63,12 +63,12 @@
 .ci-caja h4 { margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:.3px; color:var(--text-secondary); }
 .ci-fila { display:flex; justify-content:space-between; gap:10px; padding:4px 0; } .ci-fila span:last-child { font-weight:500; text-align:right; }
 .ci-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
-.ci-chips button { border:0; font:500 12.5px inherit; padding:6px 12px; border-radius:16px; background:#f1f3f4; color:#3c4043; cursor:pointer; }
+.ci-chips button { border:0; font-family:inherit; font-weight:500; font-size:12.5px; padding:6px 12px; border-radius:16px; background:#f1f3f4; color:#3c4043; cursor:pointer; }
 .ci-chips button.on { background:#e8f0fe; color:#1a73e8; }
 .ci-rec { display:inline-flex; gap:3px; } .ci-rec i { width:20px; height:6px; border-radius:3px; background:#e8eaed; } .ci-rec i.h { background:#1a73e8; } .ci-rec i.v { background:#34a853; }
 .ci-busca { font:inherit; font-size:13.5px; padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); width:220px; }
 .ci-sec { display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:13px; margin-bottom:10px; }
 @media (max-width: 900px) { .ci { grid-template-columns:1fr; } .ci-nav { position:static; display:flex; flex-wrap:wrap; gap:2px; } .ci-nav .g, .ci-nav .h { display:none; } .ci-dos { grid-template-columns:1fr; } }
-.ci .ar-acc { flex-wrap:nowrap; justify-content:flex-end; } .ci .ar-btn.on { background:#fef7e0; border-color:#f6d77a; color:#8a5300; }
+.ci .ar-tabla .ar-acc { flex-wrap:nowrap; justify-content:flex-end; } .ci .ar-card .ar-acc { padding-top:4px; } .ci .ar-btn.on { background:#fef7e0; border-color:#f6d77a; color:#8a5300; }
 .ci .ar-tabla td:last-child { white-space:nowrap; }
 .ci .ar-meta a { color:#1a73e8; }

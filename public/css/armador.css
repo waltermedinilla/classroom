@@ -7,12 +7,12 @@
 .ar-avisos > div { border-radius:12px; padding:10px 14px; margin-bottom:10px; font-size:13.5px; display:flex; gap:8px; align-items:flex-start; }
 .ar-avisos .am { background:#fef7e0; color:#8a5300; } .ar-avisos .az { background:#e8f0fe; color:#174ea6; }
 .ar-tabs { display:flex; gap:4px; border-bottom:1px solid var(--border); margin-bottom:14px; overflow-x:auto; }
-.ar-tabs button { border:0; background:none; font:500 14px inherit; color:var(--text-secondary); padding:10px 14px; border-bottom:3px solid transparent; cursor:pointer; display:inline-flex; gap:6px; align-items:center; white-space:nowrap; }
+.ar-tabs button { border:0; background:none; font-family:inherit; font-weight:500; font-size:14px; color:var(--text-secondary); padding:10px 14px; border-bottom:3px solid transparent; cursor:pointer; display:inline-flex; gap:6px; align-items:center; white-space:nowrap; }
 .ar-tabs button.on { color:#1a73e8; border-bottom-color:#1a73e8; } .ar-tabs .material-symbols-outlined { font-size:19px; }
 .ar-vacio { padding:28px; text-align:center; color:var(--text-secondary); font-size:14px; background:var(--surface); border:1px dashed var(--border); border-radius:12px; }
 .ar-barra { display:flex; justify-content:space-between; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
 .ar-barra p { margin:0; font-size:13px; color:var(--text-secondary); max-width:640px; }
-.ar-btn { display:inline-flex; gap:6px; align-items:center; font:500 13.5px inherit; padding:8px 14px; border-radius:18px; border:1px solid var(--border); background:var(--surface); color:var(--text); cursor:pointer; text-decoration:none; }
+.ar-btn { display:inline-flex; gap:6px; align-items:center; font-family:inherit; font-weight:500; font-size:13.5px; line-height:1.2; white-space:nowrap; padding:8px 14px; border-radius:18px; border:1px solid var(--border); background:var(--surface); color:var(--text); cursor:pointer; text-decoration:none; }
 .ar-btn.pri { background:#1a73e8; border-color:#1a73e8; color:#fff; } .ar-btn.peq { padding:5px 10px; font-size:12.5px; } .ar-btn.rojo { color:#c5221f; }
 .ar-btn[disabled] { opacity:.5; cursor:default; } .ar-btn .material-symbols-outlined { font-size:18px; }
 .ar-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:12px; }

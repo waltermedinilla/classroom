@@ -16,6 +16,9 @@ const PROVEEDORES = {
   // Go (US$ 10/mes): los modelos «chat-completions» van por /inference/go/openai/v1; la lista con
   // modalidades está en /inference/go/v1/models (https://opencode.ai/docs/go).
   opencode_go: { nombre: 'OpenCode Go (suscripción)', baseUrl: 'https://opencode.ai/inference/go/openai/v1', modelosUrl: 'https://opencode.ai/inference/go/v1/models', jsonNativo: false,
+    // Go exige «x-opencode-session» en cada pedido de chat (un id estable por conversación, para
+    // enrutar y aprovechar la caché del prompt). Sin él contesta 400. Los embeddings no lo piden.
+    sesion: true,
     nota: 'Sirven los modelos de tipo chat-completions (DeepSeek, GLM, MiMo, Hy4, Kimi, LongCat, MiniMax M3.1 Flash, Step). Los Qwen, MiniMax M3, Claude, GPT y Gemini de Go usan otras rutas y no funcionan por acá.' },
   otro:     { nombre: 'Otro compatible', baseUrl: '', jsonNativo: false },
 };
@@ -24,6 +27,14 @@ const PARECE_VISION = /gpt-4o|gpt-4\.1|gpt-[5-9]|o3|o4|vision|gemini|claude|pixt
 
 const base = (c) => String(c.baseUrl || '').replace(/\/+$/, '');
 const clave = (c) => descifrar(c.claveCifrada);
+
+// Cabeceras del chat. Si el proveedor pide sesión (OpenCode Go) va el id del trabajo, así todos los
+// pedidos de un mismo cuadernillo comparten sesión; si no hay trabajo (p. ej. «Probar»), uno nuevo.
+function cabeceras(conexion, k, sesion) {
+  const h = { 'Content-Type': 'application/json', Authorization: `Bearer ${k}` };
+  if ((PROVEEDORES[conexion.proveedor] || {}).sesion) h['x-opencode-session'] = String(sesion || require('crypto').randomUUID());
+  return h;
+}
 
 // Saca el primer objeto JSON de una respuesta (con o sin ``` alrededor).
 function leerJson(txt) {
@@ -37,7 +48,7 @@ function leerJson(txt) {
 const costoDe = (uso, precios = {}) => Math.round(((uso.entrada * (precios.entrada || 0) + uso.salida * (precios.salida || 0)) / 1e6) * 1e6) / 1e6;
 
 // messages: [{ role, content }] donde content puede ser texto o [{type:'text'}, {type:'image_url'}].
-async function chat(conexion, modelo, messages, { json = true, maxTokens = 4000, temperature = 0.5, timeoutMs = 180000, precios = {}, fetchImpl = global.fetch } = {}) {
+async function chat(conexion, modelo, messages, { json = true, maxTokens = 4000, temperature = 0.5, timeoutMs = 180000, precios = {}, sesion = '', fetchImpl = global.fetch } = {}) {
   const k = clave(conexion);
   if (!k) return { ok: false, error: 'La conexión no tiene clave (o hay que volver a cargarla).' };
   const ctrl = new AbortController();
@@ -47,7 +58,7 @@ async function chat(conexion, modelo, messages, { json = true, maxTokens = 4000,
     if (json && conexion.jsonNativo) cuerpo.response_format = { type: 'json_object' };
     const r = await fetchImpl(`${base(conexion)}/chat/completions`, {
       method: 'POST', signal: ctrl.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${k}` },
+      headers: cabeceras(conexion, k, sesion),
       body: JSON.stringify(cuerpo),
     });
     if (!r.ok) {
@@ -117,4 +128,4 @@ async function embeddings(conexion, modelo, textos, { dimensions = 0, timeoutMs 
 
 const imagen = (buf, mime = 'image/jpeg') => ({ type: 'image_url', image_url: { url: `data:${mime};base64,${Buffer.from(buf).toString('base64')}` } });
 
-module.exports = { PROVEEDORES, PARECE_VISION, chat, embeddings, listarModelos, leerJson, costoDe, imagen };
+module.exports = { PROVEEDORES, cabeceras, PARECE_VISION, chat, embeddings, listarModelos, leerJson, costoDe, imagen };

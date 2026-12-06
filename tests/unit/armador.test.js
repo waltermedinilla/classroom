@@ -93,3 +93,15 @@ test('AR-08 piloto: horario en hora de Mendoza, también cruzando la medianoche,
   assert.ok(!PIL.enHorario({ horaDesde: 0, horaHasta: 0, dias: [1, 2, 3, 4, 5] }, a10), 'domingo no está en los días');
   assert.ok(PIL.enHorario({ horaDesde: 8, horaHasta: 12, dias: [0] }, a10));
 });
+
+test('AR-09 OpenCode Go: el chat manda x-opencode-session (el del trabajo, o uno nuevo); los demás no', async () => {
+  const pedidos = [];
+  const fetchImpl = async (url, o) => { pedidos.push(o.headers); return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{"ok":true}' } }], usage: {} }), text: async () => '{}' }; };
+  const go = { proveedor: 'opencode_go', baseUrl: 'https://x/v1', claveCifrada: cifrar('k-go') };
+  await CL.chat(go, 'm', [{ role: 'user', content: 'hola' }], { sesion: 'trabajo-123', fetchImpl });
+  assert.strictEqual(pedidos[0]['x-opencode-session'], 'trabajo-123');
+  await CL.chat(go, 'm', [{ role: 'user', content: 'hola' }], { fetchImpl });
+  assert.match(pedidos[1]['x-opencode-session'], /^[0-9a-f-]{36}$/);
+  await CL.chat({ ...go, proveedor: 'deepseek' }, 'm', [{ role: 'user', content: 'hola' }], { sesion: 'x', fetchImpl });
+  assert.ok(!('x-opencode-session' in pedidos[2]));
+});

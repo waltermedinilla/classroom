@@ -31,14 +31,23 @@ router.use(requireAuth, requireSuperAdmin);
 const valido = (id) => mongoose.isValidObjectId(id);
 const r2 = (n) => Math.round((n || 0) * 100) / 100;
 
+// Iconos del menú lateral. Va como tabla *_ICONOS para que tools/iconos.js los encuentre
+// y la fuente los incluya (si falta uno, se ve la PALABRA en lugar del dibujo).
+const SECCION_ICONOS = {
+  hoy: 'today', materias: 'auto_stories', piloto: 'smart_toy', trabajos: 'play_circle',
+  libros: 'menu_book', dcp: 'account_balance', banco: 'photo_library',
+  uso: 'monitoring', base: 'travel_explore',
+  conexiones: 'key', tareas: 'task_alt', ajustes: 'tune',
+};
+
 // Secciones del menú lateral: [id, grupo, título, icono].
 const SECCIONES = [
-  ['hoy', '', 'Hoy', 'today'],
-  ['materias', 'Cuadernillos', 'Por materia', 'auto_stories'], ['piloto', 'Cuadernillos', 'Piloto automático', 'smart_toy'], ['trabajos', 'Cuadernillos', 'Trabajos', 'play_circle'],
-  ['libros', 'Material', 'Libros y archivos', 'menu_book'], ['dcp', 'Material', 'Diseños curriculares', 'account_balance'], ['banco', 'Material', 'Banco de imágenes', 'photo_library'],
-  ['uso', 'Escuelas y docentes', 'Uso y topes', 'monitoring'], ['base', 'Escuelas y docentes', 'Base de conocimiento', 'travel_explore'],
-  ['conexiones', 'Configuración', 'Conexiones y modelos', 'key'], ['tareas', 'Configuración', 'Tareas', 'task_alt'], ['ajustes', 'Configuración', 'Ajustes', 'tune'],
-];
+  ['hoy', '', 'Hoy'],
+  ['materias', 'Cuadernillos', 'Por materia'], ['piloto', 'Cuadernillos', 'Piloto automático'], ['trabajos', 'Cuadernillos', 'Trabajos'],
+  ['libros', 'Material', 'Libros y archivos'], ['dcp', 'Material', 'Diseños curriculares'], ['banco', 'Material', 'Banco de imágenes'],
+  ['uso', 'Escuelas y docentes', 'Uso y topes'], ['base', 'Escuelas y docentes', 'Base de conocimiento'],
+  ['conexiones', 'Configuración', 'Conexiones y modelos'], ['tareas', 'Configuración', 'Tareas'], ['ajustes', 'Configuración', 'Ajustes'],
+].map(x => [...x, SECCION_ICONOS[x[0]]]);
 
 const inicioMes = () => { const d = new Date(`${require('../services/libroTemas').hoyEscuela()}T03:00:00.000Z`); d.setUTCDate(1); return d; };
 
