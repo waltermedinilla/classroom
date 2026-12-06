@@ -38,15 +38,20 @@ async function pagina(ruta, n, dpi = 110) {
   } finally { borrar(d); }
 }
 
-// Las imágenes que trae el PDF entre dos páginas: [{ pagina, buffer }]
+// Las imágenes que trae el PDF entre dos páginas: { imagenes: [{ pagina, buffer }], error }.
+// No tira error: pdfimages suele salir con código ≠ 0 por una página rota aunque haya sacado las demás,
+// así que se devuelve lo que llegó a escribir y el motivo. Se llama de a tramos cortos (ver tareas.js).
 async function imagenesDe(ruta, desde, hasta) {
   const d = tmp();
+  let error = '';
   try {
-    await correr('pdfimages', ['-f', String(desde), '-l', String(hasta), '-png', '-p', ruta, path.join(d, 'img')], { timeout: 300000 });
-    return fs.readdirSync(d).filter(f => f.endsWith('.png')).sort().map(f => {
+    try { await correr('pdfimages', ['-f', String(desde), '-l', String(hasta), '-png', '-p', ruta, path.join(d, 'img')], { timeout: 120000 }); }
+    catch (e) { error = /timed? ?out|ETIMEDOUT|killed/i.test(String(e.message) + (e.killed ? ' killed' : '')) ? 'tardó demasiado' : String(e.stderr || e.message || e).split('\n').filter(Boolean).slice(-1)[0].slice(0, 160); }
+    const imagenes = fs.readdirSync(d).filter(f => f.endsWith('.png')).sort().map(f => {
       const m = f.match(/img-(\d+)-(\d+)\.png$/);
-      return { pagina: m ? +m[1] : 0, buffer: fs.readFileSync(path.join(d, f)) };
-    });
+      try { return { pagina: m ? +m[1] : 0, buffer: fs.readFileSync(path.join(d, f)) }; } catch (e) { return null; }
+    }).filter(Boolean);
+    return { imagenes, error };
   } finally { borrar(d); }
 }
 

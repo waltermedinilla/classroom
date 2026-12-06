@@ -72,41 +72,69 @@ Te muestro imágenes numeradas sacadas de un libro. Para cada una decidí si sir
 herramientas, máquinas, piezas, procesos, tablas claras) o no (logos, adornos, fotos de personas, fondos, texto suelto).
 Respondé SOLO un JSON: {"imagenes":[{"n":1,"util":true,"titulo":"...","descripcion":"una o dos oraciones","tags":["tema","materia",...]}]}
 Títulos y etiquetas en español, en minúscula las etiquetas. No inventes lo que no se ve.`;
+// Las páginas se recorren de a TRAMO: un libro de 300 páginas no se carga entero en memoria, se corta
+// apenas se llega a la cantidad pedida, y si un tramo (o un archivo) falla se sigue con el siguiente.
+const TRAMO = 12;
+const rangos = (lista) => {   // [3,4,5,9] → «3–5, 9»
+  const r = []; for (const n of lista.sort((x, y) => x - y)) { const u = r[r.length - 1]; if (u && n === u[1] + 1) u[1] = n; else r.push([n, n]); }
+  return r.map(([x, y]) => (x === y ? String(x) : `${x}–${y}`)).join(', ');
+};
 async function imagenes(ctx) {
   const max = Math.min(Number(ctx.trabajo.parametros.cantidad) || 40, 150);
-  let guardadas = 0;
+  let guardadas = 0, repetidas = 0;
+  const problemas = [];
   for (const f of ctx.fuentes) {
+    if (guardadas >= max) break;
     if (f.doc.tipo !== 'pdf' && f.doc.tipo !== 'imagen') continue;
     ctx.paso(`Buscar imágenes en «${f.doc.nombre}»`);
-    let lista = [];
-    if (f.doc.tipo === 'imagen') lista = [{ pagina: 0, buffer: fs.readFileSync(rutaDe(f.doc.url)) }];
-    else lista = await PDF.imagenesDe(rutaDe(f.doc.url), f.desde, f.hasta);
-    // Se descartan las chicas (íconos, viñetas) y las repetidas.
-    const vistas = new Set(), cand = [];
-    for (const im of lista) {
-      try {
-        const m = await sharp(im.buffer).metadata();
-        if (m.width < 180 || m.height < 140) continue;
-        const h = crypto.createHash('sha1').update(im.buffer).digest('hex');
-        if (vistas.has(h)) continue; vistas.add(h);
-        cand.push({ ...im, jpg: await sharp(im.buffer).flatten({ background: '#fff' }).resize({ width: 768, height: 768, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 75 }).toBuffer() });
-      } catch (e) { /* imagen rara: se saltea */ }
-    }
-    // PDF escaneado (sin imágenes adentro): la IA marca las regiones en cada página.
-    if (!cand.length && f.doc.tipo === 'pdf') { guardadas += await regiones(ctx, f, max - guardadas, 'imagen'); continue; }
-    for (let i = 0; i < cand.length && guardadas < max; i += 4) {
-      ctx.check();
-      const lote = cand.slice(i, i + 4);
-      const r = await ctx.iaSuave([{ role: 'system', content: SIS_IMAGENES + ctx.extra }, { role: 'user', content: [{ type: 'text', text: `Libro: «${f.doc.nombre}». Imágenes ${lote.map((_, k) => k + 1).join(', ')}.` }, ...lote.map(l => imgMsg(l.jpg))] }]);
-      for (const x of (r.imagenes || [])) {
-        const l = lote[(Number(x.n) || 0) - 1];
-        if (!l || !x.util || guardadas >= max) continue;
-        if (await guardarImagen(ctx, l.buffer, { tipo: 'imagen', ...x, fuente: f.doc, pagina: l.pagina })) guardadas++;
+    try {
+      const desde = f.desde || 1, hasta = f.hasta || f.doc.paginas || desde;
+      const vistas = new Set(), malas = [];
+      let encontradas = 0, seguidas = 0, roto = '';
+      for (let p = desde; p <= (f.doc.tipo === 'imagen' ? desde : hasta) && guardadas < max; p += TRAMO) {
+        ctx.check();
+        let lista, error = '';
+        if (f.doc.tipo === 'imagen') lista = [{ pagina: 0, buffer: fs.readFileSync(rutaDe(f.doc.url)) }];
+        else ({ imagenes: lista, error } = await PDF.imagenesDe(rutaDe(f.doc.url), p, Math.min(hasta, p + TRAMO - 1)));
+        if (error) { for (let n = p; n <= Math.min(hasta, p + TRAMO - 1); n++) if (!lista.some(x => x.pagina === n)) malas.push(n); }
+        // Tres tramos seguidos sin nada que leer: el archivo está roto, se pasa al siguiente.
+        seguidas = error && !lista.length ? seguidas + 1 : 0;
+        if (seguidas >= 3) { roto = error; for (let n = p + TRAMO; n <= hasta; n++) malas.push(n); break; }
+        // Se descartan las chicas (íconos, viñetas) y las repetidas.
+        const cand = [];
+        for (const im of lista) {
+          try {
+            const m = await sharp(im.buffer).metadata();
+            if (m.width < 180 || m.height < 140) continue;
+            const h = crypto.createHash('sha1').update(im.buffer).digest('hex');
+            if (vistas.has(h)) continue; vistas.add(h);
+            if (await ctx.modelos.BancoImagen.exists({ hash: h })) { repetidas++; continue; }   // ya está en el banco: no se le paga a la IA por verla
+            cand.push({ ...im, jpg: await sharp(im.buffer).flatten({ background: '#fff' }).resize({ width: 768, height: 768, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 75 }).toBuffer() });
+          } catch (e) { /* imagen rara: se saltea */ }
+        }
+        encontradas += cand.length;
+        for (let i = 0; i < cand.length && guardadas < max; i += 4) {
+          ctx.check();
+          const lote = cand.slice(i, i + 4);
+          const r = await ctx.iaSuave([{ role: 'system', content: SIS_IMAGENES + ctx.extra }, { role: 'user', content: [{ type: 'text', text: `Libro: «${f.doc.nombre}». Imágenes ${lote.map((_, k) => k + 1).join(', ')}.` }, ...lote.map(l => imgMsg(l.jpg))] }]);
+          for (const x of (r.imagenes || [])) {
+            const l = lote[(Number(x.n) || 0) - 1];
+            if (!l || !x.util || guardadas >= max) continue;
+            if (await guardarImagen(ctx, l.buffer, { tipo: 'imagen', ...x, fuente: f.doc, pagina: l.pagina })) guardadas++; else repetidas++;
+          }
+        }
+        ctx.avance(Math.min(95, Math.round(Math.max(guardadas / max, (Math.min(hasta, p + TRAMO - 1) - desde + 1) / (hasta - desde + 1)) * 100)));
       }
-      ctx.avance(Math.min(95, Math.round((i + 4) / cand.length * 100)));
+      if (roto && !encontradas) { problemas.push(`«${f.doc.nombre}»: no se pudo leer el archivo (${roto}); se siguió con el resto`); continue; }
+      if (malas.length) problemas.push(`«${f.doc.nombre}»: no se pudieron leer las imágenes de las páginas ${rangos(malas)}`);
+      // PDF escaneado (sin imágenes adentro): la IA marca las regiones en cada página.
+      if (!encontradas && f.doc.tipo === 'pdf' && guardadas < max) guardadas += await regiones(ctx, f, max - guardadas, 'imagen', problemas);
+    } catch (e) {
+      if (e instanceof Parar || ctx.trabajo._cancelar || (e && e.constructor && e.constructor.name === 'Tope')) throw e;   // cancelar, el tope o la IA caída cortan todo
+      problemas.push(`«${f.doc.nombre}»: ${String(e.message || e).slice(0, 140)} (se siguió con el resto)`);
     }
   }
-  ctx.trabajo.resultado.texto = `${guardadas} imágenes guardadas en el banco.`;
+  ctx.trabajo.resultado.texto = `${guardadas} ${guardadas === 1 ? 'imagen guardada' : 'imágenes guardadas'} en el banco${repetidas ? ` (${repetidas} ya ${repetidas === 1 ? 'estaba' : 'estaban'})` : ''}.${problemas.length ? ' ' + problemas.join('. ') + '.' : ''}`;
 }
 
 // ── 2. Capturas de partes importantes (y respaldo para PDF escaneados) ────────────────────────
@@ -115,34 +143,41 @@ Te muestro páginas numeradas. Marcá las PARTES que valga la pena guardar como 
 Para cada una dá la región como fracción de la página (x, y, ancho w, alto h, entre 0 y 1, desde arriba a la izquierda).
 Respondé SOLO un JSON: {"capturas":[{"pagina":N,"x":0.1,"y":0.2,"w":0.8,"h":0.3,"titulo":"...","descripcion":"...","tags":["..."]}]}
 Si en una página no hay nada importante, no la incluyas.`;
-async function regiones(ctx, f, max, tipo) {
+async function regiones(ctx, f, max, tipo, problemas = []) {
   let guardadas = 0;
+  const malas = [];
   const desde = f.desde || 1, hasta = Math.min(f.hasta || f.doc.paginas || desde, desde + 79);
   for (let p = desde; p <= hasta && guardadas < max; p += 3) {
     ctx.check();
     const nums = [p, p + 1, p + 2].filter(n => n <= hasta);
-    const imgs = [];
-    for (const n of nums) imgs.push(await sharp(await PDF.pagina(rutaDe(f.doc.url), n, 70)).jpeg({ quality: 70 }).toBuffer());
-    const r = await ctx.iaSuave([{ role: 'system', content: SIS_CAPTURAS + ctx.extra }, { role: 'user', content: [{ type: 'text', text: `Libro: «${f.doc.nombre}». Páginas: ${nums.join(', ')} (en ese orden).` }, ...imgs.map(b => imgMsg(b))] }]);
+    const imgs = [], ok = [];
+    // Una página que no se puede dibujar se saltea (y se avisa al final); las demás siguen.
+    for (const n of nums) { try { imgs.push(await sharp(await PDF.pagina(rutaDe(f.doc.url), n, 70)).jpeg({ quality: 70 }).toBuffer()); ok.push(n); } catch (e) { malas.push(n); } }
+    if (!ok.length) continue;
+    const r = await ctx.iaSuave([{ role: 'system', content: SIS_CAPTURAS + ctx.extra }, { role: 'user', content: [{ type: 'text', text: `Libro: «${f.doc.nombre}». Páginas: ${ok.join(', ')} (en ese orden).` }, ...imgs.map(b => imgMsg(b))] }]);
     for (const c of (r.capturas || [])) {
-      if (guardadas >= max || !nums.includes(Number(c.pagina))) continue;
-      const alta = await PDF.pagina(rutaDe(f.doc.url), Number(c.pagina), 170);
-      const buf = await recorte(alta, c);
+      if (guardadas >= max || !ok.includes(Number(c.pagina))) continue;
+      let buf = null;
+      try { buf = await recorte(await PDF.pagina(rutaDe(f.doc.url), Number(c.pagina), 170), c); } catch (e) { continue; }
       if (buf && await guardarImagen(ctx, buf, { tipo, ...c, fuente: f.doc, pagina: Number(c.pagina) })) guardadas++;
     }
     ctx.avance(Math.min(95, Math.round((p - desde + 3) / (hasta - desde + 1) * 100)));
   }
+  if (malas.length) problemas.push(`«${f.doc.nombre}»: no se pudieron leer las páginas ${rangos(malas)}`);
   return guardadas;
 }
 async function capturas(ctx) {
   const max = Math.min(Number(ctx.trabajo.parametros.cantidad) || 30, 120);
   let n = 0;
+  const problemas = [];
   for (const f of ctx.fuentes) {
-    if (f.doc.tipo !== 'pdf') continue;
+    if (f.doc.tipo !== 'pdf' || n >= max) continue;
     ctx.paso(`Revisar «${f.doc.nombre}» (págs. ${f.desde || 1}–${f.hasta || f.doc.paginas})`);
-    n += await regiones(ctx, f, max - n, 'captura');
+    // Si un archivo falla, se sigue con el próximo.
+    try { n += await regiones(ctx, f, max - n, 'captura', problemas); }
+    catch (e) { if (e instanceof Parar || ctx.trabajo._cancelar || (e && e.constructor && e.constructor.name === 'Tope')) throw e; problemas.push(`«${f.doc.nombre}»: ${String(e.message || e).slice(0, 140)} (se siguió con el resto)`); }
   }
-  ctx.trabajo.resultado.texto = `${n} capturas guardadas en el banco.`;
+  ctx.trabajo.resultado.texto = `${n} ${n === 1 ? 'captura guardada' : 'capturas guardadas'} en el banco.${problemas.length ? ' ' + problemas.join('. ') + '.' : ''}`;
 }
 
 // ── 3. Armar un cuadernillo según el DCP ───────────────────────────────────────────────────────
