@@ -92,6 +92,9 @@ async function chat(conexion, modelo, messages, { json = true, maxTokens = 4000,
       // No sugerimos habilitar esa opción (los cuadernillos y la base son material de la escuela).
       if (/hosted outside Europe and the United States|#regions/i.test(crudo)) return { ok: false, error: `${modelo}: está alojado fuera de Europa y Estados Unidos, y la cuenta de OpenCode solo permite esas regiones. Elegí otro modelo.` };
       if (/TrainingNotAllowed|trains on request data/i.test(crudo)) return { ok: false, error: `${modelo}: solo lo ofrecen proveedores que entrenan con los datos que se les mandan. Elegí otro modelo.` };
+      // Un 400 a un pedido con imágenes casi siempre es un modelo que no las acepta.
+      const conImagen = r.status === 400 && messages.some(m => Array.isArray(m.content) && m.content.some(x => x && x.type === 'image_url'));
+      if (conImagen) return { ok: false, error: `${modelo} rechazó el pedido con imágenes (${r.status}): probablemente no ve imágenes. En la tarea elegí un modelo marcado con 👁.` };
       return { ok: false, error: `El proveedor contestó ${r.status}${det ? ': ' + String(typeof det === 'string' ? det : JSON.stringify(det)).slice(0, 200) : ''}` };
     }
     const data = await r.json();

@@ -279,6 +279,16 @@ router.post('/fuentes/:id/borrar', async (req, res) => {
 });
 
 // ── Trabajos ─────────────────────────────────────────────────────────────────────────────────
+// Las tareas de imágenes y capturas le mandan páginas como imágenes: con un modelo que no ve imágenes el
+// proveedor contesta 400 a cada pedido. Se avisa antes de lanzar (si el modelo está en la lista de la conexión).
+const VISION = ['imagenes', 'capturas'];
+function sinVision(t, c) {
+  if (!VISION.includes(t.tipo)) return '';
+  const m = (c.modelos || []).find(x => x.id === t.modelo);
+  if (!m || m.vision) return '';
+  const con = (c.modelos || []).filter(x => x.vision).slice(0, 3).map(x => x.id);
+  return `El modelo «${t.modelo}» de la tarea «${t.nombre}» no ve imágenes, y esta tarea manda las páginas como imágenes. Editá la tarea y elegí uno marcado con 👁${con.length ? ` (por ejemplo ${con.join(', ')})` : ''}.`;
+}
 router.post('/trabajos', async (req, res) => {
   try {
     const b = req.body || {};
@@ -286,6 +296,7 @@ router.post('/trabajos', async (req, res) => {
     if (!t || !t.activa) return res.status(400).json({ error: 'Elegí una tarea activa.' });
     const c = await Conexion.findById(t.conexion).lean();
     if (!c || !c.claveCifrada) return res.status(400).json({ error: 'La conexión de esa tarea no tiene clave.' });
+    if (sinVision(t, c)) return res.status(400).json({ error: sinVision(t, c) });
     const fuentes = [];
     for (const x of (Array.isArray(b.fuentes) ? b.fuentes : []).slice(0, 10)) {
       const f = valido(x.id) && await Fuente.findById(x.id).lean();
@@ -332,6 +343,7 @@ router.post('/trabajos/:id/repetir', async (req, res) => {
     if (t.tipo !== (o.tareaFoto || {}).tipo) return res.status(400).json({ error: 'La tarea tiene que ser del mismo tipo.' });
     const c = await Conexion.findById(t.conexion).lean();
     if (!c || !c.claveCifrada) return res.status(400).json({ error: 'La conexión de esa tarea no tiene clave.' });
+    if (sinVision(t, c)) return res.status(400).json({ error: sinVision(t, c) });
     const tr = await Trabajo.create({ tarea: t._id, tareaFoto: { nombre: t.nombre, tipo: t.tipo, modelo: t.modelo, conexion: c.nombre }, fuentes: o.fuentes, destino: o.destino,
       parametros: o.parametros, lanzadoPor: res.locals.user._id });
     logAudit(req, 'armador.trabajo', [], { tarea: t.nombre, tipo: t.tipo, repite: String(o._id) });

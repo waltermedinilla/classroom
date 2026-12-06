@@ -164,3 +164,9 @@ test('AR-14 temario: el DCP largo se corta en partes sin partir párrafos', () =
   assert.ok(p.every(x => x.length <= 9000));
   assert.strictEqual(TM.hashDe('a  b\n c'), TM.hashDe('a b c'));
 });
+
+test('AR-15 un 400 a un pedido con imágenes dice que el modelo probablemente no ve imágenes', async () => {
+  const fetchImpl = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ error: { message: 'Upstream request failed: [invalid_request] the request is invalid' } }) });
+  const r = await CL.chat({ proveedor: 'opencode_go', baseUrl: 'https://x/v1', claveCifrada: cifrar('k') }, 'glm-5.3', [{ role: 'user', content: [{ type: 'text', text: 'x' }, CL.imagen(Buffer.from('x'), 'image/png')] }], { fetchImpl });
+  assert.match(r.error, /^glm-5\.3 rechazó el pedido con imágenes .*👁/);
+});
