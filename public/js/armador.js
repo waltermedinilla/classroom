@@ -19,14 +19,10 @@
     control_dcp: { t: 'Control contra el DCP', d: 'Revisa qué aprendizajes del DCP cubre un cuadernillo y qué falta.', icono: 'fact_check', c: '#188038' },
     libre:       { t: 'Libre', d: 'Tu prompt sobre los archivos que elijas. Devuelve texto.', icono: 'chat', c: '#5f6368', fuentes: true },
   };
-  var PROMPTS = {
-    imagenes: 'Priorizá esquemas técnicos, herramientas, instrumentos y procesos. Etiquetá con la materia probable (ej.: "medición y control", "electrotecnia").',
-    capturas: 'Guardá tablas de valores, cuadros resumen, esquemas rotulados y ejemplos resueltos. No guardes páginas de solo texto.',
-    cuadernillo: 'Lenguaje cercano para chicos de 14 a 17 años. Ejemplos de obras, talleres y máquinas reales de Mendoza. Unidades del SI.',
-    ejercicios: 'Variá la dificultad: empezá fácil y terminá con un caso práctico.',
-    control_dcp: 'Sé estricto: «cubierto» solo si el cuadernillo lo explica y lo ejercita.',
-    libre: 'Resumí cada archivo en 10 puntos y proponé 3 actividades para el aula.',
-  };
+  // Indicaciones que se completan solas al crear una tarea (o si quedaron vacías): se pueden cambiar.
+  // Se SUMAN a las reglas fijas de cada tipo (formato, contrato del cuadernillo, sin datos de alumnos).
+  // Indicaciones por defecto (config/armadorPrompts.js, llegan en /datos): se completan solas al crear una tarea.
+  var PROMPTS = {};
   var EJ = { vf: 'Verdadero o falso', completar: 'Completar', multiple: 'Opción múltiple', unir: 'Unir con flechas', caso: 'Caso práctico', esquema: 'Rotular esquema', ordenar: 'Ordenar pasos', codigo: 'Código', desarrollo: 'Desarrollo' };
   var ESTADOS = { cola: ['En cola', 'am'], corriendo: ['Trabajando', 'az'], listo: ['Listo', 'ok'], error: ['Error', 'no'], cancelado: ['Cancelado', ''] };
 
@@ -72,7 +68,7 @@
   // ── Carga ──
   async function cargar() {
     var primera = !D;
-    D = await api('/superadmin/armador/datos');
+    D = await api('/superadmin/armador/datos'); PROMPTS = D.prompts || {};
     // El banco tiene su propia búsqueda: no se repinta solo (se perdería lo que se está escribiendo).
     kpis(); avisos();
     var nRev = D.cuadernillos.filter(function (c) { return c.estado === 'revision'; }).length;
@@ -226,7 +222,7 @@
       g.appendChild(el('div', { class: 'ar-card' }, [
         el('h4', {}, [el('span', { class: 'ar-ic', style: 'background:' + T.c }, [ic(T.icono)]), el('span', { text: t.nombre })]),
         el('div', { class: 'ar-meta' }, [chip(T.t, 'az'), chip(t.modelo), c ? el('span', { text: c.nombre }) : chip('sin conexión', 'no'), t.activa ? null : chip('pausada', 'am')]),
-        t.prompt ? el('div', { class: 'ar-prompt', text: t.prompt }) : null,
+        el('div', { class: 'ar-prompt', text: t.prompt || ('Indicaciones por defecto: ' + (PROMPTS[t.tipo] || '').split('\n')[0]) }),
         el('div', { class: 'ar-meta', text: 'Tope por trabajo: ' + usd(t.topeUsd) + (t.precioEntrada ? ' · ' + t.precioEntrada + ' / ' + t.precioSalida + ' US$ por millón' : ' · sin precios cargados') }),
         el('div', { class: 'ar-acc' }, [btn('Lanzar', 'play_arrow', function () { lanzar(t); }, 'pri peq'), btn('Editar', 'edit', function () { editarTarea(t); }, 'peq'),
           btn('Borrar', 'delete', async function (ev) { var b = ev.currentTarget; if (!b.dataset.ok) { b.dataset.ok = 1; b.lastChild.textContent = '¿Seguro?'; return; } await api('/superadmin/armador/tareas/' + t.id + '/borrar', {}); cargar(); }, 'peq rojo')]),
@@ -242,12 +238,12 @@
     var nombre = el('input', { class: 'ar-in', value: t.nombre || '', placeholder: 'Ej.: Etiquetador de imágenes', maxlength: 80 });
     var tipos = el('div', { class: 'ar-tipos' });
     var prompt = el('textarea', { class: 'ar-in', maxlength: 6000, placeholder: PROMPTS[tipo] });
-    prompt.value = t.prompt || '';
+    prompt.value = t.prompt || PROMPTS[tipo] || '';   // si no escribiste nada, aparecen las de por defecto
     function pintarTipos() {
       tipos.textContent = '';
       Object.keys(TIPOS).forEach(function (k) {
         var T = TIPOS[k];
-        tipos.appendChild(el('button', { type: 'button', class: 'ar-tipo' + (k === tipo ? ' on' : ''), onclick: function () { tipo = k; prompt.placeholder = PROMPTS[k]; pintarTipos(); avisoVision(); } },
+        tipos.appendChild(el('button', { type: 'button', class: 'ar-tipo' + (k === tipo ? ' on' : ''), onclick: function () { var deAntes = prompt.value.trim() === '' || prompt.value === PROMPTS[tipo]; tipo = k; prompt.placeholder = PROMPTS[k]; if (deAntes) prompt.value = PROMPTS[k]; pintarTipos(); avisoVision(); } },
           [el('span', { class: 'ar-ic', style: 'background:' + T.c }, [ic(T.icono)]), el('div', {}, [el('b', { text: T.t }), el('small', { text: T.d })])]));
       });
     }
@@ -514,7 +510,8 @@
   function tabBanco(p) {
     var q = el('input', { class: 'ar-in', type: 'search', placeholder: 'Buscar por título o etiqueta…', style: 'max-width:340px' });
     var g = el('div', { class: 'ar-banco' });
-    p.appendChild(el('div', { class: 'ar-barra' }, [q, el('p', { text: 'Los docentes las ven en el editor del cuadernillo, en «Agregar → Imagen guardada».' })]));
+    p.appendChild(el('div', { class: 'ar-barra' }, [q, el('p', { text: 'Los docentes las ven en el editor del cuadernillo, en «Agregar → Imagen guardada».' }),
+      btn('Comprimir las que ya están', 'compress', async function (ev) { var b2 = ev.currentTarget; b2.disabled = true; try { var r = await api('/superadmin/armador/banco/comprimir', {}); toast(r.yaCorria ? 'Ya se está comprimiendo.' : 'Comprimiendo ' + r.imagenes + ' imágenes en segundo plano (WebP, como las subidas de docentes y alumnos).'); } catch (e) { toast(e.message); b2.disabled = false; } }, 'peq')]));
     p.appendChild(g);
     var tm = null;
     async function buscar() {

@@ -48,9 +48,14 @@ async function guardarImagen(ctx, buf, { tipo, titulo, descripcion, tags, fuente
   if (ya) return null;
   const dir = path.join(PUB, 'archivos', 'banco');
   fs.mkdirSync(dir, { recursive: true });
-  const nombre = crypto.randomUUID() + '.webp';
-  const info = await sharp(buf).resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).webp({ quality: 84 }).toFile(path.join(dir, nombre));
-  const doc = await ctx.modelos.BancoImagen.create({ url: `/archivos/banco/${nombre}`, ancho: info.width, alto: info.height, tipo, titulo: t(titulo, 140), descripcion: t(descripcion, 600),
+  // Misma compresión que las imágenes que suben docentes y alumnos (services/imageOptimizer, preset «banco»).
+  // Las figuras salen de pdfimages como PNG sin comprimir: el WebP las deja en una fracción.
+  const plano = await sharp(buf).flatten({ background: '#ffffff' }).png().toBuffer();
+  const opt = await require('../imageOptimizer').optimizar(plano, 'banco', 'figura.png', { tolerante: true });
+  const nombre = crypto.randomUUID() + (opt.ext === '.webp' ? '.webp' : '.png');
+  fs.writeFileSync(path.join(dir, nombre), opt.buffer);
+  const meta = opt.width ? { width: opt.width, height: opt.height } : await sharp(opt.buffer).metadata();
+  const doc = await ctx.modelos.BancoImagen.create({ url: `/archivos/banco/${nombre}`, ancho: meta.width, alto: meta.height, tipo, titulo: t(titulo, 140), descripcion: t(descripcion, 600),
     tags: (Array.isArray(tags) ? tags : []).map(x => t(x, 40).toLowerCase()).filter(Boolean).slice(0, 12), fuente: { id: fuente._id, nombre: fuente.nombre, pagina: pagina || 0 },
     trabajo: ctx.trabajo._id, hash, creadoPor: ctx.trabajo.lanzadoPor });
   ctx.trabajo.resultado.imagenes.push(doc._id);

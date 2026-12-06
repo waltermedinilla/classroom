@@ -27,7 +27,8 @@ async function correr(trabajo, { fetchImpl } = {}) {
   const guardar = () => { guardado = guardado.then(() => trabajo.save()).catch(() => {}); return guardado; };
   const ctx = {
     trabajo, tarea, fuentes, modelos: M, fetchImpl,
-    extra: tarea.prompt && tarea.tipo !== 'libre' ? `\n\nIndicaciones del superadministrador para esta tarea (se suman a las reglas de arriba, no las cambian):\n${tarea.prompt}` : '',
+    // Sin indicaciones propias, las de por defecto del tipo (config/armadorPrompts.js).
+    extra: tarea.tipo !== 'libre' && (tarea.prompt || require('../../config/armadorPrompts')[tarea.tipo]) ? `\n\nIndicaciones del superadministrador para esta tarea (se suman a las reglas de arriba, no las cambian):\n${tarea.prompt || require('../../config/armadorPrompts')[tarea.tipo]}` : '',
     paso(texto) {
       trabajo.pasos.forEach(p => { if (p.estado === 'actual') p.estado = 'hecho'; });
       const p = trabajo.pasos.find(x => x.texto === texto && x.estado === 'pendiente');

@@ -75,6 +75,17 @@ const PRESETS = {
   // Calidad 82 por lo mismo: dos puntos por encima de novedad. Los artefactos del WebP se
   // notan en los bordes de alto contraste —que es exactamente lo que es una letra— mucho
   // antes que en una foto. Aún así una foto de celular de 4 MB termina en unos cientos de KB.
+  // Banco de imágenes del Armador IA: figuras y capturas de libros para los cuadernillos. Mismo
+  // criterio que las imágenes que suben docentes y alumnos (WebP, sin agrandar); 1400 px alcanzan para
+  // una página A4 impresa y para leer las tablas de una captura.
+  banco: {
+    width:   1400,
+    height:  1400,
+    fit:     'inside',
+    quality: 78,
+    label:   'imagen del banco',
+  },
+
   adjunto: {
     width:   2000,
     height:  2000,

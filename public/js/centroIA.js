@@ -167,7 +167,7 @@
             tb.appendChild(el('tr', {}, [
               el('td', {}, [el('b', { text: m.nombre }), el('div', { class: 'ar-meta' }, [el('span', { text: m.sector }), m.dcpUrl ? el('a', { href: m.dcpUrl, target: '_blank', rel: 'noopener', text: 'DCP p. ' + m.pagina }) : el('span', { text: 'DCP p. ' + m.pagina })])]),
               el('td', { text: m.anio + '.°' }), el('td', {}, [rec]),
-              el('td', {}, [el('span', { class: 'ar-chip ' + E[1], text: E[0] }), m.pilotoMensaje && m.estado === 'frenada' ? el('div', { class: 'ar-meta', text: m.pilotoMensaje }) : null]),
+              el('td', {}, [el('span', { class: 'ar-chip ' + E[1], text: E[0] }), m.pilotoMensaje && m.estado === 'frenada' ? el('div', { class: 'ar-meta', text: m.pilotoMensaje }) : null, m.borradores > 1 ? el('div', { class: 'ar-meta', text: m.borradores + ' borradores para revisar (se muestra el más nuevo)' }) : null]),
               el('td', { text: m.dcp == null ? '—' : m.dcp + ' %' }), el('td', { text: m.docentes ? m.docentes + ' docente' + (m.docentes > 1 ? 's' : '') : '—' }), el('td', {}, [acc])]));
           });
           cont.appendChild(el('div', { class: 'ar-scroll' }, [el('table', { class: 'ar-tabla' }, [el('thead', {}, [el('tr', {}, ['Materia', 'Año', 'Recorrido', 'Estado', 'DCP', 'Lo usan', ''].map(function (x) { return el('th', { text: x }); }))]), tb])]));
@@ -324,19 +324,31 @@
     var d; try { d = await api('/superadmin/ia/estado'); } catch (e) { barraT = setTimeout(barra, 30000); return; }
     var c = d.corriendo, u = d.ultimo, P = d.piloto, tipo, icono, titulo, detalle, acciones = [], progreso = null;
     var queHace = function (t) { return (t.accion === 'completar' ? 'completa' : t.accion === 'temario' ? 'saca el temario de' : t.tipo === 'control_dcp' ? 'controla' : 'arma') + (t.materia ? ' «' + t.materia + '»' : ''); };
+    var multiples = null;
     if (c) {
       tipo = 'trab'; icono = 'progress_activity';
-      titulo = 'Trabajando: ' + c.tarea + ' ' + queHace(c) + (c.piloto ? ' (piloto)' : '');
-      detalle = 'Paso ' + Math.min(c.pasos, c.hechos + 1) + ' de ' + c.pasos + (c.paso ? ' · ' + c.paso : '') + ' · empezó ' + hace(c.inicio) + ' · ' + usd2(c.costo) + (d.enCola ? ' · y ' + d.enCola + ' más en espera' : '');
-      progreso = c.avance;
-      var tipoDe = function (t) { return t.accion === 'temario' ? 'Temario' : { imagenes: 'Imágenes', capturas: 'Capturas', cuadernillo: 'Cuadernillo', control_dcp: 'Control', ejercicios: 'Ejercicios', libre: 'Libre' }[t.tipo] || t.tarea; };
-      if ((d.otros || []).length) {
-        titulo = 'Trabajando en ' + (1 + d.otros.length) + ' cosas a la vez · ' + c.tarea + ' ' + queHace(c);
-        detalle += ' · También: ' + d.otros.map(function (o) { return tipoDe(o) + (o.materia ? ' «' + o.materia + '»' : '') + ' (' + o.avance + ' %)'; }).join(', ');
+      var todos = [c].concat(d.otros || []);
+      // Uno por renglón: qué hace, en qué paso va, cuánto lleva y su propio «Cancelar».
+      var renglon = function (t) {
+        var can = boton('Cancelar', async function () { if (!can.dataset.ok) { can.dataset.ok = 1; can.textContent = '¿Seguro?'; return; } try { await api('/superadmin/armador/trabajos/' + t.id + '/cancelar', {}); barra(); } catch (e) { can.textContent = e.message; } });
+        return el('div', { class: 'ci-barra-fila' }, [
+          el('div', { class: 'ci-barra-t' }, [el('b', { text: t.tarea + ' ' + queHace(t) + (t.piloto ? ' (piloto)' : '') }),
+            el('div', { class: 'ci-barra-d', text: 'Paso ' + Math.min(t.pasos, t.hechos + 1) + ' de ' + t.pasos + (t.paso ? ' · ' + t.paso : '') + ' · empezó ' + hace(t.inicio) + ' · ' + usd2(t.costo) }),
+            el('div', { class: 'ar-prog' }, [el('i', { style: 'width:' + Math.max(3, t.avance || 0) + '%' })])]),
+          el('div', { class: 'ci-barra-acc' }, [can])]);
+      };
+      if (todos.length > 1) {
+        titulo = 'Trabajando en ' + todos.length + ' cosas a la vez' + (d.enCola ? ' · ' + d.enCola + ' más en espera' : '');
+        detalle = ''; multiples = todos.map(renglon);
+        acciones.push(boton('Ver', irSec('trabajos')));
+      } else {
+        titulo = 'Trabajando: ' + c.tarea + ' ' + queHace(c) + (c.piloto ? ' (piloto)' : '');
+        detalle = 'Paso ' + Math.min(c.pasos, c.hechos + 1) + ' de ' + c.pasos + (c.paso ? ' · ' + c.paso : '') + ' · empezó ' + hace(c.inicio) + ' · ' + usd2(c.costo) + (d.enCola ? ' · y ' + d.enCola + ' más en espera' : '');
+        progreso = c.avance;
+        acciones.push(boton('Ver', irSec('trabajos')));
+        var can = boton('Cancelar', async function () { if (!can.dataset.ok) { can.dataset.ok = 1; can.textContent = '¿Seguro?'; return; } try { await api('/superadmin/armador/trabajos/' + c.id + '/cancelar', {}); barra(); } catch (e) { can.textContent = e.message; } });
+        acciones.push(can);
       }
-      acciones.push(boton('Ver', irSec('trabajos')));
-      var can = boton('Cancelar', async function () { if (!can.dataset.ok) { can.dataset.ok = 1; can.textContent = '¿Seguro?'; return; } try { await api('/superadmin/armador/trabajos/' + c.id + '/cancelar', {}); barra(); } catch (e) { can.textContent = e.message; } });
-      acciones.push(can);
     } else if (u && u.estado === 'error' && leerOculto() !== u.id && Date.now() - new Date(u.fin || 0) < 2 * 86400000) {
       tipo = 'err'; icono = 'error';
       titulo = 'Falló: ' + u.tarea + ' ' + queHace(u) + ' · ' + u.modelo + ' · ' + hace(u.fin);
@@ -377,7 +389,8 @@
     }
     caja.hidden = false; caja.className = 'ci-barra ' + tipo; caja.textContent = '';
     var cuerpo = el('div', { class: 'ci-barra-t' }, [el('b', { text: titulo }), detalle ? el('div', { class: 'ci-barra-d', text: detalle }) : null,
-      progreso != null ? el('div', { class: 'ar-prog' }, [el('i', { style: 'width:' + Math.max(3, progreso) + '%' })]) : null]);
+      progreso != null ? el('div', { class: 'ar-prog' }, [el('i', { style: 'width:' + Math.max(3, progreso) + '%' })]) : null,
+      multiples ? el('div', { class: 'ci-barra-lista' }, multiples) : null]);
     caja.appendChild(ic(icono)); caja.appendChild(cuerpo); caja.appendChild(el('div', { class: 'ci-barra-acc' }, acciones));
     insignia('trabajos', c ? String(1 + (d.otros || []).length + d.enCola) : (tipo === 'err' ? '!' : ''), tipo === 'err');
     barraT = setTimeout(barra, c || tipo === 'trab' ? 4000 : 10000);

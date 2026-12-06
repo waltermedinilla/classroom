@@ -87,6 +87,10 @@ async function paraHacer() {
 }
 
 // GET /superadmin/ia?s=<sección>&escuela=<id>
+async function revisarDe(escuela, global) {
+  const n = escuela ? await Cuadernillo.countDocuments({ school: escuela._id, course: null, estado: 'revision' }) : global;
+  return n ? `${n} para revisar` : '';
+}
 router.get('/', async (req, res) => {
   try {
     const s = SECCIONES.some(x => x[0] === req.query.s) ? req.query.s : 'hoy';
@@ -96,7 +100,8 @@ router.get('/', async (req, res) => {
     res.render('superadmin/ia', {
       activePage: 'ia', seccion: s, secciones: SECCIONES, escuelas, escuela, datos, iaConfigurada: IA.configurada(), ocrProveedor: ocrP.configurado(),
       tipos: I.TIPOS, docenteFiltro: valido(req.query.docente) ? String(req.query.docente) : '',
-      insignias: { hoy: ph.items.length, materias: ph.revision ? `${ph.revision} para revisar` : '', piloto: ph.piloto.encendido ? 'on' : '' },
+      // «N para revisar» de la escuela elegida (el filtro de la vista es por escuela; antes contaba todas).
+      insignias: { hoy: ph.items.length, materias: await revisarDe(escuela, ph.revision), piloto: ph.piloto.encendido ? 'on' : '' },
     });
   } catch (err) { logDeRuta(err, res); res.status(500).send('Error del servidor'); }
 });
@@ -180,7 +185,7 @@ router.get('/materias', async (req, res) => {
     const sectores = (mod.sectores || []).filter(x => PLAN.SECTORES[x]);
     const preparando = new Set(mod.cuadernilloPreparando || []);
     const [libs, curriculares, piloto, tareaRed] = await Promise.all([
-      Cuadernillo.find({ school: sid, course: null }).select('titulo estado planMateria materiaClave controlDcp.porcentaje version updatedAt').lean(),
+      Cuadernillo.find({ school: sid, course: null }).select('titulo estado planMateria materiaClave controlDcp.porcentaje version updatedAt').sort({ updatedAt: -1 }).lean(),
       DocumentoTexto.find({ school: sid, origen: 'curricular' }).select('orientacion nombre url').lean(),
       PIL.piloto(),
       ArmadorTarea.exists({ tipo: 'cuadernillo', activa: true }),
@@ -209,7 +214,9 @@ router.get('/materias', async (req, res) => {
         materias.push({ id: m.id, nombre: m.nombre, anio: m.anio, sector: S.nombre, sectorId: secId, campo: PLAN.CAMPOS[m.campo], pagina: m.pagina,
           dcpUrl: dcp ? `${dcp.url}#page=${m.pagina}` : '', estado, paso, pilotoEstado: p ? p.estado : '', pilotoMensaje: p ? p.mensaje : '', vueltas: p ? p.vueltas : 0,
           cuadernillo: c ? { id: String(c._id), titulo: c.titulo, estado: c.estado, materiaClave: c.materiaClave } : null,
-          dcp: c && c.controlDcp ? c.controlDcp.porcentaje : (p ? p.dcp : null), docentes: cop ? cop.docentes.filter(Boolean).length : 0, preparando: preparando.has(m.id) });
+          dcp: c && c.controlDcp ? c.controlDcp.porcentaje : (p ? p.dcp : null), docentes: cop ? cop.docentes.filter(Boolean).length : 0, preparando: preparando.has(m.id),
+          // Más de un borrador de la misma materia (p. ej. armado dos veces): se avisa en la fila.
+          borradores: propios.filter(b => b.estado === 'revision').length });
       }
     }
     const conPlan = new Set(materias.map(m => m.id));

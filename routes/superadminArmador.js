@@ -76,7 +76,7 @@ router.get('/datos', async (req, res) => {
     const mes = new Date(); mes.setDate(1); mes.setHours(0, 0, 0, 0);
     const gastoMes = (await Trabajo.aggregate([{ $match: { createdAt: { $gte: mes } } }, { $group: { _id: null, c: { $sum: '$costo' } } }]))[0];
     res.json({
-      proveedores: CL.PROVEEDORES, tipos: Tarea.TIPOS, conexiones: conexiones.map(conexionVista),
+      proveedores: CL.PROVEEDORES, tipos: Tarea.TIPOS, prompts: require('../config/armadorPrompts'), conexiones: conexiones.map(conexionVista),
       tareas: tareas.map(t => ({ ...t, id: String(t._id), conexion: String(t.conexion) })),
       fuentes: fuentes.map(f => fuenteVista(f, uso, porId)),
       trabajos: trabajos.map(trabajoVista), banco: nBanco, gastoMes: gastoMes ? Math.round(gastoMes.c * 100) / 100 : 0,
@@ -545,6 +545,35 @@ router.get('/banco', async (req, res) => {
     const lista = await BancoImagen.find(filtro).sort({ createdAt: -1 }).limit(200).lean();
     res.json({ imagenes: lista.map(bancoVista) });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+// Recomprimir las imágenes que ya estaban en el banco con el preset «banco» (el mismo criterio que las
+// subidas de docentes y alumnos). Corre en segundo plano: responde enseguida y deja el ahorro en el log.
+let comprimiendo = false;
+router.post('/banco/comprimir', async (req, res) => {
+  if (comprimiendo) return res.json({ ok: true, yaCorria: true });
+  comprimiendo = true;
+  const lista = await BancoImagen.find().select('url').lean();
+  res.json({ ok: true, imagenes: lista.length });
+  const IO = require('../services/imageOptimizer');
+  let antes = 0, despues = 0;
+  try {
+    for (const im of lista) {
+      const ruta = path.join(PUB, String(im.url).replace(/^\/+/, ''));
+      try {
+        const buf = fs.readFileSync(ruta);
+        const o = await IO.optimizar(buf, 'banco', path.basename(ruta), { tolerante: true });
+        antes += buf.length;
+        if (!o.optimizada || o.bytes >= buf.length * 0.95) { despues += buf.length; continue; }
+        const nueva = ruta.replace(/\.[a-z]+$/i, '.webp');
+        fs.writeFileSync(nueva, o.buffer);
+        if (nueva !== ruta) fs.rm(ruta, () => {});
+        await BancoImagen.updateOne({ _id: im._id }, { $set: { url: String(im.url).replace(/\.[a-z]+$/i, '.webp'), ancho: o.width, alto: o.height } });
+        despues += o.bytes;
+      } catch (e) { /* archivo que falta o roto: se saltea */ }
+    }
+    require('../config/logger').info(`banco: recomprimido ${lista.length} imágenes, ${Math.round(antes / 1048576)} MB → ${Math.round(despues / 1048576)} MB`);
+    logAudit(req, 'armador.banco.comprimir', [], { imagenes: lista.length, antesMB: Math.round(antes / 1048576), despuesMB: Math.round(despues / 1048576) });
+  } finally { comprimiendo = false; }
 });
 router.post('/banco/:id', async (req, res) => {
   try {

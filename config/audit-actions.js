@@ -308,6 +308,7 @@ const ACTIONS = {
   'armador.trabajo':            { label: 'lanzó un trabajo del Armador IA',        icon: 'play_circle',  color: '#1a73e8', category: 'system' },
   'armador.piloto':             { label: 'cambió el piloto automático del Armador IA', icon: 'smart_toy', color: '#1a73e8', category: 'system' },
   'armador.temario':            { label: 'corrigió el temario del DCP de una materia', icon: 'checklist', color: '#1a73e8', category: 'system' },
+  'armador.banco.comprimir':    { label: 'recomprimió el banco de imágenes',       icon: 'compress',     color: '#1a73e8', category: 'system' },
   'armador.temario.sacar':      { label: 'mandó a sacar temarios del DCP',          icon: 'checklist',    color: '#1a73e8', category: 'system' },
   'armador.cuadernillo.estado': { label: 'cambió el estado de un cuadernillo de la biblioteca', icon: 'library_add_check', color: '#1a73e8', category: 'system' },
   // Base de conocimiento (specs/base-conocimiento.spec.md).
