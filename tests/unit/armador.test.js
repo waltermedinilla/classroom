@@ -136,3 +136,31 @@ test('AR-12 JSON con deslices chicos se lee; uno cortado por el máximo de token
   assert.match(r.error, /se cortó: llegó al máximo de 2500 tokens/);
   assert.match(r.texto, /^\{ "titulo"/);
 });
+
+test('AR-13 temario: normalizar junta ejes repetidos y numera; repartir no deja temas afuera', () => {
+  const TM = require('../../services/armador/temario');
+  const ejes = TM.normalizar([
+    { nombre: 'Eje 1: Normas del dibujo', temas: ['Formatos y rótulos', 'Escalas', 'escalas'] },
+    { nombre: 'Representación', temas: ['Vistas', 'Cortes'] },
+    { nombre: 'Normas del dibujo', temas: ['Tipos de líneas'] },   // continúa el eje 1 desde otra parte del DCP
+    { nombre: 'Vacío', temas: [] },
+  ]);
+  assert.deepStrictEqual(ejes.map(e => [e.codigo, e.temas.map(x => x.codigo + ' ' + x.texto)]), [
+    ['1', ['1.1 Formatos y rótulos', '1.2 Escalas', '1.3 Tipos de líneas']],
+    ['2', ['2.1 Vistas', '2.2 Cortes']],
+  ]);
+  const tem = { ejes };
+  const { asign, sueltos } = TM.repartir(tem, [{ codigos: ['1.1', '1.2', '9.9'] }, { codigos: ['2.1', '1.1'] }]);
+  assert.deepStrictEqual(sueltos, ['1.3', '2.2']);
+  assert.deepStrictEqual(asign, [['1.1', '1.2', '1.3'], ['2.1', '2.2']]);   // cada suelto va al capítulo de su eje
+  assert.match(TM.texto(tem), /^1\. Normas del dibujo\n  1\.1 Formatos y rótulos/);
+});
+
+test('AR-14 temario: el DCP largo se corta en partes sin partir párrafos', () => {
+  const TM = require('../../services/armador/temario');
+  const par = 'x'.repeat(4000);
+  const p = TM.partes([par, par, par, par].join('\n\n'));
+  assert.strictEqual(p.length, 2);
+  assert.ok(p.every(x => x.length <= 9000));
+  assert.strictEqual(TM.hashDe('a  b\n c'), TM.hashDe('a b c'));
+});

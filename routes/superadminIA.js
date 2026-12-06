@@ -117,7 +117,7 @@ router.get('/estado', async (req, res) => {
       id: String(t._id), estado: t.estado, tarea: (t.tareaFoto || {}).nombre || '', modelo: (t.tareaFoto || {}).modelo || '', tipo: (t.tareaFoto || {}).tipo || '',
       materia: t.destino && t.destino.planMateria ? PLAN.nombreConEspecialidad(t.destino.planMateria) : '',
       planMateria: (t.destino && t.destino.planMateria) || '',
-      accion: t.parametros && t.parametros.accion === 'completar' ? 'completar' : '',
+      accion: t.parametros && ['completar', 'temario'].includes(t.parametros.accion) ? t.parametros.accion : '',
       pasos: (t.pasos || []).length, hechos: (t.pasos || []).filter(x => x.estado === 'hecho').length,
       paso: ((t.pasos || []).find(x => x.estado === 'actual' || x.estado === 'error') || {}).texto || '',
       avance: t.avance || 0, costo: t.costo || 0, error: t.error || '', inicio: t.inicio, fin: t.fin, piloto: !!t.piloto,

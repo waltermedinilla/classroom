@@ -197,6 +197,105 @@
     try { await cargar(); } catch (e) { box.textContent = e.message; }
   }
 
+  // ── Temarios del DCP (Diseños curriculares) ───────────────────────────────────────────────
+  // Lista de materias con el estado de su temario y un editor por eje. El temario lo usan el Redactor
+  // (el índice reparte sus temas entre capítulos) y el Controlador (mide la cobertura contra él).
+  var TEM_EST = { listo: ['Listo', 'ok'], editado: ['Corregido a mano', 'az'], cambio: ['El DCP cambió', 'am'], editadoviejo: ['Corregido · el DCP cambió', 'am'],
+    sin: ['Sin sacar', ''], sindcp: ['Falta el DCP en PDF', 'no'], sinpdf: ['Listo (sin PDF para comparar)', 'ok'] };
+  function temarios(caja) {
+    var esc = caja.getAttribute('data-escuela'), qs = '?escuela=' + encodeURIComponent(esc);
+    var chipT = function (e) { var x = TEM_EST[e] || [e, '']; return el('span', { class: 'ar-chip ' + x[1], text: x[0] }); };
+    async function lista() {
+      caja.textContent = ''; caja.appendChild(el('div', { class: 'ar-vacio', text: 'Cargando…' }));
+      var d; try { d = await api('/superadmin/armador/temarios' + qs); } catch (e) { caja.textContent = e.message; return; }
+      caja.textContent = '';
+      var sacados = d.materias.filter(function (m) { return m.temas; }).length;
+      var selT = el('select', { class: 'ar-in', style: 'max-width:240px', 'aria-label': 'Tarea con la que se saca' }, d.tareas.map(function (t) { return el('option', { value: t.id, text: t.nombre + ' · ' + t.modelo, selected: t.id === d.tareaSugerida }); }));
+      var sacar = async function (body, b) {
+        if (!selT.value) return toastCI('Primero creá una tarea Redactor o Controlador (Configuración → Tareas).');
+        if (b) b.disabled = true;
+        try { var r = await api('/superadmin/armador/temarios-sacar', Object.assign({ escuela: esc, tarea: selT.value }, body)); toastCI(r.lanzados === 1 ? 'Sacando el temario: lo ves arriba, en la barra.' : 'Sacando ' + r.lanzados + ' temarios: lo ves arriba, en la barra.'); if (window.ciBarra) window.ciBarra(); }
+        catch (e) { toastCI(e.message); } finally { if (b) b.disabled = false; }
+      };
+      var bFalt = el('button', { type: 'button', class: 'ar-btn peq', text: 'Sacar los que faltan', onclick: function () { sacar({ faltantes: true }, bFalt); } });
+      var card = el('div', { class: 'ar-card ci-tem' }, [
+        el('div', { class: 'ci-tem-cab' }, [el('b', { text: 'Temarios por materia' }), el('span', { class: 'ar-meta', text: sacados + ' de ' + d.materias.length + ' sacados' }),
+          el('label', { class: 'ar-meta', style: 'margin-left:auto;display:flex;gap:6px;align-items:center' }, ['Con', selT]), bFalt]),
+      ]);
+      if (!d.materias.length) card.appendChild(el('div', { class: 'ar-vacio', text: 'La escuela no tiene especialidades elegidas (Escuelas → Editar → Ideas con IA).' }));
+      var tb = el('tbody');
+      d.materias.forEach(function (m) {
+        var acc;
+        if (m.estado === 'sindcp') acc = el('span', { class: 'ar-meta', text: 'Subí el DCP de la especialidad' });
+        else if (m.estado === 'sin') acc = el('button', { type: 'button', class: 'ar-btn peq', text: 'Sacar temario', onclick: function (ev) { sacar({ planMateria: m.planMateria }, ev.currentTarget); } });
+        else if (m.estado === 'cambio') acc = el('div', { class: 'ar-acc' }, [el('button', { type: 'button', class: 'ar-btn peq', text: 'Volver a sacar', onclick: function (ev) { sacar({ planMateria: m.planMateria, forzar: true }, ev.currentTarget); } }), el('button', { type: 'button', class: 'ar-btn peq', text: 'Ver', onclick: function () { editor(m.planMateria, selT.value); } })]);
+        else acc = el('button', { type: 'button', class: 'ar-btn peq', text: 'Ver y corregir', onclick: function () { editor(m.planMateria, selT.value); } });
+        tb.appendChild(el('tr', {}, [
+          el('td', {}, [el('b', { text: m.nombre }), el('div', { class: 'ar-esp', text: m.especialidad + ' · ' + m.anio + '.°' })]),
+          el('td', {}, [chipT(m.estado)]),
+          el('td', { text: m.temas ? m.ejes + ' ejes · ' + m.temas + ' temas' : '—', style: 'white-space:nowrap' }),
+          el('td', { style: 'text-align:right' }, [acc]),
+        ]));
+      });
+      if (d.materias.length) card.appendChild(el('div', { class: 'ar-scroll' }, [el('table', { class: 'ar-tabla' }, [el('thead', {}, [el('tr', {}, ['Materia', 'Estado', 'Temas', ''].map(function (h) { return el('th', { text: h }); }))]), tb])]));
+      caja.appendChild(card);
+    }
+
+    async function editor(pm, tarea) {
+      caja.textContent = ''; caja.appendChild(el('div', { class: 'ar-vacio', text: 'Cargando…' }));
+      var d; try { d = await api('/superadmin/armador/temarios/' + encodeURIComponent(pm) + qs); } catch (e) { caja.textContent = e.message; return; }
+      var ejes = d.temario ? JSON.parse(JSON.stringify(d.temario.ejes)).map(function (e) { return { nombre: e.nombre, temas: e.temas.map(function (x) { return { texto: x.texto, cod: x.codigo }; }) }; }) : [];
+      var cob = d.cobertura, sucio = false, abiertos = { 0: true };
+      var COB = { cubierto: ['Cubierto', 'ok'], parcial: ['Parcial', 'am'], falta: ['Falta', 'no'] };
+      function pintar() {
+        caja.textContent = '';
+        var card = el('div', { class: 'ar-card ci-tem' });
+        card.appendChild(el('div', { class: 'ci-tem-cab' }, [
+          el('button', { type: 'button', class: 'ar-btn peq', onclick: function () { if (!sucio || confirm('Tenés cambios sin guardar. ¿Salir igual?')) lista(); } }, [ic('arrow_back'), 'Temarios']),
+          el('b', { text: d.nombre + ' · ' + d.especialidad }), chipT(d.estado)]));
+        var meta = d.temario ? ('Sacado ' + (d.temario.modelo === 'a mano' ? 'a mano' : 'por ' + d.temario.modelo) + ' el ' + Fecha.diaMesHora(d.temario.sacadoEl) + (d.temario.editado ? ' · corregido a mano el ' + Fecha.diaMesHora(d.temario.editadoEl) : '') + '. ')
+          : 'Todavía no se sacó: podés sacarlo con la IA o escribirlo a mano. ';
+        card.appendChild(el('div', { class: 'ar-meta', style: 'margin:2px 0 10px', text: meta + 'Lo usan el Redactor para el índice y el Controlador para medir la cobertura.' }));
+        if (cob) card.appendChild(el('div', { class: 'ar-meta', style: 'margin-bottom:10px', text: cob.actual ? 'Cobertura según el último control de «' + cob.titulo + '» (' + cob.porcentaje + ' %, ' + Fecha.diaMesHora(cob.fecha) + ').' : 'El último control de «' + cob.titulo + '» se hizo con un temario anterior: volvé a controlar para ver la cobertura de cada tema.' }));
+        ejes.forEach(function (e, i) {
+          var det = el('details', { class: 'ci-eje', open: !!abiertos[i] });
+          det.addEventListener('toggle', function () { abiertos[i] = det.open; });
+          var nom = el('input', { class: 'ar-in ci-eje-nom', value: e.nombre, 'aria-label': 'Nombre del eje ' + (i + 1), oninput: function () { e.nombre = nom.value; sucio = true; } });
+          det.appendChild(el('summary', {}, [el('b', { text: 'Eje ' + (i + 1) + ' · ' + (e.nombre || 'sin nombre') }), el('span', { class: 'ci-eje-n', text: ' — ' + e.temas.length + (e.temas.length === 1 ? ' tema' : ' temas') })]));
+          det.appendChild(el('div', { class: 'ci-eje-fila' }, [nom, el('button', { type: 'button', class: 'ar-btn peq', title: 'Quitar el eje', 'aria-label': 'Quitar el eje', onclick: function () { if (confirm('¿Quitar el eje «' + e.nombre + '» con sus ' + e.temas.length + ' temas?')) { ejes.splice(i, 1); sucio = true; pintar(); } } }, [ic('delete')])]));
+          e.temas.forEach(function (x, j) {
+            var inp = el('input', { class: 'ar-in', value: x.texto, 'aria-label': 'Tema ' + (i + 1) + '.' + (j + 1), oninput: function () { x.texto = inp.value; sucio = true; } });
+            var c = cob && cob.actual && x.cod ? cob.items[x.cod] : null;
+            var lab = c ? el('span', { class: 'ar-chip ' + COB[c.estado][1], title: c.donde || '', text: COB[c.estado][0] + (c.capitulo ? ' · cap. ' + c.capitulo : '') }) : el('span');
+            det.appendChild(el('div', { class: 'ci-tema' }, [el('span', { class: 'ar-meta', text: (i + 1) + '.' + (j + 1) }), inp, lab,
+              el('button', { type: 'button', class: 'ar-btn peq', title: 'Quitar', 'aria-label': 'Quitar el tema', onclick: function () { e.temas.splice(j, 1); sucio = true; pintar(); } }, [ic('delete')])]));
+          });
+          det.appendChild(el('button', { type: 'button', class: 'ar-btn peq', style: 'margin-top:6px', onclick: function () { e.temas.push({ texto: '' }); sucio = true; abiertos[i] = true; pintar(); var ins = caja.querySelectorAll('.ci-eje')[i].querySelectorAll('.ci-tema input'); if (ins.length) ins[ins.length - 1].focus(); } }, [ic('add'), 'Agregar tema']));
+          card.appendChild(det);
+        });
+        var guardar = el('button', { type: 'button', class: 'ar-btn pri', onclick: async function () {
+          try { await api('/superadmin/armador/temarios/' + encodeURIComponent(pm), { escuela: caja.getAttribute('data-escuela'), ejes: ejes.map(function (e) { return { nombre: e.nombre, temas: e.temas.map(function (x) { return x.texto; }) }; }) }); sucio = false; toastCI('Temario guardado.'); editor(pm, tarea); }
+          catch (e) { toastCI(e.message); }
+        } }, [ic('save'), 'Guardar']);
+        var resacar = el('button', { type: 'button', class: 'ar-btn', onclick: async function () {
+          if (d.temario && d.temario.editado && !confirm('Este temario está corregido a mano. Si lo volvés a sacar con la IA se pierden tus cambios. ¿Seguir?')) return;
+          if (!tarea) return toastCI('Primero creá una tarea Redactor o Controlador (Configuración → Tareas).');
+          try { await api('/superadmin/armador/temarios-sacar', { escuela: caja.getAttribute('data-escuela'), tarea: tarea, planMateria: pm, forzar: true }); toastCI('Sacando el temario: lo ves arriba, en la barra.'); if (window.ciBarra) window.ciBarra(); } catch (e) { toastCI(e.message); }
+        } }, [ic('auto_awesome'), d.temario ? 'Volver a sacar con la IA' : 'Sacar con la IA']);
+        card.appendChild(el('div', { class: 'ar-pie', style: 'margin-top:12px' }, [
+          el('button', { type: 'button', class: 'ar-btn', onclick: function () { ejes.push({ nombre: 'Nuevo eje', temas: [{ texto: '' }] }); abiertos[ejes.length - 1] = true; sucio = true; pintar(); } }, [ic('add'), 'Agregar eje']),
+          resacar, guardar]));
+        caja.appendChild(card);
+      }
+      pintar();
+    }
+    lista();
+  }
+  function toastCI(m) {
+    var t = $('ciToast') || document.body.appendChild(el('div', { id: 'ciToast', class: 'ci-toast', role: 'status' }));
+    t.textContent = m; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove('on'); }, 4000);
+  }
+
   // ── Barra de estado (todas las secciones) ─────────────────────────────────────────────────
   // Responde «¿está trabajando, se frenó o falló?» sin tener que ir a Trabajos. Cada 4 s mientras
   // hay algo corriendo; cada 10 s si no. El error se puede ocultar (se recuerda en este navegador).
@@ -224,7 +323,7 @@
     clearTimeout(barraT);
     var d; try { d = await api('/superadmin/ia/estado'); } catch (e) { barraT = setTimeout(barra, 30000); return; }
     var c = d.corriendo, u = d.ultimo, P = d.piloto, tipo, icono, titulo, detalle, acciones = [], progreso = null;
-    var queHace = function (t) { return (t.accion === 'completar' ? 'completa' : t.tipo === 'control_dcp' ? 'controla' : 'arma') + (t.materia ? ' «' + t.materia + '»' : ''); };
+    var queHace = function (t) { return (t.accion === 'completar' ? 'completa' : t.accion === 'temario' ? 'saca el temario de' : t.tipo === 'control_dcp' ? 'controla' : 'arma') + (t.materia ? ' «' + t.materia + '»' : ''); };
     if (c) {
       tipo = 'trab'; icono = 'progress_activity';
       titulo = 'Trabajando: ' + c.tarea + ' ' + queHace(c) + (c.piloto ? ' (piloto)' : '');
@@ -285,4 +384,5 @@
 
   if ($('ciHoy')) hoy($('ciHoy'));
   if ($('ciMaterias')) materias($('ciMaterias'));
+  if ($('ciTemarios')) temarios($('ciTemarios'));
 })();

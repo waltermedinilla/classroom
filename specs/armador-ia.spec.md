@@ -119,3 +119,36 @@ Pestaña **Piloto automático** del Armador. Recorre las materias del plan de **
   «Cuadernillos (N para revisar)».
 - Pruebas: AR-08 (horario) y E2E completo (fila, pasos, completar ×2, tope diario, reuso en otra
   escuela, mover y saltear).
+
+## Temario del DCP (implementado, dic 2026)
+
+Pedido por Walter: «que se extraigan los temas que tiene que dar cada materia según el DCP, y en base a eso se arme el
+cuadernillo», y «que antes de armar se revise el banco, las imágenes y capturas, lo que se haya sacado de los archivos».
+
+**Por qué.** Antes el Redactor recibía el texto crudo del DCP cortado en 14.000 caracteres (los últimos ejes de un DCP
+largo no llegaban), proponía el índice a ojo y recién el Controlador comparaba —sacando su propia lista cada vez, así que
+el porcentaje variaba entre corridas—. El material del banco y de la base se buscaba una sola vez con el nombre de la materia.
+
+**Cómo funciona ahora.**
+1. **Temario** (`models/DcpTemario.js`, `services/armador/temario.js`): uno por materia del plan (el DCP es provincial).
+   La IA lee el DCP **entero**, por partes de ~9.000 caracteres si es largo, y devuelve ejes y temas; se juntan los ejes
+   repetidos entre partes y se numeran (1, 1.1, 1.2…). Se guarda con el `hash` del texto del DCP y se reutiliza mientras
+   no cambie. Si alguien lo corrigió a mano (`editado`), nunca se pisa solo.
+2. **Redactor**: pasos «Temario del DCP» → «Leer los archivos de apoyo» → «Proponer el índice» (cada capítulo dice qué
+   códigos cubre; `TM.repartir` saca códigos inventados o repetidos y ubica los que quedaron sueltos en el capítulo de su
+   eje) → «Buscar material para cada capítulo» (imágenes y capturas del banco por `$text` con el título y los temas del
+   capítulo, sin repetir entre capítulos; fragmentos de la base de conocimiento de la escuela) → un paso por capítulo, que
+   recibe SUS temas con código y SU material → cierre. El cuadernillo guarda `temario: { hash, firma, mapa }`.
+3. **Controlador**: mide contra el temario guardado, un ítem por código (lo que la IA no nombra cuenta como «falta»);
+   guarda `controlDcp.temarioFirma`. Sin DCP en PDF, sigue como antes.
+4. **Completar**: los ítems que faltan van con su código.
+5. **Diseños curriculares → Temarios por materia** (centroIA.js): lista de las materias de la escuela con su estado
+   (Sin sacar, Listo, Corregido a mano, El DCP cambió, Falta el DCP en PDF), «Sacar los que faltan» y por materia
+   «Sacar temario» / «Volver a sacar» / «Ver y corregir». El editor agrupa por eje (renombrar, quitar, agregar temas y
+   ejes), muestra la cobertura del último control del cuadernillo de la escuela si se hizo con esta misma versión del
+   temario (`firma`), y al guardar renumera. Sacar un temario es un trabajo (`parametros.accion = 'temario'`) que puede
+   correr cualquier tarea Redactor o Controlador; se ve en la barra de estado y en Trabajos como «Temario del DCP».
+
+Endpoints: `GET /superadmin/armador/temarios?escuela=`, `GET|POST /superadmin/armador/temarios/:planMateria`,
+`POST /superadmin/armador/temarios-sacar` (`{escuela, tarea, planMateria | faltantes, forzar}`). Respaldo: `dcptemarios`.
+Pruebas: AR-13, AR-14 (unitarias); E2E con la IA de prueba (armar, reutilizar, controlar, vista y edición).

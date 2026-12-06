@@ -38,18 +38,9 @@ async function textoFuentes(ctx, maxChars = 40000) {
   return partes.map(p => `### ${p.nombre}\n${p.texto.slice(0, porUno)}`).join('\n\n').trim();
 }
 
-// Texto del DCP de una materia del plan: el PDF curricular de la escuela, desde su página hasta la siguiente.
-async function textoDcp(ctx, planMateria, school) {
-  const m = PLAN.MATERIAS[planMateria];
-  if (!m) return '';
-  const S2 = PLAN.SECTORES[m.sector];
-  const sig = S2.materias.map(x => x.pagina).filter(p => p > m.pagina).sort((a, b) => a - b)[0] || m.pagina + 3;
-  const docs = await ctx.modelos.DocumentoTexto.find({ school, origen: 'curricular' }).select('orientacion nombre url').lean();
-  const sin = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  const d = docs.find(x => sin(x.orientacion + ' ' + x.nombre).includes(S2.claveDcp));
-  if (!d) return '';
-  try { return await PDF.texto(rutaDe(d.url), m.pagina, Math.min(sig - 1, m.pagina + 5)); } catch (e) { return ''; }
-}
+// Texto del DCP de una materia del plan (vive en temario.js; acá con la firma de siempre).
+const TM = require('./temario');
+const textoDcp = (ctx, planMateria, school) => TM.textoDcp(ctx.modelos, planMateria, school);
 
 async function guardarImagen(ctx, buf, { tipo, titulo, descripcion, tags, fuente, pagina }) {
   const hash = crypto.createHash('sha1').update(buf).digest('hex');
@@ -167,53 +158,93 @@ async function cuadernillo(ctx) {
   const m = PLAN.MATERIAS[tr.destino.planMateria];
   if (!m) throw new Parar('Elegí la materia del plan.');
   const sector = PLAN.SECTORES[m.sector];
-  ctx.paso('Leer el DCP y los archivos');
-  const dcp = (await textoDcp(ctx, m.id, tr.destino.school)).slice(0, 14000);
-  let fuentes = await textoFuentes(ctx, 30000);
-  // Base de conocimiento de la escuela (libros asignados, cuadernillos de la biblioteca): lo más
-  // pertinente a la materia, con su fuente, como material de apoyo (specs/base-conocimiento.spec.md).
-  const deBase = await materialDeBase(tr.destino.school, `${m.nombre} ${P.ejes || ''}`, ctx.fetchImpl).catch(() => '');
-  if (deBase) fuentes = (fuentes ? fuentes + '\n\n' : '') + deBase;
-  const imgs = await ctx.modelos.BancoImagen.find({ $text: { $search: m.nombre + ' ' + sector.nombre } }).select('titulo tags').limit(25).lean().catch(() => []);
-  const listaImgs = imgs.map(i => `${i._id}: ${i.titulo} [${(i.tags || []).join(', ')}]`).join('\n');
+  // Temario del DCP: guardado una vez por materia (se saca acá si falta o si el DCP cambió). Con él, el
+  // índice reparte los temas entre capítulos y el control mide contra la misma lista.
+  ctx.agregarPasos(['Temario del DCP', 'Leer los archivos de apoyo', 'Proponer el índice', 'Buscar material para cada capítulo']);
+  ctx.paso('Temario del DCP');
+  const tem = await TM.obtener(ctx, m.id, tr.destino.school);
+  const listaTem = TM.temas(tem);
+  const dcp = tem ? '' : (await textoDcp(ctx, m.id, tr.destino.school)).slice(0, 14000);
+  ctx.paso('Leer los archivos de apoyo');
+  const fuentes = await textoFuentes(ctx, 30000);
   const paginas = Math.min(Math.max(Number(P.paginas) || 20, 8), 40), nCap = Math.max(3, Math.min(8, Math.round(paginas / 4)));
   const base = `Materia: ${m.nombre} (${sector.nombre}, ${m.anio}.° año, Educación Técnico Profesional de Mendoza).
 ${P.ejes ? `Ejes o temas a cubrir: ${P.ejes}\n` : ''}Enfoque: ${P.enfoque || 'equilibrado'} entre teoría y práctica. Páginas aproximadas: ${paginas}.
 ${P.observaciones ? `Observaciones: ${P.observaciones}\n` : ''}
-DCP de la materia (texto oficial):\n${dcp || '(no se encontró el DCP: guiate por el nombre de la materia y los archivos)'}
+${tem ? `Temario oficial del DCP (con códigos):\n${TM.texto(tem)}` : `DCP de la materia (texto oficial):\n${dcp || '(no se encontró el DCP: guiate por el nombre de la materia y los archivos)'}`}
 ${fuentes ? `\nArchivos de apoyo:\n${fuentes}` : ''}`;
   ctx.paso('Proponer el índice');
-  const ind = await ctx.ia([{ role: 'system', content: CONTRATO + ctx.extra }, { role: 'user', content: `${base}\n\nProponé el índice de un cuadernillo de ${nCap} capítulos. Devolvé {"titulo":"atractivo y corto","subtitulo":"...","capitulos":[{"titulo":"...","intro":"dos oraciones","temas":["..."]}],"dcp":["Eje: ..."]}.` }], { maxTokens: 2500 });
+  const ind = await ctx.ia([{ role: 'system', content: CONTRATO + ctx.extra }, { role: 'user', content: tem
+    ? `${base}\n\nProponé el índice de un cuadernillo de ${nCap} capítulos que cubra TODOS los temas del temario, en un orden que tenga sentido para enseñar. Cada capítulo dice qué códigos del temario cubre (cada código en un solo capítulo). Devolvé {"titulo":"atractivo y corto","subtitulo":"...","capitulos":[{"titulo":"...","intro":"dos oraciones","temas":["..."],"codigos":["1.1","1.2"]}]}.`
+    : `${base}\n\nProponé el índice de un cuadernillo de ${nCap} capítulos. Devolvé {"titulo":"atractivo y corto","subtitulo":"...","capitulos":[{"titulo":"...","intro":"dos oraciones","temas":["..."]}],"dcp":["Eje: ..."]}.` }], { maxTokens: 2500 });
   const caps = (Array.isArray(ind.capitulos) ? ind.capitulos : []).slice(0, 8);
   if (!caps.length) throw new Parar('La IA no propuso un índice.');
+  // Ningún tema del temario queda afuera: los que la IA no ubicó van al capítulo de su eje.
+  const { asign, sueltos } = tem ? TM.repartir(tem, caps) : { asign: caps.map(() => []), sueltos: [] };
+  const porCod = new Map(listaTem.map(x => [x.codigo, x]));
+
+  // Material de cada capítulo: imágenes y capturas del banco, y fragmentos de la base de conocimiento,
+  // buscados con el título y los temas de ESE capítulo (antes era una sola búsqueda para toda la materia).
+  ctx.paso('Buscar material para cada capítulo');
+  const material = [], usadas = new Set();
+  let nImg = 0, nCapt = 0, nFrag = 0;
+  for (let i = 0; i < caps.length; i++) {
+    const temasCap = asign[i].map(c => porCod.get(c).texto);
+    const consulta = t([caps[i].titulo, ...(caps[i].temas || []), ...temasCap].join(' '), 400);
+    const mat = await materialCapitulo(ctx, tr.destino.school, consulta, usadas);
+    nImg += mat.imagenes; nCapt += mat.capturas; nFrag += mat.fragmentos;
+    material.push(mat);
+  }
+  const pl = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+  const resumenMat = `${pl(nImg, 'imagen', 'imágenes')}, ${pl(nCapt, 'captura', 'capturas')} y ${pl(nFrag, 'fragmento', 'fragmentos')} de la base`;
+  const pasoMat = tr.pasos.find(x => x.texto === 'Buscar material para cada capítulo');
+  if (pasoMat) { pasoMat.texto = `Buscar material para cada capítulo: ${resumenMat}`; tr.markModified('pasos'); }
+  tr.resultado.material = material.map((x, i) => ({ capitulo: i + 1, imagenes: x.imagenes, capturas: x.capturas, fragmentos: x.fragmentos }));
+
   const pasosCap = caps.map((c, i) => `Capítulo ${i + 1} · ${t(c.titulo, 60)}`);
   ctx.agregarPasos([...pasosCap, 'Cierre: autoevaluación, glosario y mapa']);
   const capitulos = [];
   for (let i = 0; i < caps.length; i++) {
     ctx.check();
     ctx.paso(pasosCap[i]);
-    const r = await ctx.ia([{ role: 'system', content: CONTRATO + ctx.extra }, { role: 'user', content: `${base}\n\nÍndice: ${caps.map((c, k) => `${k + 1}. ${c.titulo}`).join(' / ')}.\n${listaImgs ? `Imágenes del banco que podés usar (ID: título [etiquetas]):\n${listaImgs}\n` : ''}\nEscribí el capítulo ${i + 1}: «${caps[i].titulo}» (temas: ${(caps[i].temas || []).join(', ')}), unas ${Math.round(paginas / caps.length)} páginas. Devolvé {"bloques":[...]}.` }]);
+    const temasCap = asign[i].map(c => `${c} ${porCod.get(c).texto}`);
+    const r = await ctx.ia([{ role: 'system', content: CONTRATO + ctx.extra }, { role: 'user', content: `${base}\n\nÍndice: ${caps.map((c, k) => `${k + 1}. ${c.titulo}`).join(' / ')}.
+${temasCap.length ? `Temas del DCP que TIENE que cubrir este capítulo (todos, con ejemplos y actividad):\n${temasCap.map(x => '- ' + x).join('\n')}\n` : ''}${material[i].lista ? `Imágenes y capturas del banco que vienen al caso (ID: título [etiquetas]) — usá las que correspondan con {tipo:"imagen", banco:"ID"}:\n${material[i].lista}\n` : ''}${material[i].texto ? `\nMaterial de la base de conocimiento de la escuela para este capítulo (usalo como fuente, sin copiar textual):\n${material[i].texto}\n` : ''}
+Escribí el capítulo ${i + 1}: «${caps[i].titulo}» (temas: ${(caps[i].temas || []).join(', ')}), unas ${Math.round(paginas / caps.length)} páginas. Devolvé {"bloques":[...]}.` }]);
     const bloques = (Array.isArray(r.bloques) ? r.bloques : []).map(b => (b && b.tipo === 'imagen' && b.banco ? { ...b, banco: String(b.banco) } : b));
     capitulos.push({ titulo: caps[i].titulo, intro: caps[i].intro || '', bloques: await conImagenesDelBanco(ctx, bloques) });
     ctx.avance(Math.round((i + 1) / (caps.length + 1) * 90));
   }
   ctx.paso('Cierre: autoevaluación, glosario y mapa');
   const ci = await ctx.ia([{ role: 'system', content: CONTRATO + ctx.extra }, { role: 'user', content: `Cuadernillo «${ind.titulo}» de ${m.nombre}. Capítulos: ${caps.map(c => c.titulo).join(' / ')}.\nDevolvé {"autoevaluacion":["Puedo ..." (6 a 8)],"glosario":[["término","definición"] (10 a 14)],"mapa":{"centro":"...","ramas":[{"nombre":"...","hijos":["...","...","..."]}] (4 ramas)}}.` }], { maxTokens: 2500 });
+  if (tem) ind.dcp = tem.ejes.map(e => `Eje ${e.codigo}: ${e.nombre}`);
   const piezas = S.normalizar({ materia: m.nombre, curso: `${m.anio}.° año`, sector: sector.nombre, titulo: ind.titulo, subtitulo: ind.subtitulo, dcp: ind.dcp,
     portada: { ilustracion: P.portada || '' }, capitulos, cierre: ci });
   const c = await ctx.modelos.Cuadernillo.create({ school: tr.destino.school, course: null, owner: null, estado: 'revision', materiaClave: m.nombre, planMateria: m.id,
-    titulo: piezas.titulo, plantilla: ['revista', 'simple', 'tecnica'].includes(P.plantilla) ? P.plantilla : 'revista', piezas, importadoPor: tr.lanzadoPor });
+    titulo: piezas.titulo, plantilla: ['revista', 'simple', 'tecnica'].includes(P.plantilla) ? P.plantilla : 'revista', piezas, importadoPor: tr.lanzadoPor,
+    temario: tem ? { hash: tem.hash, firma: TM.firma(tem), mapa: asign } : null });
   await V.registrar(c, { user: tr.lanzadoPor, origen: 'armador', resumen: `Armado por el Armador IA (${piezas.capitulos.length} capítulos)` });
   tr.resultado.cuadernillo = c._id;
-  tr.resultado.texto = `Borrador «${piezas.titulo}»: ${piezas.capitulos.length} capítulos. Revisalo y pasalo a la biblioteca.`;
+  tr.resultado.texto = `Borrador «${piezas.titulo}»: ${piezas.capitulos.length} capítulos${tem ? `, con los ${listaTem.length} temas del DCP repartidos${sueltos.length ? ` (${sueltos.length === 1 ? '1 lo ubicó' : sueltos.length + ' los ubicó'} el sistema)` : ''}` : ''}; usó ${resumenMat}. Revisalo y pasalo a la biblioteca.`;
 }
 
-async function materialDeBase(school, consulta, fetchImpl) {
-  if (!school) return '';
-  const BB = require('../base/buscar');
-  const r = await BB.buscar({ q: consulta.slice(0, 200), school, user: school, filtro: 'escuela', limite: 8, fetchImpl });
-  const piezas = r.filter(f => f.origen !== 'cuadernillo').map(f => `### ${f.nombre}${f.pagina ? `, p. ${f.pagina}` : ''}\n${f.texto.slice(0, 2500)}`);
-  return piezas.length ? `Material de la base de conocimiento de la escuela:\n${piezas.join('\n\n')}`.slice(0, 16000) : '';
+// Material para un capítulo: imágenes y capturas del banco que coinciden con sus temas (sin repetir las
+// de capítulos anteriores) y fragmentos de la base de conocimiento de la escuela (specs/base-conocimiento).
+async function materialCapitulo(ctx, school, consulta, usadas) {
+  const out = { lista: '', texto: '', imagenes: 0, capturas: 0, fragmentos: 0 };
+  const imgs = await ctx.modelos.BancoImagen.find({ $text: { $search: consulta }, _id: { $nin: [...usadas] } }, { score: { $meta: 'textScore' } })
+    .select('titulo tags tipo').sort({ score: { $meta: 'textScore' } }).limit(8).lean().catch(() => []);
+  imgs.forEach(i => { usadas.add(i._id); if (i.tipo === 'captura') out.capturas++; else out.imagenes++; });
+  out.lista = imgs.map(i => `${i._id}: ${i.tipo === 'captura' ? '[captura] ' : ''}${i.titulo} [${(i.tags || []).join(', ')}]`).join('\n');
+  if (school) {
+    try {
+      const BB = require('../base/buscar');
+      const r = (await BB.buscar({ q: consulta.slice(0, 200), school, user: school, filtro: 'escuela', limite: 5, fetchImpl: ctx.fetchImpl })).filter(f => f.origen !== 'cuadernillo');
+      out.fragmentos = r.length;
+      out.texto = r.map(f => `### ${f.nombre}${f.pagina ? `, p. ${f.pagina}` : ''}\n${f.texto.slice(0, 1500)}`).join('\n\n').slice(0, 7000);
+    } catch (e) { /* sin base: sigue sin fragmentos */ }
+  }
+  return out;
 }
 
 // {tipo:'imagen', banco:'<id>'} → bloque imagen con la URL del banco (si el id existe).
@@ -268,17 +299,35 @@ async function controlDcp(ctx) {
   const c = await ctx.modelos.Cuadernillo.findById(tr.destino.cuadernillo).lean();
   if (!c) throw new Parar('Elegí el cuadernillo.');
   const planMateria = c.planMateria || tr.destino.planMateria;
-  ctx.paso('Leer el DCP de la materia');
-  const dcp = await textoDcp(ctx, planMateria, c.school);
-  if (!dcp) throw new Parar('No se encontró el DCP de la materia (subilo en «Diseño curricular» y asigná la materia del plan al cuadernillo).');
+  ctx.agregarPasos(['Temario del DCP', 'Comparar con el cuadernillo']);
+  ctx.paso('Temario del DCP');
+  // Se mide contra el temario guardado (la misma lista siempre: el porcentaje es comparable entre
+  // corridas). Sin temario (no hay DCP en PDF), como antes: con el texto del DCP.
+  const tem = await TM.obtener(ctx, planMateria, c.school);
+  const dcp = tem ? '' : await textoDcp(ctx, planMateria, c.school);
+  if (!tem && !dcp) throw new Parar('No se encontró el DCP de la materia (subilo en «Diseño curricular» y asigná la materia del plan al cuadernillo).');
   ctx.paso('Comparar con el cuadernillo');
-  const resumen = c.piezas.capitulos.map((cap, i) => `Capítulo ${i + 1}: ${cap.titulo}. ${cap.bloques.map(b => [b.titulo, b.termino, b.texto, b.expresion].filter(Boolean).join(' ')).join(' ').slice(0, 1800)}`).join('\n');
-  const r = await ctx.ia([{ role: 'system', content: 'Sos un asesor pedagógico de escuelas técnicas de Mendoza. Respondé SOLO JSON.' + ctx.extra },
-    { role: 'user', content: `DCP de la materia:\n${dcp.slice(0, 12000)}\n\nCuadernillo «${c.titulo}»:\n${resumen}\n\nPara cada aprendizaje específico del DCP decí si el cuadernillo lo cubre. Devolvé {"items":[{"eje":"...","aprendizaje":"...","estado":"cubierto|parcial|falta","donde":"capítulo o explicación corta"}],"porcentaje":0-100,"sugerencias":["..."]}.` }], { maxTokens: 4000 });
-  const items = (Array.isArray(r.items) ? r.items : []).map(x => ({ eje: t(x.eje, 160), aprendizaje: t(x.aprendizaje, 300), estado: ['cubierto', 'parcial', 'falta'].includes(x.estado) ? x.estado : 'falta', donde: t(x.donde, 200) })).filter(x => x.aprendizaje).slice(0, 60);
+  const porCap = Math.max(1800, Math.floor(30000 / Math.max(1, c.piezas.capitulos.length)));
+  const resumen = c.piezas.capitulos.map((cap, i) => `Capítulo ${i + 1}: ${cap.titulo}. ${cap.bloques.map(b => [b.titulo, b.termino, b.texto, b.expresion, ...(Array.isArray(b.items) ? b.items.map(x => typeof x === 'string' ? x : [x.termino, x.texto].filter(Boolean).join(' ')) : [])].filter(Boolean).join(' ')).join(' ').slice(0, porCap)}`).join('\n');
+  let items;
+  if (tem) {
+    const lista = TM.temas(tem);
+    const mapa = c.temario && Array.isArray(c.temario.mapa) ? c.temario.mapa : null;
+    const plan = mapa ? `\nSegún el índice, cada capítulo debía cubrir: ${mapa.map((l, i) => `cap. ${i + 1}: ${l.join(', ') || '—'}`).join(' · ')}.` : '';
+    const r = await ctx.ia([{ role: 'system', content: 'Sos un asesor pedagógico de escuelas técnicas de Mendoza. Respondé SOLO JSON.' + ctx.extra },
+      { role: 'user', content: `Temario oficial del DCP (con códigos):\n${TM.texto(tem)}${plan}\n\nCuadernillo «${c.titulo}»:\n${resumen}\n\nPara CADA código del temario decí si el cuadernillo lo cubre (cubierto = se explica y se practica; parcial = se menciona o le falta práctica; falta = no está). Devolvé {"items":[{"codigo":"1.1","estado":"cubierto|parcial|falta","donde":"capítulo o explicación corta"}],"sugerencias":["..."]}.` }], { maxTokens: 6000 });
+    const resp = new Map((Array.isArray(r.items) ? r.items : []).map(x => [String(x && x.codigo).trim(), x]));
+    items = lista.map(x => { const y = resp.get(x.codigo) || {}; return { codigo: x.codigo, eje: t(x.eje, 160), aprendizaje: t(x.texto, 300), estado: ['cubierto', 'parcial', 'falta'].includes(y.estado) ? y.estado : 'falta', donde: t(y.donde, 200) }; });
+    r.items = items; var sugerencias = r.sugerencias;
+  } else {
+    const r = await ctx.ia([{ role: 'system', content: 'Sos un asesor pedagógico de escuelas técnicas de Mendoza. Respondé SOLO JSON.' + ctx.extra },
+      { role: 'user', content: `DCP de la materia:\n${dcp.slice(0, 12000)}\n\nCuadernillo «${c.titulo}»:\n${resumen}\n\nPara cada aprendizaje específico del DCP decí si el cuadernillo lo cubre. Devolvé {"items":[{"eje":"...","aprendizaje":"...","estado":"cubierto|parcial|falta","donde":"capítulo o explicación corta"}],"porcentaje":0-100,"sugerencias":["..."]}.` }], { maxTokens: 4000 });
+    items = (Array.isArray(r.items) ? r.items : []).map(x => ({ eje: t(x.eje, 160), aprendizaje: t(x.aprendizaje, 300), estado: ['cubierto', 'parcial', 'falta'].includes(x.estado) ? x.estado : 'falta', donde: t(x.donde, 200) })).filter(x => x.aprendizaje).slice(0, 60);
+    var sugerencias = r.sugerencias;
+  }
   if (!items.length) throw new Parar('La IA no devolvió el control.');
   const pct = Math.round(items.reduce((a, x) => a + (x.estado === 'cubierto' ? 1 : x.estado === 'parcial' ? 0.5 : 0), 0) / items.length * 100);
-  tr.resultado.informe = { items, porcentaje: pct, sugerencias: (Array.isArray(r.sugerencias) ? r.sugerencias : []).map(s => t(s, 300)).slice(0, 10) };
+  tr.resultado.informe = { items, porcentaje: pct, sugerencias: (Array.isArray(sugerencias) ? sugerencias : []).map(s => t(s, 300)).slice(0, 10), temarioFirma: tem ? TM.firma(tem) : null };
   await ctx.modelos.Cuadernillo.updateOne({ _id: c._id }, { $set: { controlDcp: { ...tr.resultado.informe, fecha: new Date() } } });
   tr.resultado.cuadernillo = c._id;
   tr.resultado.texto = `Cubre el ${pct} % de los aprendizajes del DCP.`;
@@ -289,7 +338,7 @@ async function completar(ctx) {
   const tr = ctx.trabajo;
   const c = await ctx.modelos.Cuadernillo.findById(tr.destino.cuadernillo);
   if (!c) throw new Parar('El cuadernillo ya no existe.');
-  const falta = ((c.controlDcp && c.controlDcp.items) || []).filter(x => x.estado !== 'cubierto').slice(0, 12);
+  const falta = ((c.controlDcp && c.controlDcp.items) || []).filter(x => x.estado !== 'cubierto').slice(0, 16);
   if (!falta.length) { tr.resultado.cuadernillo = c._id; tr.resultado.texto = 'No había nada para completar.'; return; }
   ctx.paso('Leer el cuadernillo y lo que falta');
   const C = JSON.parse(JSON.stringify(c.piezas));
@@ -297,7 +346,7 @@ async function completar(ctx) {
   const imgs = await ctx.modelos.BancoImagen.find({ $text: { $search: C.materia || c.titulo } }).select('titulo tags').limit(15).lean().catch(() => []);
   ctx.paso('Escribir lo que falta');
   const r = await ctx.ia([{ role: 'system', content: CONTRATO + ctx.extra }, { role: 'user', content: `Cuadernillo «${C.titulo}» de ${C.materia}. Índice: ${indice}.
-Estos aprendizajes del DCP no están (o están a medias):\n${falta.map(x => `- ${x.aprendizaje}${x.estado === 'parcial' ? ' (a medias' + (x.donde ? ': ' + x.donde : '') + ')' : ''}`).join('\n')}
+Estos aprendizajes del DCP no están (o están a medias):\n${falta.map(x => `- ${x.codigo ? x.codigo + ' ' : ''}${x.aprendizaje}${x.estado === 'parcial' ? ' (a medias' + (x.donde ? ': ' + x.donde : '') + ')' : ''}`).join('\n')}
 ${imgs.length ? `Imágenes del banco que podés usar (ID: título):\n${imgs.map(i => `${i._id}: ${i.titulo}`).join('\n')}\n` : ''}
 Para cada uno, escribí explicación, un ejemplo y una actividad, ubicándolos en el capítulo que corresponda (número del índice) o en uno nuevo si no encaja.
 Devolvé {"agregados":[{"capitulo":N o null,"tituloNuevo":"si capitulo es null","bloques":[...]}]}.` }]);
@@ -330,4 +379,16 @@ async function libre(ctx) {
   ctx.trabajo.resultado.texto = String(r).slice(0, 60000);
 }
 
-module.exports = { imagenes, capturas, cuadernillo, ejercicios, control_dcp: controlDcp, completar, libre, Parar, textoDcp, textoFuentes, conImagenesDelBanco };
+// ── Sacar el temario del DCP de una materia (Diseños curriculares → Temarios) ──────────────────
+async function temario(ctx) {
+  const tr = ctx.trabajo, pm = tr.destino.planMateria;
+  if (!PLAN.MATERIAS[pm]) throw new Parar('Elegí la materia del plan.');
+  ctx.agregarPasos(['Leer el DCP y sacar el temario']);
+  ctx.paso('Leer el DCP y sacar el temario');
+  if (!(await textoDcp(ctx, pm, tr.destino.school))) throw new Parar('No se encontró el DCP de la materia en PDF (subilo en «Diseños curriculares»).');
+  const tem = await TM.obtener(ctx, pm, tr.destino.school, { forzar: !!(tr.parametros && tr.parametros.forzar) });
+  const n = TM.temas(tem).length;
+  tr.resultado.texto = `Temario de ${PLAN.nombreConEspecialidad(pm)}: ${tem.ejes.length} ejes y ${n} temas.`;
+}
+
+module.exports = { temario, imagenes, capturas, cuadernillo, ejercicios, control_dcp: controlDcp, completar, libre, Parar, textoDcp, textoFuentes, conImagenesDelBanco };

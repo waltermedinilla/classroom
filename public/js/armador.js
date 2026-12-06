@@ -366,6 +366,8 @@
     var tb = el('tbody');
     D.trabajos.forEach(function (t) {
       var E = ESTADOS[t.estado] || ['?', ''], T = TIPOS[t.tarea.tipo] || TIPOS.libre;
+      var acc = t.parametros && t.parametros.accion;
+      if (acc === 'temario') T = { t: 'Temario del DCP' }; else if (acc === 'completar') T = { t: 'Completar lo que falta' };
       tb.appendChild(el('tr', { style: 'cursor:pointer', onclick: function () { detalle(t.id); } }, [
         el('td', { text: fecha(t.creado) }),
         el('td', {}, [el('b', { text: t.tarea.nombre }), el('div', { class: 'ar-meta' }, [chip(T.t), el('span', { text: t.tarea.modelo })])]),

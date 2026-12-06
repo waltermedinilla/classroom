@@ -21,6 +21,7 @@ const cuadernilloSchema = new Schema({
   plantilla: { type: String, enum: ['revista', 'simple', 'tecnica'], default: 'revista' },
   estado:    { type: String, enum: ['revision', 'biblioteca', 'borrador', 'publicado'], default: 'borrador' },   // revision: lo armó el Armador IA y falta revisarlo
   controlDcp: { type: Schema.Types.Mixed, default: null },   // último control contra el DCP (Armador IA)
+  temario:    { type: Schema.Types.Mixed, default: null },   // { hash, mapa: [[códigos del cap 1], …] } — qué temas del DCP cubre cada capítulo
   piezas:    { type: Schema.Types.Mixed, required: true },
   version:   { type: Number, default: 1 },
   activity:  { type: Schema.Types.ObjectId, ref: 'Activity', default: null },

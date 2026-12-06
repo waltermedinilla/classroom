@@ -18,7 +18,8 @@ const trabajoSchema = new Schema({
   costo:     { type: Number, default: 0 },
   resultado: { cuadernillo: { type: Schema.Types.ObjectId, ref: 'Cuadernillo', default: null },
                imagenes: [{ type: Schema.Types.ObjectId, ref: 'BancoImagen' }], texto: { type: String, default: '' },
-               informe: { type: Schema.Types.Mixed, default: null } },
+               informe: { type: Schema.Types.Mixed, default: null },
+               material: { type: Schema.Types.Mixed, default: null } },   // cuadernillo: qué material encontró por capítulo
   error:     { type: String, default: '' },
   respuestaFallida: { type: String, default: '' },   // lo que contestó la IA cuando no se pudo leer (para ver qué pasó)
   lanzadoPor: { type: Schema.Types.ObjectId, ref: 'User', default: null },

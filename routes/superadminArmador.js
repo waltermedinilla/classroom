@@ -15,6 +15,8 @@ const Tarea       = require('../models/ArmadorTarea');
 const Fuente      = require('../models/ArmadorFuente');
 const Trabajo     = require('../models/ArmadorTrabajo');
 const BancoImagen = require('../models/BancoImagen');
+const DcpTemario  = require('../models/DcpTemario');
+const DocumentoTexto = require('../models/DocumentoTexto');
 const { requireAuth }       = require('../middleware/auth');
 const { requireSuperAdmin } = require('../middleware/superadmin');
 const { logAudit }          = require('../middleware/audit');
@@ -25,6 +27,7 @@ const PDF  = require('../services/armador/pdf');
 const cola = require('../services/armador/cola');
 const PIL  = require('../services/armador/piloto');
 const PLAN = require('../config/dcpMaterias');
+const TM   = require('../services/armador/temario');
 const E    = require('../services/motor/extraer');
 
 const router = express.Router();
@@ -341,6 +344,116 @@ router.post('/trabajos/:id/cancelar', async (req, res) => {
     await Trabajo.updateOne({ _id: req.params.id, estado: 'cola' }, { $set: { estado: 'cancelado', fin: new Date() } });
     await Trabajo.updateOne({ _id: req.params.id, estado: 'corriendo' }, { $set: { cancelar: true } });
     res.json({ ok: true });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+
+// ── Temarios del DCP (Diseños curriculares → Temarios por materia) ────────────────────────────
+// Hash del texto del DCP por materia y escuela, para saber si un temario quedó viejo. Sacar el texto del
+// PDF lleva un rato: se guarda 10 minutos.
+const hashMemo = new Map();
+async function hashDcp(planMateria, school) {
+  const k = `${planMateria}|${school}`, h = hashMemo.get(k);
+  if (h && Date.now() - h.t < 10 * 60000) return h.v;
+  const tx = await TM.textoDcp({ DocumentoTexto }, planMateria, school);
+  const v = tx ? TM.hashDe(tx) : '';
+  hashMemo.set(k, { v, t: Date.now() });
+  return v;
+}
+const estadoTemario = (tem, hash) => (!hash ? (tem ? 'sinpdf' : 'sindcp') : !tem ? 'sin' : tem.editado ? (tem.hash === hash ? 'editado' : 'editadoviejo') : tem.hash === hash ? 'listo' : 'cambio');
+async function escuelaDe(req) {
+  const id = str(req.query.escuela || (req.body || {}).escuela);
+  return valido(id) ? School.findById(id).select('name modules.ideas.sectores').lean() : null;
+}
+const materiasDe = (esc) => ((esc && esc.modules && esc.modules.ideas && esc.modules.ideas.sectores) || []).filter(x => PLAN.SECTORES[x])
+  .flatMap(sec => PLAN.SECTORES[sec].materias.map(m => PLAN.MATERIAS[m.id] || m).filter(m => m && m.id));
+
+router.get('/temarios', async (req, res) => {
+  try {
+    const esc = await escuelaDe(req);
+    if (!esc) return res.json({ materias: [] });
+    const lista = materiasDe(esc);
+    const tems = new Map((await DcpTemario.find({ planMateria: { $in: lista.map(m => m.id) } }).select('planMateria hash editado ejes.temas.codigo ejes.codigo sacadoEl').lean()).map(x => [x.planMateria, x]));
+    const materias = [];
+    for (const m of lista) {
+      const tem = tems.get(m.id), hash = await hashDcp(m.id, esc._id);
+      materias.push({ planMateria: m.id, nombre: m.nombre, especialidad: (PLAN.SECTORES[m.sector] || {}).nombre || '', anio: m.anio,
+        estado: estadoTemario(tem, hash), ejes: tem ? tem.ejes.length : 0, temas: tem ? tem.ejes.reduce((a, e) => a + e.temas.length, 0) : 0, sacadoEl: tem && tem.sacadoEl });
+    }
+    const tareas = await Tarea.find({ activa: true, tipo: { $in: ['control_dcp', 'cuadernillo'] } }).select('nombre modelo tipo').lean();
+    const p = await PIL.piloto();
+    res.json({ materias, tareas: tareas.map(t => ({ id: String(t._id), nombre: t.nombre, modelo: t.modelo, tipo: t.tipo })), tareaSugerida: p.tareaControl ? String(p.tareaControl) : (tareas[0] ? String(tareas[0]._id) : '') });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+
+router.get('/temarios/:pm', async (req, res) => {
+  try {
+    const pm = str(req.params.pm), m = PLAN.MATERIAS[pm];
+    if (!m) return res.status(404).json({ error: 'No existe la materia' });
+    const esc = await escuelaDe(req);
+    const tem = await DcpTemario.findOne({ planMateria: pm }).lean();
+    const hash = esc ? await hashDcp(pm, esc._id) : '';
+    // Cobertura: el último control del cuadernillo de la biblioteca de esta escuela para la materia.
+    let cobertura = null;
+    if (esc) {
+      const c = await Cuadernillo.findOne({ school: esc._id, course: null, planMateria: pm, 'controlDcp.items': { $exists: true } }).sort({ updatedAt: -1 }).select('titulo controlDcp temario').lean();
+      if (c) {
+        const cap = new Map(); ((c.temario && c.temario.mapa) || []).forEach((l, i) => l.forEach(cod => cap.set(cod, i + 1)));
+        cobertura = { titulo: c.titulo, porcentaje: c.controlDcp.porcentaje, fecha: c.controlDcp.fecha, actual: !!(tem && c.controlDcp.temarioFirma && c.controlDcp.temarioFirma === TM.firma(tem)),
+          items: Object.fromEntries((c.controlDcp.items || []).filter(x => x.codigo).map(x => [x.codigo, { estado: x.estado, donde: x.donde, capitulo: cap.get(x.codigo) || null }])) };
+      }
+    }
+    res.json({ planMateria: pm, nombre: m.nombre, especialidad: (PLAN.SECTORES[m.sector] || {}).nombre || '', estado: estadoTemario(tem, hash),
+      temario: tem ? { ejes: tem.ejes, modelo: tem.modelo, sacadoEl: tem.sacadoEl, editado: tem.editado, editadoEl: tem.editadoEl, costo: tem.costo } : null, cobertura });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+
+// Guardar lo corregido a mano: se renumera (1, 1.1…) en el orden en que quedó y no se vuelve a sacar solo.
+router.post('/temarios/:pm', async (req, res) => {
+  try {
+    const pm = str(req.params.pm);
+    if (!PLAN.MATERIAS[pm]) return res.status(404).json({ error: 'No existe la materia' });
+    const ejes = (Array.isArray((req.body || {}).ejes) ? req.body.ejes : []).slice(0, 20).map((e, i) => ({
+      codigo: String(i + 1), nombre: str(e.nombre).replace(/\s+/g, ' ').trim().slice(0, 200),
+      temas: (Array.isArray(e.temas) ? e.temas : []).map(x => str(typeof x === 'string' ? x : x && x.texto).replace(/\s+/g, ' ').trim().slice(0, 400)).filter(Boolean).slice(0, 40),
+    })).filter(e => e.nombre && e.temas.length).map((e, i) => ({ codigo: String(i + 1), nombre: e.nombre, temas: e.temas.map((tx, j) => ({ codigo: `${i + 1}.${j + 1}`, texto: tx })) }));
+    if (!ejes.length) return res.status(400).json({ error: 'El temario necesita al menos un eje con un tema.' });
+    const esc = await escuelaDe(req);
+    const ya = await DcpTemario.findOne({ planMateria: pm }).select('hash').lean();
+    const hash = (ya && ya.hash) || (esc ? await hashDcp(pm, esc._id) : '');
+    await DcpTemario.updateOne({ planMateria: pm }, { $set: { ejes, hash, editado: true, editadoPor: res.locals.user._id, editadoEl: new Date() }, $setOnInsert: { sacadoEl: new Date(), modelo: 'a mano' } }, { upsert: true });
+    logAudit(req, 'armador.temario', [], { planMateria: pm, ejes: ejes.length, temas: ejes.reduce((a, e) => a + e.temas.length, 0) });
+    res.json({ ok: true });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo guardar' }); }
+});
+
+// Sacar (o volver a sacar) temarios con la IA: un trabajo por materia, con la tarea elegida.
+router.post('/temarios-sacar', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const esc = await escuelaDe(req);
+    if (!esc) return res.status(400).json({ error: 'Elegí la escuela (de su PDF sale el texto del DCP).' });
+    const t = valido(b.tarea) && await Tarea.findOne({ _id: b.tarea, activa: true, tipo: { $in: ['control_dcp', 'cuadernillo'] } }).lean();
+    if (!t) return res.status(400).json({ error: 'Elegí una tarea Redactor o Controlador activa: con su modelo se saca el temario.' });
+    const c = await Conexion.findById(t.conexion).lean();
+    if (!c || !c.claveCifrada) return res.status(400).json({ error: 'La conexión de esa tarea no tiene clave.' });
+    let lista;
+    if (b.faltantes) {
+      const ya = new Set((await DcpTemario.find({}).select('planMateria').lean()).map(x => x.planMateria));
+      lista = [];
+      for (const m of materiasDe(esc)) if (!ya.has(m.id) && await hashDcp(m.id, esc._id)) lista.push(m.id);
+    } else lista = PLAN.MATERIAS[str(b.planMateria)] ? [str(b.planMateria)] : [];
+    if (!lista.length) return res.status(400).json({ error: b.faltantes ? 'No falta sacar ninguno (o las materias que faltan no tienen el DCP en PDF).' : 'Elegí la materia.' });
+    const ocupadas = new Set((await Trabajo.find({ estado: { $in: ['cola', 'corriendo'] }, 'parametros.accion': 'temario' }).select('destino.planMateria').lean()).map(x => x.destino.planMateria));
+    let n = 0;
+    for (const pm of lista) {
+      if (ocupadas.has(pm)) continue;
+      await Trabajo.create({ tarea: t._id, tareaFoto: { nombre: t.nombre, tipo: t.tipo, modelo: t.modelo, conexion: c.nombre }, fuentes: [],
+        destino: { school: esc._id, planMateria: pm, cuadernillo: null }, parametros: { accion: 'temario', forzar: !!b.forzar }, lanzadoPor: res.locals.user._id });
+      n++;
+    }
+    logAudit(req, 'armador.temario.sacar', [], { materias: n, tarea: t.nombre });
+    cola.despertar();
+    res.json({ ok: true, lanzados: n });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
 });
 

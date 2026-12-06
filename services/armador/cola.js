@@ -10,6 +10,7 @@ const modelos = () => ({
   ArmadorConexion: require('../../models/ArmadorConexion'), ArmadorFuente: require('../../models/ArmadorFuente'),
   BancoImagen: require('../../models/BancoImagen'), Cuadernillo: require('../../models/Cuadernillo'),
   CuadernilloVersion: require('../../models/CuadernilloVersion'), DocumentoTexto: require('../../models/DocumentoTexto'),
+  DcpTemario: require('../../models/DcpTemario'),
 });
 
 class Tope extends Error {}
@@ -76,7 +77,9 @@ async function correr(trabajo, { fetchImpl } = {}) {
   const vig = setInterval(async () => { const x = await M.ArmadorTrabajo.findById(trabajo._id).select('cancelar').lean().catch(() => null); if (x && x.cancelar) trabajo._cancelar = true; }, 5000);
   try {
     // El piloto puede pedirle a la tarea Redactor otra acción (completar lo que falta).
-    const accion = trabajo.parametros && trabajo.parametros.accion === 'completar' ? 'completar' : tarea.tipo;
+    // y cualquier tarea Redactor o Controlador puede sacar el temario del DCP de una materia.
+    const pedida = trabajo.parametros && trabajo.parametros.accion;
+    const accion = pedida === 'completar' || pedida === 'temario' ? pedida : tarea.tipo;
     const fn = T[accion];
     if (!fn) throw new T.Parar('Tipo de tarea desconocido.');
     await fn(ctx);
