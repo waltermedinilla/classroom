@@ -135,6 +135,27 @@
     }
     esc.onchange = pintarSectores; pintarSectores();
     var red = select(tareas('cuadernillo'), P.tareaRedactor), ctl = select(tareas('control_dcp'), P.tareaControl);
+    // Si todavía no hay una tarea de ese tipo, la lista queda vacía y no se entiende qué elegir:
+    // se explica y se ofrece crearla ahí mismo (se elige sola al guardarla).
+    function faltaTarea(sel, tipo, nombre) {
+      var caja = el('div', { class: 'ar-ayuda pl-falta' });
+      function ver() {
+        caja.textContent = '';
+        if (sel.options.length > 1) { caja.hidden = true; return; }
+        caja.hidden = false;
+        caja.appendChild(el('span', { text: 'Todavía no hay ninguna tarea «' + TIPOS[tipo].t + '». ' }));
+        caja.appendChild(btn('Crear «' + nombre + '»', 'add', function () {
+          editarTarea({ tipo: tipo, nombre: nombre, conexion: D.conexiones[0] && D.conexiones[0].id, temperatura: tipo === 'cuadernillo' ? 0.6 : 0.2, maxTokens: tipo === 'cuadernillo' ? 12000 : 6000, topeUsd: 2, activa: true, precioEntrada: 0, precioSalida: 0 }, function () {
+            var lista = tareas(tipo); sel.textContent = '';
+            lista.forEach(function (o) { sel.appendChild(el('option', { value: o[0], text: o[1] })); });
+            if (lista.length > 1) sel.value = lista[lista.length - 1][0];
+            ver(); toast('Listo: elegida. Tocá «Guardar ajustes del piloto».');
+          });
+        }, 'peq'));
+      }
+      ver();
+      return caja;
+    }
     var pag = el('input', { class: 'ar-in', type: 'number', min: 8, max: 40, value: P.paginas }), pla = select([['revista', 'Revista'], ['simple', 'Simple'], ['tecnica', 'Técnico']], P.plantilla);
     var hd = select(Array.from({ length: 24 }, function (_, h) { return [h, (h < 10 ? '0' : '') + h + ':00']; }), P.horaDesde), hh = select(Array.from({ length: 24 }, function (_, h) { return [h, (h < 10 ? '0' : '') + h + ':00']; }), P.horaHasta);
     var dias = el('div', { class: 'ar-meta' });
@@ -145,7 +166,7 @@
     var der = el('div', { class: 'ar-form' }, [
       el('div', { class: 'ar-card' }, [el('h4', { text: 'Qué materias' }), campo('Escuela (una por vez)', esc), campo('Sectores', secs), el('div', { class: 'fila' }, [campo('Páginas', pag), campo('Diseño', pla)]),
         el('label', { class: 'chk' }, [reu, 'Si otra escuela ya lo tiene, copiarlo (sin gasto)'])]),
-      el('div', { class: 'ar-card' }, [el('h4', { text: 'Con qué tareas' }), campo('Redactor (Armar cuadernillo)', red), campo('Controlador (Control contra el DCP)', ctl),
+      el('div', { class: 'ar-card' }, [el('h4', { text: 'Con qué tareas' }), campo('Redactor (Armar cuadernillo)', red), faltaTarea(red, 'cuadernillo', 'Redactor'), campo('Controlador (Control contra el DCP)', ctl), faltaTarea(ctl, 'control_dcp', 'Controlador'),
         el('div', { class: 'fila' }, [campo('Cobertura mínima del DCP (%)', cob), campo('Vueltas para completar', vue)])]),
       el('div', { class: 'ar-card' }, [el('h4', { text: 'Cuándo y cuánto' }), el('div', { class: 'fila' }, [campo('Desde', hd), campo('Hasta', hh)]),
         el('small', { class: 'ar-ayuda', text: 'Hora de Mendoza. Igual desde y hasta = todo el día. Con DeepSeek, evitá de 22 a 1 y de 3 a 7 (cobra doble).' }), campo('Días', dias),
@@ -211,7 +232,7 @@
     p.appendChild(g);
   }
 
-  function editarTarea(t) {
+  function editarTarea(t, alGuardar) {
     if (!D.conexiones.length) { if (!irA('conexiones')) pintar(); return toast('Primero cargá una conexión.'); }
     t = t || { tipo: 'imagenes', conexion: D.conexiones[0].id, temperatura: 0.4, maxTokens: 6000, topeUsd: 1, activa: true, precioEntrada: 0, precioSalida: 0 };
     var tipo = t.tipo, f = el('div', { class: 'ar-form' });
@@ -261,7 +282,7 @@
       try {
         await api('/superadmin/armador/tareas', { id: t.id, nombre: nombre.value, tipo: tipo, conexion: con.value, modelo: modMano.value.trim() || mod.value, prompt: prompt.value,
           temperatura: temp.value, maxTokens: mt.value, precioEntrada: pe.value, precioSalida: ps.value, topeUsd: tope.value, activa: activa.checked });
-        cerrar(); toast('Tarea guardada.'); cargar();
+        cerrar(); toast('Tarea guardada.'); cargar().then(function () { if (alGuardar) alGuardar(); });
       } catch (e) { err.textContent = e.message; }
     }, 'pri')]);
   }
