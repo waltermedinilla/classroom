@@ -72,3 +72,19 @@
 .ci .ar-tabla .ar-acc { flex-wrap:nowrap; justify-content:flex-end; } .ci .ar-card .ar-acc { padding-top:4px; } .ci .ar-btn.on { background:#fef7e0; border-color:#f6d77a; color:#8a5300; }
 .ci .ar-tabla td:last-child { white-space:nowrap; }
 .ci .ar-meta a { color:#1a73e8; }
+
+/* Barra de estado (arriba de todas las secciones) */
+.ci-barra { display:flex; align-items:center; gap:12px; border:1px solid var(--border); border-radius:12px; padding:10px 14px; margin-bottom:14px; background:var(--surface); }
+.ci-barra > .material-symbols-outlined { font-size:22px; flex:0 0 22px; width:22px; overflow:hidden; }
+.ci-barra-t { flex:1; min-width:0; } .ci-barra-t b { font-weight:500; display:block; }
+.ci-barra-d { font-size:13px; margin-top:2px; overflow-wrap:anywhere; }
+.ci-barra .ar-prog { margin-top:6px; }
+.ci-barra-acc { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+.ci-barra.trab { background:#e8f0fe; border-color:#c6dafc; color:#174ea6; }
+.ci-barra.trab > .material-symbols-outlined { animation:ciGira 1.4s linear infinite; }
+.ci-barra.err { background:#fce8e6; border-color:#f5c2bd; color:#a50e0e; }
+.ci-barra.esp { background:#fef7e0; border-color:#f6d77a; color:#7a4a00; }
+.ci-barra.nada { color:var(--text-secondary); }
+@keyframes ciGira { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ci-barra.trab > .material-symbols-outlined { animation:none; } }
+@media (max-width:700px) { .ci-barra { flex-wrap:wrap; } .ci-barra-acc { width:100%; justify-content:flex-start; } }

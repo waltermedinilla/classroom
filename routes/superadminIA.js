@@ -102,6 +102,34 @@ router.get('/', async (req, res) => {
 });
 
 // Hoy: indicadores, lo que hay para hacer, el piloto y el gasto del mes por concepto.
+// Barra de estado de todas las secciones (centroIA.js la consulta cada pocos segundos): qué está
+// corriendo, si el último trabajo falló, y si el piloto está esperando y por qué.
+router.get('/estado', async (req, res) => {
+  try {
+    const sel = 'tareaFoto destino parametros estado pasos avance costo error inicio fin createdAt piloto';
+    const [corriendo, enCola, ultimo, p] = await Promise.all([
+      ArmadorTrabajo.findOne({ estado: 'corriendo' }).select(sel).sort({ inicio: 1 }).lean(),
+      ArmadorTrabajo.countDocuments({ estado: 'cola' }),
+      ArmadorTrabajo.findOne({ estado: { $in: ['listo', 'error', 'cancelado'] } }).select(sel).sort({ fin: -1, updatedAt: -1 }).lean(),
+      PIL.piloto(),
+    ]);
+    const vista = (t) => t && {
+      id: String(t._id), estado: t.estado, tarea: (t.tareaFoto || {}).nombre || '', modelo: (t.tareaFoto || {}).modelo || '', tipo: (t.tareaFoto || {}).tipo || '',
+      materia: t.destino && t.destino.planMateria ? PLAN.nombreConEspecialidad(t.destino.planMateria) : '',
+      accion: t.parametros && t.parametros.accion === 'completar' ? 'completar' : '',
+      pasos: (t.pasos || []).length, hechos: (t.pasos || []).filter(x => x.estado === 'hecho').length,
+      paso: ((t.pasos || []).find(x => x.estado === 'actual' || x.estado === 'error') || {}).texto || '',
+      avance: t.avance || 0, costo: t.costo || 0, error: t.error || '', inicio: t.inicio, fin: t.fin, piloto: !!t.piloto,
+    };
+    res.json({
+      corriendo: vista(corriendo), enCola, ultimo: vista(ultimo),
+      piloto: { encendido: !!p.encendido, configurado: !!(p.school && p.tareaRedactor && p.tareaControl), estadoTexto: p.estadoTexto || '',
+        pausadoHasta: p.pausadoHasta, horaDesde: p.horaDesde, horaHasta: p.horaHasta, enHorario: PIL.enHorario(p, new Date()),
+        fila: (p.cola || []).filter(x => x.estado === 'fila').length },
+    });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+
 router.get('/hoy', async (req, res) => {
   try {
     const { items, piloto, conexiones } = await paraHacer();

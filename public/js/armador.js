@@ -394,7 +394,7 @@
     if (d.imagenes.length) { var g = el('div', { class: 'ar-banco' }); d.imagenes.forEach(function (i) { g.appendChild(tarjetaImagen(i)); }); c.appendChild(g); }
     var pie = [];
     if (t.resultado.cuadernillo) pie.push(el('a', { class: 'ar-btn pri', href: '/cuadernillos/' + t.resultado.cuadernillo, target: '_blank' }, [ic('edit'), 'Abrir el cuadernillo']));
-    if (t.estado === 'cola' || t.estado === 'corriendo') pie.push(btn('Cancelar trabajo', 'stop_circle', async function () { await api('/superadmin/armador/trabajos/' + id + '/cancelar', {}); cerrar(); toast('Se pidió cancelar.'); cargar(); }, 'rojo'));
+    if (t.estado === 'cola' || t.estado === 'corriendo') pie.push(btn('Cancelar trabajo', 'stop_circle', async function () { await api('/superadmin/armador/trabajos/' + id + '/cancelar', {}); if (window.ciBarra) window.ciBarra(); cerrar(); toast('Se pidió cancelar.'); cargar(); }, 'rojo'));
     pie.push(btn('Cerrar', null, cerrar));
     dialogo(t.tarea.nombre, c, pie);
   }

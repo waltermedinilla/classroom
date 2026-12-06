@@ -197,6 +197,81 @@
     try { await cargar(); } catch (e) { box.textContent = e.message; }
   }
 
+  // ── Barra de estado (todas las secciones) ─────────────────────────────────────────────────
+  // Responde «¿está trabajando, se frenó o falló?» sin tener que ir a Trabajos. Cada 4 s mientras
+  // hay algo corriendo; cada 10 s si no. El error se puede ocultar (se recuerda en este navegador).
+  var OCULTO = 'ciBarraOculto';
+  function leerOculto() { try { return localStorage.getItem(OCULTO) || ''; } catch (e) { return ''; } }
+  function guardarOculto(id) { try { localStorage.setItem(OCULTO, id); } catch (e) { /* sin almacenamiento */ } }
+  function hace(f) {
+    if (!f) return '';
+    var m = Math.round((Date.now() - new Date(f)) / 60000);
+    return m < 1 ? 'recién' : m < 60 ? 'hace ' + m + ' min' : m < 1440 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' días';
+  }
+  var usd2 = function (n) { return 'US$ ' + (Number(n) || 0).toFixed(2).replace('.', ','); };
+  var irSec = function (s) { return function () { location.href = '/superadmin/ia?s=' + s; }; };
+  function boton(texto, fn) { return el('button', { type: 'button', class: 'ar-btn peq', onclick: fn, text: texto }); }
+  function insignia(s, texto, rojo) {
+    var a = document.querySelector('.ci-nav a[data-s="' + s + '"]'); if (!a) return;
+    var b = a.querySelector('.ci-b.vivo');
+    if (!texto) { if (b) b.remove(); return; }
+    if (!b) { b = el('span', { class: 'ci-b vivo' }); a.appendChild(b); }
+    b.className = 'ci-b vivo' + (rojo ? ' r' : ''); b.textContent = texto;
+  }
+  var barraT = null;
+  async function barra() {
+    var caja = $('ciBarra'); if (!caja) return;
+    clearTimeout(barraT);
+    var d; try { d = await api('/superadmin/ia/estado'); } catch (e) { barraT = setTimeout(barra, 30000); return; }
+    var c = d.corriendo, u = d.ultimo, P = d.piloto, tipo, icono, titulo, detalle, acciones = [], progreso = null;
+    var queHace = function (t) { return (t.accion === 'completar' ? 'completa' : t.tipo === 'control_dcp' ? 'controla' : 'arma') + (t.materia ? ' «' + t.materia + '»' : ''); };
+    if (c) {
+      tipo = 'trab'; icono = 'progress_activity';
+      titulo = 'Trabajando: ' + c.tarea + ' ' + queHace(c) + (c.piloto ? ' (piloto)' : '');
+      detalle = 'Paso ' + Math.min(c.pasos, c.hechos + 1) + ' de ' + c.pasos + (c.paso ? ' · ' + c.paso : '') + ' · empezó ' + hace(c.inicio) + ' · ' + usd2(c.costo) + (d.enCola ? ' · y ' + d.enCola + ' más en espera' : '');
+      progreso = c.avance;
+      acciones.push(boton('Ver', irSec('trabajos')));
+      var can = boton('Cancelar', async function () { if (!can.dataset.ok) { can.dataset.ok = 1; can.textContent = '¿Seguro?'; return; } try { await api('/superadmin/armador/trabajos/' + c.id + '/cancelar', {}); barra(); } catch (e) { can.textContent = e.message; } });
+      acciones.push(can);
+    } else if (u && u.estado === 'error' && leerOculto() !== u.id && Date.now() - new Date(u.fin || 0) < 2 * 86400000) {
+      tipo = 'err'; icono = 'error';
+      titulo = 'Falló: ' + u.tarea + ' ' + queHace(u) + ' · ' + u.modelo + ' · ' + hace(u.fin);
+      detalle = u.error;
+      acciones.push(boton('Ver qué pasó', irSec(u.piloto ? 'piloto' : 'trabajos')));
+      acciones.push(boton('Ocultar', function () { guardarOculto(u.id); barra(); }));
+    } else if (P.encendido) {
+      var pausado = P.pausadoHasta && new Date(P.pausadoHasta) > new Date();
+      tipo = 'esp'; icono = 'schedule';
+      titulo = pausado ? 'Piloto encendido, en pausa hasta ' + Fecha.diaMesHora(P.pausadoHasta)
+        : !P.enHorario ? 'Piloto encendido, esperando su horario (' + String(P.horaDesde).padStart(2, '0') + ':00 a ' + String(P.horaHasta).padStart(2, '0') + ':00)'
+        : 'Piloto encendido';
+      // estadoTexto lo escribe el piloto en cada vuelta: si está en horario dice por qué no arranca
+      // (máximo del día, tope, faltan tareas); «Trabajando…/Armando…» de una vuelta anterior no sirve acá.
+      var motivo = P.enHorario && !pausado && !/^(Trabajando|Armando|Esperando su horario)/.test(P.estadoTexto) ? P.estadoTexto : '';
+      detalle = (motivo ? motivo + ' ' : '') + (P.fila ? 'Quedan ' + P.fila + ' en la fila.' : 'No quedan materias en la fila.');
+      if (P.enHorario && !pausado) {
+        if (P.fila && !motivo) { tipo = 'trab'; icono = 'hourglass_top'; titulo = 'Piloto encendido: arranca la próxima materia en unos segundos'; }
+        else titulo = 'Piloto encendido, en espera';
+      }
+      acciones.push(boton('Ajustar', irSec('piloto')));
+    } else {
+      tipo = 'nada'; icono = 'check_circle';
+      titulo = 'Nada en marcha. Piloto apagado.' + (u ? ' Último trabajo: ' + ({ listo: 'listo', error: 'con error', cancelado: 'cancelado' }[u.estado] || u.estado) + ' ' + hace(u.fin) + '.' : '');
+      detalle = '';
+      acciones.push(boton(P.configurado ? 'Encender piloto' : 'Configurar piloto', P.configurado ? async function () { try { await api('/superadmin/armador/piloto', { encendido: true }); barra(); } catch (e) { alertaBarra(e.message); } } : irSec('piloto')));
+    }
+    caja.hidden = false; caja.className = 'ci-barra ' + tipo; caja.textContent = '';
+    var cuerpo = el('div', { class: 'ci-barra-t' }, [el('b', { text: titulo }), detalle ? el('div', { class: 'ci-barra-d', text: detalle }) : null,
+      progreso != null ? el('div', { class: 'ar-prog' }, [el('i', { style: 'width:' + Math.max(3, progreso) + '%' })]) : null]);
+    caja.appendChild(ic(icono)); caja.appendChild(cuerpo); caja.appendChild(el('div', { class: 'ci-barra-acc' }, acciones));
+    insignia('trabajos', c ? String(1 + d.enCola) : (tipo === 'err' ? '!' : ''), tipo === 'err');
+    barraT = setTimeout(barra, c || tipo === 'trab' ? 4000 : 10000);
+  }
+  function alertaBarra(m) { var caja = $('ciBarra'); if (caja) caja.appendChild(el('div', { class: 'ci-barra-d', text: m })); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) barra(); });
+  window.ciBarra = barra;   // armador.js la llama al lanzar o cancelar un trabajo, para no esperar al próximo turno
+  barra();
+
   if ($('ciHoy')) hoy($('ciHoy'));
   if ($('ciMaterias')) materias($('ciMaterias'));
 })();

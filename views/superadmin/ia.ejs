@@ -33,6 +33,8 @@
         <% }) %>
       </nav>
       <section>
+        <%# Barra de estado: qué está trabajando la IA, si algo falló o por qué espera el piloto (centroIA.js). %>
+        <div id="ciBarra" class="ci-barra" hidden aria-live="polite"></div>
         <div class="ci-cab"><h1><%= titulo %></h1>
           <% if (conEscuela && escuelas.length) { %><form method="get" class="ci-sel"><input type="hidden" name="s" value="<%= seccion %>">Escuela
             <select name="escuela" class="ia-in" onchange="this.form.submit()"><% escuelas.forEach(e => { %><option value="<%= e._id %>" <%= escuela && String(e._id) === String(escuela._id) ? 'selected' : '' %>><%= e.name %></option><% }) %></select></form><% } %>
