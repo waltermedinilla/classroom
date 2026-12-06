@@ -163,3 +163,23 @@ y **vuelve solo a la cola una vez** (`reintentos`); si se corta de nuevo, queda 
 queda cancelado, y «Cancelar» sobre uno huérfano lo cancela al instante (antes el pedido no lo leía nadie y quedaba
 «trabajando» hasta una hora). La barra de estado muestra «Trabajando en N cosas a
 la vez» y la lista de los demás.
+
+## Libros: ficha, repetidos y lo que se hizo (implementado, dic 2026)
+
+Pedido por Walter: «que figure si se hizo una extracción de imágenes o temas, que se identifique si el libro ya es
+repetido, que identifique de qué se trata para etiquetarlo, y presentame mejor los archivos cuando vaya a hacer una tarea».
+
+- **Al subir**: nombre limpio (`FU.limpiarNombre` saca la extensión y los «(z-library.sk, 1lib.sk…)»; el original queda en
+  `archivo`), `hash` sha1 del contenido —un archivo idéntico no se guarda: responde «ya estaba: …»— y aviso de «parece el
+  mismo libro que…» (`parecidoA`, por palabras del título y páginas parecidas).
+- **Ficha** (`ficha`): un trabajo `accion: 'ficha'` con la tarea Controladora del piloto (o la primera de texto activa)
+  lee las primeras 12 páginas y los datos del PDF y guarda título, autor, de qué trata, etiquetas y especialidades del plan.
+  Con el título real se vuelve a buscar el parecido. «Etiquetar los que faltan» pone al día los que se subieron antes
+  (calcula el hash, marca repetidos exactos y lanza las fichas).
+- **Lo que se hizo** (`FU.usoDe`): imágenes y capturas guardadas en el banco y qué páginas se procesaron (de los trabajos
+  terminados), en la base de cuántas escuelas está y en cuántos cuadernillos se usó como apoyo.
+- **Libros y archivos**: una tarjeta por archivo con todo lo anterior.
+- **Al lanzar una tarea**: tarjetas con buscador; cada una dice qué páginas ya se procesaron con ese tipo de tarea, ofrece
+  «Seguir desde la N» (y «Todo») y abajo resume cuántos archivos y páginas se eligieron.
+
+Pruebas: AR-16; E2E con la IA de prueba (subida, repetido, ficha, tarjeta, selector).

@@ -426,4 +426,37 @@ async function temario(ctx) {
   tr.resultado.texto = `Temario de ${PLAN.nombreConEspecialidad(pm)}: ${tem.ejes.length} ejes y ${n} temas.`;
 }
 
-module.exports = { temario, imagenes, capturas, cuadernillo, ejercicios, control_dcp: controlDcp, completar, libre, Parar, textoDcp, textoFuentes, conImagenesDelBanco };
+// ── Ficha de un libro (Libros y archivos): de qué trata, etiquetas y especialidades ─────────────
+async function ficha(ctx) {
+  // Si falla, la ficha queda con error (y no «Etiquetando…» para siempre).
+  try { await fichaCuerpo(ctx); }
+  catch (e) { if (ctx.fuentes[0]) await require('../../models/ArmadorFuente').updateOne({ _id: ctx.fuentes[0].doc._id }, { $set: { 'ficha.estado': 'error', 'ficha.error': t(e.message, 200) } }).catch(() => {}); throw e; }
+}
+async function fichaCuerpo(ctx) {
+  const FU = require('./fuentes');
+  const f = ctx.fuentes[0];
+  if (!f) throw new Parar('El archivo ya no existe.');
+  const Fuente = require('../../models/ArmadorFuente');
+  ctx.agregarPasos(['Leer el comienzo del libro', 'Armar la ficha']);
+  ctx.paso('Leer el comienzo del libro');
+  let tx = '', meta = { titulo: '', autor: '' };
+  try {
+    if (f.doc.tipo === 'pdf') { tx = await PDF.texto(rutaDe(f.doc.url), 1, Math.min(f.doc.paginas || 12, 12)); meta = await PDF.info(rutaDe(f.doc.url)); }
+    else tx = await textoFuentes(ctx, 12000);
+  } catch (e) { tx = ''; }
+  ctx.paso('Armar la ficha');
+  const r = await ctx.ia([{ role: 'system', content: FU.SISTEMA }, { role: 'user', content: `Archivo: «${f.doc.nombre}»${f.doc.paginas ? ` (${f.doc.paginas} páginas)` : ''}.${meta.titulo ? `\nTítulo en los datos del PDF: ${meta.titulo}` : ''}${meta.autor ? `\nAutor en los datos del PDF: ${meta.autor}` : ''}
+${tx.trim() ? `\nComienzo del libro:\n${tx.slice(0, 12000)}` : '\n(No tiene texto: es un escaneo. Guiate por el nombre del archivo y decilo en el resumen.)'}` }], { maxTokens: 1500 });
+  const datos = { estado: 'lista', titulo: t(r.titulo, 200) || FU.limpiarNombre(f.doc.nombre), autor: t(r.autor, 200), resumen: t(r.resumen, 400),
+    etiquetas: (Array.isArray(r.etiquetas) ? r.etiquetas : []).map(x => t(x, 40).toLowerCase()).filter(Boolean).slice(0, 8),
+    sectores: (Array.isArray(r.sectores) ? r.sectores : []).map(String).filter(x => PLAN.SECTORES[x]).slice(0, 6), error: '', fecha: new Date() };
+  await Fuente.updateOne({ _id: f.doc._id }, { $set: { ficha: datos } });
+  // Con el título real a mano se busca otra vez si es el mismo libro que otro archivo.
+  const yo = await Fuente.findById(f.doc._id).lean();
+  const otros = await Fuente.find({ _id: { $ne: yo._id } }).select('nombre paginas ficha.titulo createdAt').lean();
+  const igual = otros.filter(o => FU.parecido(yo, o)).sort((a, b) => a.createdAt - b.createdAt)[0];
+  await Fuente.updateOne({ _id: yo._id }, { $set: { parecidoA: igual ? igual._id : null } });
+  ctx.trabajo.resultado.texto = `Ficha de «${datos.titulo}»: ${datos.etiquetas.join(', ') || 'sin etiquetas'}${igual ? `. Parece el mismo libro que «${(igual.ficha && igual.ficha.titulo) || igual.nombre}»` : ''}.`;
+}
+
+module.exports = { ficha, temario, imagenes, capturas, cuadernillo, ejercicios, control_dcp: controlDcp, completar, libre, Parar, textoDcp, textoFuentes, conImagenesDelBanco };

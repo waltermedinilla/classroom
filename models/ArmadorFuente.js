@@ -13,6 +13,21 @@ const fuenteSchema = new Schema({
   subidoPor: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   // Base de conocimiento (specs/base-conocimiento.spec.md): escuelas a cuya base se suma este libro.
   escuelas: [{ type: Schema.Types.ObjectId, ref: 'School' }],
+  archivo: { type: String, default: '' },          // nombre original del archivo, tal como se subió
+  hash:    { type: String, default: '' },          // sha1 del contenido: un archivo idéntico no se guarda dos veces
+  // Ficha que arma la IA leyendo las primeras páginas (acción 'ficha'): de qué trata y para qué sirve.
+  ficha: {
+    estado:    { type: String, enum: ['', 'pendiente', 'lista', 'error'], default: '' },
+    titulo:    { type: String, default: '' },
+    autor:     { type: String, default: '' },
+    resumen:   { type: String, default: '' },
+    etiquetas: { type: [String], default: [] },
+    sectores:  { type: [String], default: [] },     // especialidades del plan donde sirve (claves de config/dcpMaterias)
+    error:     { type: String, default: '' },
+    fecha:     { type: Date, default: null },
+  },
+  parecidoA: { type: Schema.Types.ObjectId, ref: 'ArmadorFuente', default: null },   // «parece el mismo libro que…»
 }, { timestamps: true });
+fuenteSchema.index({ hash: 1 });
 
 module.exports = mongoose.model('ArmadorFuente', fuenteSchema);

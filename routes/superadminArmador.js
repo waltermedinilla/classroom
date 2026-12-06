@@ -28,6 +28,7 @@ const cola = require('../services/armador/cola');
 const PIL  = require('../services/armador/piloto');
 const PLAN = require('../config/dcpMaterias');
 const TM   = require('../services/armador/temario');
+const FU   = require('../services/armador/fuentes');
 const E    = require('../services/motor/extraer');
 
 const router = express.Router();
@@ -50,6 +51,18 @@ const trabajoVista = (t) => ({ id: String(t._id), tarea: t.tareaFoto, estado: t.
 // La pantalla vive en el Centro de IA; el navegador conserva el #pestaña y el Centro lo traduce.
 router.get('/', (req, res) => res.redirect('/superadmin/ia?viejo=armador'));
 
+// Un archivo de trabajo para la pantalla, con su ficha, si está repetido y lo que ya se hizo con él.
+function fuenteVista(f, uso, porId) {
+  const u = uso.get(String(f._id)) || {};
+  const igual = f.parecidoA && porId.get(String(f.parecidoA));
+  const fi = f.ficha || {};
+  return { id: String(f._id), nombre: f.nombre, archivo: f.archivo || f.nombre, tipo: f.tipo, paginas: f.paginas, bytes: f.bytes, notas: f.notas, creado: f.createdAt,
+    ficha: { estado: fi.estado || '', titulo: fi.titulo || '', autor: fi.autor || '', resumen: fi.resumen || '', etiquetas: fi.etiquetas || [], error: fi.error || '',
+      sectores: (fi.sectores || []).map(k => ({ id: k, nombre: (PLAN.SECTORES[k] || {}).nombre || k })) },
+    parecido: igual ? { id: String(igual._id), nombre: (igual.ficha && igual.ficha.titulo) || igual.nombre, exacto: !!(f.hash && f.hash === igual.hash) } : null,
+    uso: { imagenes: u.imagenes || 0, capturas: u.capturas || 0, rangosImagenes: u.rangosImagenes || [], rangosCapturas: u.rangosCapturas || [], cuadernillos: u.cuadernillos || 0, escuelas: (f.escuelas || []).length } };
+}
+
 // Todo lo que necesita la pantalla.
 router.get('/datos', async (req, res) => {
   try {
@@ -58,12 +71,14 @@ router.get('/datos', async (req, res) => {
       Trabajo.find().sort({ createdAt: -1 }).limit(40).lean(), BancoImagen.countDocuments(), School.find().select('name modules.ideas.sectores').sort({ name: 1 }).lean(),
       Cuadernillo.find({ course: null }).select('titulo estado planMateria school updatedAt controlDcp.porcentaje').sort({ updatedAt: -1 }).limit(100).lean(), PDF.herramientas(),
     ]);
+    const uso = await FU.usoDe(fuentes, { Trabajo, BancoImagen });
+    const porId = new Map(fuentes.map(f => [String(f._id), f]));
     const mes = new Date(); mes.setDate(1); mes.setHours(0, 0, 0, 0);
     const gastoMes = (await Trabajo.aggregate([{ $match: { createdAt: { $gte: mes } } }, { $group: { _id: null, c: { $sum: '$costo' } } }]))[0];
     res.json({
       proveedores: CL.PROVEEDORES, tipos: Tarea.TIPOS, conexiones: conexiones.map(conexionVista),
       tareas: tareas.map(t => ({ ...t, id: String(t._id), conexion: String(t.conexion) })),
-      fuentes: fuentes.map(f => ({ id: String(f._id), nombre: f.nombre, tipo: f.tipo, paginas: f.paginas, bytes: f.bytes, notas: f.notas, creado: f.createdAt })),
+      fuentes: fuentes.map(f => fuenteVista(f, uso, porId)),
       trabajos: trabajos.map(trabajoVista), banco: nBanco, gastoMes: gastoMes ? Math.round(gastoMes.c * 100) / 100 : 0,
       escuelas: escuelas.map(e => ({ id: String(e._id), nombre: e.name, sectores: (e.modules && e.modules.ideas && e.modules.ideas.sectores) || [] })),
       plan: Object.entries(PLAN.SECTORES).map(([id, s]) => ({ id, nombre: s.nombre, materias: s.materias.map(m => ({ id: m.id, nombre: m.nombre, anio: m.anio })) })),
@@ -255,20 +270,68 @@ const subida = multer({
   limits: { fileSize: 200 * 1024 * 1024, files: 10 },
   fileFilter: (req, file, cb) => cb(null, !!E.tipoDe(file.originalname, file.mimetype)),
 });
+// La ficha de un libro la arma una tarea de texto: la Controladora del piloto o, si no hay, la primera
+// tarea activa que no sea de imágenes (con su conexión cargada).
+async function tareaParaFicha() {
+  const p = await PIL.piloto();
+  const ids = [p.tareaControl, p.tareaRedactor].filter(Boolean);
+  const cand = [...(ids.length ? await Tarea.find({ _id: { $in: ids }, activa: true }).lean() : []), ...await Tarea.find({ activa: true, tipo: { $nin: ['imagenes', 'capturas'] } }).sort({ createdAt: 1 }).lean()];
+  for (const t of cand) { const c = await Conexion.findById(t.conexion).lean(); if (c && c.claveCifrada) return { t, c }; }
+  return null;
+}
+async function lanzarFicha(fuentes, user) {
+  const tc = await tareaParaFicha();
+  if (!tc) return 0;
+  for (const f of fuentes) {
+    await Trabajo.create({ tarea: tc.t._id, tareaFoto: { nombre: tc.t.nombre, tipo: tc.t.tipo, modelo: tc.t.modelo, conexion: tc.c.nombre },
+      fuentes: [{ fuente: f._id, nombre: f.nombre, desde: 1, hasta: Math.min(f.paginas || 1, 12) }], destino: {}, parametros: { accion: 'ficha' }, lanzadoPor: user });
+    await Fuente.updateOne({ _id: f._id }, { $set: { 'ficha.estado': 'pendiente' } });
+  }
+  cola.despertar();
+  return fuentes.length;
+}
+
 router.post('/fuentes', subida.array('archivos', 10), async (req, res) => {
   try {
     if (!req.files || !req.files.length) return res.status(400).json({ error: 'Elegí archivos PDF, Word, imágenes o texto (hasta 200 MB cada uno).' });
-    const creadas = [];
+    const creadas = [], repetidas = [];
     for (const f of req.files) {
+      const archivo = Buffer.from(f.originalname, 'latin1').toString('utf8').slice(0, 200);
+      // Un archivo idéntico (mismo contenido) no se guarda dos veces.
+      const hash = await FU.hashArchivo(f.path).catch(() => '');
+      const ya = hash && await Fuente.findOne({ hash }).select('nombre ficha.titulo').lean();
+      if (ya) { fs.rm(f.path, () => {}); repetidas.push((ya.ficha && ya.ficha.titulo) || ya.nombre); continue; }
       const tipo = E.tipoDe(f.originalname, f.mimetype);
       let paginas = 0;
       if (tipo === 'pdf') paginas = await PDF.paginas(f.path).catch(() => 0);
-      const nombre = Buffer.from(f.originalname, 'latin1').toString('utf8').slice(0, 160);
-      creadas.push(await Fuente.create({ nombre, url: `archivos/armador/fuentes/${f.filename}`, mime: f.mimetype, tipo, paginas, bytes: f.size, subidoPor: res.locals.user._id }));
+      const nueva = await Fuente.create({ nombre: FU.limpiarNombre(archivo), archivo, hash, url: `archivos/armador/fuentes/${f.filename}`, mime: f.mimetype, tipo, paginas, bytes: f.size, subidoPor: res.locals.user._id });
+      // Mismo libro en otro archivo (otra edición o escaneo): se avisa, no se frena.
+      const otros = await Fuente.find({ _id: { $ne: nueva._id } }).select('nombre paginas ficha.titulo createdAt').lean();
+      const igual = otros.filter(o => FU.parecido(nueva, o)).sort((a, b) => a.createdAt - b.createdAt)[0];
+      if (igual) await Fuente.updateOne({ _id: nueva._id }, { $set: { parecidoA: igual._id } });
+      creadas.push(nueva);
     }
-    logAudit(req, 'armador.fuentes', [], { n: creadas.length });
-    res.json({ ok: true, n: creadas.length });
+    const fichas = creadas.length ? await lanzarFicha(creadas, res.locals.user._id) : 0;
+    logAudit(req, 'armador.fuentes', [], { n: creadas.length, repetidas: repetidas.length });
+    res.json({ ok: true, n: creadas.length, repetidas, fichas });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudieron subir' }); }
+});
+// Para los que se subieron antes: calcula el contenido (repetidos exactos) y manda a armar las fichas que faltan.
+router.post('/fuentes/etiquetar', async (req, res) => {
+  try {
+    const todas = await Fuente.find().sort({ createdAt: 1 });
+    const vistos = new Map();
+    let repetidos = 0;
+    for (const f of todas) {
+      if (!f.hash) { f.hash = await FU.hashArchivo(path.join(RAIZ, f.url)).catch(() => ''); if (!f.archivo) f.archivo = f.nombre; f.nombre = FU.limpiarNombre(f.nombre); await f.save(); }
+      if (f.hash && vistos.has(f.hash)) { repetidos++; if (String(f.parecidoA || '') !== String(vistos.get(f.hash))) { f.parecidoA = vistos.get(f.hash); await f.save(); } }
+      else if (f.hash) vistos.set(f.hash, f._id);
+    }
+    const faltan = todas.filter(f => !f.ficha || !['lista', 'pendiente'].includes(f.ficha.estado));
+    const n = await lanzarFicha(faltan, res.locals.user._id);
+    if (faltan.length && !n) return res.status(400).json({ error: 'Para armar las fichas hace falta una tarea de texto activa (por ejemplo el Redactor o el Controlador).' });
+    res.json({ ok: true, fichas: n, repetidos });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
 });
 router.post('/fuentes/:id/borrar', async (req, res) => {
   try {

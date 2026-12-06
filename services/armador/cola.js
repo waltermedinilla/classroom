@@ -84,7 +84,7 @@ async function correr(trabajo, { fetchImpl } = {}) {
     // El piloto puede pedirle a la tarea Redactor otra acción (completar lo que falta).
     // y cualquier tarea Redactor o Controlador puede sacar el temario del DCP de una materia.
     const pedida = trabajo.parametros && trabajo.parametros.accion;
-    const accion = pedida === 'completar' || pedida === 'temario' ? pedida : tarea.tipo;
+    const accion = ['completar', 'temario', 'ficha'].includes(pedida) ? pedida : tarea.tipo;
     const fn = T[accion];
     if (!fn) throw new T.Parar('Tipo de tarea desconocido.');
     await fn(ctx);

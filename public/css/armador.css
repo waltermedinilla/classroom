@@ -79,3 +79,27 @@ textarea.ar-in { min-height:110px; resize:vertical; } .ar-ayuda { font-size:12px
 .pl-falta { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:-4px 0 6px; }
 .ar-crudo { margin-top:6px; font-size:12.5px; } .ar-crudo summary { cursor:pointer; color:var(--primary); } .ar-crudo pre { white-space:pre-wrap; word-break:break-word; max-height:320px; overflow:auto; background:var(--surface-2, #f8f9fa); border:1px solid var(--border); border-radius:8px; padding:8px; font-size:12px; }
 .ar-reintentar { margin-top:10px; padding-top:10px; border-top:1px solid var(--border); }
+
+/* Selector de archivos al lanzar una tarea */
+.ar-fsel { display:grid; gap:8px; }
+.ar-fsel-lista { display:grid; gap:8px; max-height:360px; overflow:auto; padding:2px; }
+.ar-fsel-card { display:flex; gap:10px; align-items:flex-start; border:1px solid var(--border); border-radius:10px; padding:10px 12px; cursor:pointer; background:var(--surface); }
+.ar-fsel-card.on { border-color:#1a73e8; box-shadow:0 0 0 1px #1a73e8 inset; }
+.ar-fsel-card[hidden] { display:none; }
+.ar-fsel-card > input[type=checkbox] { margin-top:3px; width:16px; height:16px; flex:0 0 16px; }
+.ar-fsel-cuerpo { flex:1; min-width:0; display:grid; gap:4px; } .ar-fsel-cuerpo b { margin-right:6px; overflow-wrap:anywhere; }
+.ar-fsel-tags { display:flex; gap:4px; flex-wrap:wrap; }
+.ar-fsel-rango { display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:13px; margin-top:2px; } .ar-fsel-rango .ar-in { width:76px; padding:5px 8px; }
+
+/* Libros y archivos: una tarjeta por archivo con su ficha y lo que ya se hizo */
+.ar-libros { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:0 16px; }
+.ar-libro { display:flex; gap:12px; padding:14px 0; border-bottom:1px solid var(--border); } .ar-libro:last-child { border-bottom:0; }
+.ar-libro > .material-symbols-outlined { font-size:24px; color:var(--text-secondary); width:24px; overflow:hidden; flex:0 0 24px; }
+.ar-libro-c { flex:1; min-width:0; display:grid; gap:5px; } .ar-libro-c b { font-weight:600; overflow-wrap:anywhere; }
+.ar-libro-r { font-size:13.5px; color:var(--text-secondary); }
+.ar-libro-t { display:flex; gap:5px; flex-wrap:wrap; } .ar-libro-t .ar-chip { display:inline-flex; align-items:center; gap:3px; } .ar-libro-t .material-symbols-outlined { font-size:14px; }
+.ar-libro-a { display:flex; flex-direction:column; gap:8px; align-items:flex-end; flex:0 0 auto; }
+.ar-aviso { display:flex; gap:10px; align-items:center; flex-wrap:wrap; background:#fef7e0; border:1px solid #f6d77a; color:#7a4a00; border-radius:10px; padding:8px 12px; margin:8px 0; font-size:13.5px; }
+@media (max-width:640px) { .ar-libro { flex-wrap:wrap; } .ar-libro-a { flex-direction:row; width:100%; justify-content:space-between; } }
+.ar-form label.ar-fsel-card { flex-direction:row; gap:10px; font-size:13.5px; color:var(--text); }
+.ar-fsel-cuerpo b { font-weight:600; color:var(--text); }

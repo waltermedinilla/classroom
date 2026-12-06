@@ -295,15 +295,47 @@
     var T = TIPOS[t.tipo], f = el('div', { class: 'ar-form' }), sel = {};
     f.appendChild(el('div', { class: 'ar-meta' }, [chip(T.t, 'az'), chip(t.modelo), el('span', { text: 'Tope: ' + usd(t.topeUsd) })]));
     if (T.fuentes || t.tipo === 'cuadernillo') {
-      var caja = el('div', { class: 'ar-fuentes-sel' });
+      // Selector de archivos: tarjetas con buscador; cada una dice qué páginas ya se procesaron con este
+      // tipo de tarea y ofrece «Seguir desde…», para no pagar dos veces por las mismas páginas.
+      var caja = el('div', { class: 'ar-fsel' }), lista = el('div', { class: 'ar-fsel-lista' }), resumen = el('div', { class: 'ar-ayuda' });
       var aptas = D.fuentes.filter(function (x) { return !T.vision || x.tipo === 'pdf' || (t.tipo === 'imagenes' && x.tipo === 'imagen'); });
-      if (!aptas.length) caja.appendChild(el('div', { class: 'ar-ayuda', text: 'No hay archivos subidos' + (T.vision ? ' en PDF' : '') + '. Subilos en «Archivos de trabajo».' }));
+      if (!aptas.length) caja.appendChild(el('div', { class: 'ar-ayuda', text: 'No hay archivos subidos' + (T.vision ? ' en PDF' : '') + '. Subilos en «Libros y archivos».' }));
+      var buscarF = el('input', { class: 'ar-in', type: 'search', placeholder: 'Buscar por título, autor o etiqueta', 'aria-label': 'Buscar archivos' });
+      if (aptas.length > 4) caja.appendChild(buscarF);
+      caja.appendChild(lista);
+      var sinA = function (x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
+      function contar() {
+        var n = 0, pags = 0;
+        Object.keys(sel).forEach(function (k) { var s2 = sel[k]; s2.card.classList.toggle('on', s2.chk.checked); if (s2.chk.checked) { n++; pags += Math.max(0, (+s2.h.value || 0) - (+s2.d.value || 0) + 1); } });
+        resumen.textContent = n ? n + (n === 1 ? ' archivo' : ' archivos') + (pags ? ' · ' + pags + ' páginas elegidas' : '') + (T.vision ? '. Cada página se manda como imagen y cuesta.' : '.') : (t.tipo === 'cuadernillo' ? 'Opcional: elegí libros o apuntes para que el Redactor los use de fuente.' : 'Elegí al menos un archivo.');
+      }
       aptas.forEach(function (x) {
-        var chk = el('input', { type: 'checkbox' }), d = el('input', { class: 'ar-in', type: 'number', min: 1, max: x.paginas || 1, value: 1 }), h = el('input', { class: 'ar-in', type: 'number', min: 1, max: x.paginas || 1, value: x.paginas || 1 });
-        sel[x.id] = { chk: chk, d: d, h: h };
-        caja.appendChild(el('label', { class: 'f' }, [chk, el('span', { text: x.nombre }), x.paginas ? el('small', { text: 'págs.' }) : null, x.paginas ? d : null, x.paginas ? el('small', { text: 'a' }) : null, x.paginas ? h : null]));
+        var fi = x.ficha || {}, u = x.uso || {};
+        var rangos = t.tipo === 'imagenes' ? u.rangosImagenes : t.tipo === 'capturas' ? u.rangosCapturas : [];
+        var hecho = (rangos || []).map(function (r) { return r[0] === r[1] ? r[0] : r[0] + '–' + r[1]; }).join(', ');
+        var ultima = (rangos || []).reduce(function (a, r) { return Math.max(a, r[1]); }, 0);
+        var chk = el('input', { type: 'checkbox', 'aria-label': 'Usar ' + (fi.titulo || x.nombre) });
+        var d = el('input', { class: 'ar-in', type: 'number', min: 1, max: x.paginas || 1, value: ultima && ultima < x.paginas ? ultima + 1 : 1, 'aria-label': 'Desde la página' });
+        var h = el('input', { class: 'ar-in', type: 'number', min: 1, max: x.paginas || 1, value: x.paginas ? (T.vision ? Math.min(x.paginas, (+d.value) + 119) : x.paginas) : 1, 'aria-label': 'Hasta la página' });
+        var nota = T.vision
+          ? (hecho ? 'Ya se ' + (t.tipo === 'imagenes' ? 'sacaron ' + u.imagenes + ' imágenes' : 'guardaron ' + u.capturas + ' capturas') + ' de las págs. ' + hecho + '.' : 'Todavía no se sacó nada de este archivo.')
+          : (fi.resumen || '');
+        var rango = x.paginas ? el('div', { class: 'ar-fsel-rango' }, ['Páginas', d, 'a', h,
+          ultima && ultima < x.paginas ? el('button', { type: 'button', class: 'ar-btn peq', text: 'Seguir desde la ' + (ultima + 1), onclick: function () { d.value = ultima + 1; h.value = Math.min(x.paginas, ultima + 120); chk.checked = true; contar(); } }) : null,
+          el('button', { type: 'button', class: 'ar-btn peq', text: 'Todo', onclick: function () { d.value = 1; h.value = x.paginas; chk.checked = true; contar(); } })]) : null;
+        var card = el('label', { class: 'ar-fsel-card' }, [chk, el('div', { class: 'ar-fsel-cuerpo' }, [
+          el('div', {}, [el('b', { text: fi.titulo || x.nombre }), el('span', { class: 'ar-meta', text: [fi.autor, x.paginas ? x.paginas + ' págs.' : '', x.tipo.toUpperCase()].filter(Boolean).join(' · ') })]),
+          nota ? el('div', { class: 'ar-ayuda', text: nota }) : null,
+          (fi.etiquetas || []).length ? el('div', { class: 'ar-fsel-tags' }, fi.etiquetas.slice(0, 5).map(function (e2) { return el('span', { class: 'ar-chip', text: e2 }); })) : null,
+          rango])]);
+        [d, h].forEach(function (i2) { i2.addEventListener('input', function () { chk.checked = true; contar(); }); });
+        chk.addEventListener('change', contar);
+        sel[x.id] = { chk: chk, d: d, h: h, card: card, texto: sinA([fi.titulo, x.nombre, fi.autor].concat(fi.etiquetas || []).join(' ')) };
+        lista.appendChild(card);
       });
-      f.appendChild(campo(t.tipo === 'cuadernillo' ? 'Archivos de apoyo (opcional)' : 'Archivos', caja, T.vision ? 'Conviene elegir un rango de páginas: cada página se manda como imagen y cuesta.' : ''));
+      buscarF.addEventListener('input', function () { var q = sinA(buscarF.value.trim()); Object.keys(sel).forEach(function (k) { sel[k].card.hidden = !!q && sel[k].texto.indexOf(q) < 0 && !sel[k].chk.checked; }); });
+      caja.appendChild(resumen); contar();
+      f.appendChild(campo(t.tipo === 'cuadernillo' ? 'Archivos de apoyo (opcional)' : 'Archivos', caja, ''));
     }
     var P = {}, escuela, materia, cuad;
     if (t.tipo === 'cuadernillo') {
@@ -428,7 +460,14 @@
       if (!files.length) return;
       var fd = new FormData(); Array.prototype.forEach.call(files, function (f) { fd.append('archivos', f); });
       drop.lastChild.textContent = 'Subiendo ' + files.length + ' archivo(s)…';
-      try { var r = await api('/superadmin/armador/fuentes', fd, true); toast(r.n + ' archivo(s) subidos.'); cargar(); } catch (e) { drop.lastChild.textContent = e.message; }
+      try {
+        var r = await api('/superadmin/armador/fuentes', fd, true);
+        var partes = [];
+        if (r.n) partes.push(r.n === 1 ? '1 archivo subido' : r.n + ' archivos subidos');
+        if (r.repetidas && r.repetidas.length) partes.push('ya estaba' + (r.repetidas.length > 1 ? 'n' : '') + ': ' + r.repetidas.join(', '));
+        if (r.n && !r.fichas) partes.push('para que la IA arme la ficha, creá una tarea de texto (por ejemplo el Redactor)');
+        toast(partes.join(' · ') + '.'); drop.lastChild.textContent = 'Arrastrá acá libros, apuntes o exámenes (PDF, Word, imágenes, texto) o tocá para elegir. Hasta 200 MB cada uno.'; cargar();
+      } catch (e) { drop.lastChild.textContent = e.message; }
     }
     drop.onclick = function () { inp.click(); }; inp.onchange = function () { subir(inp.files); };
     drop.ondragover = function (ev) { ev.preventDefault(); drop.classList.add('sobre'); }; drop.ondragleave = function () { drop.classList.remove('sobre'); };
@@ -436,12 +475,35 @@
     p.appendChild(drop); p.appendChild(inp);
     p.appendChild(el('p', { class: 'ar-ayuda', text: 'Estos archivos quedan guardados fuera de la parte pública del servidor: no se pueden bajar por un enlace y no se comparten con las escuelas.' }));
     if (!D.fuentes.length) return;
-    var tb = el('tbody');
+    // Los que se subieron antes de las fichas (o cuya ficha falló): un botón para ponerlos al día.
+    var faltan = D.fuentes.filter(function (f) { return !f.ficha || ['lista', 'pendiente'].indexOf(f.ficha.estado) < 0; }).length;
+    if (faltan) p.appendChild(el('div', { class: 'ar-aviso' }, [el('span', { text: faltan === 1 ? '1 archivo no tiene ficha todavía.' : faltan + ' archivos no tienen ficha todavía.' }),
+      btn('Etiquetar los que faltan', 'sell', async function (ev) { var b2 = ev.currentTarget; b2.disabled = true; try { var r = await api('/superadmin/armador/fuentes/etiquetar', {}); toast((r.fichas === 1 ? 'Armando 1 ficha' : 'Armando ' + r.fichas + ' fichas') + (r.repetidos ? ' · ' + r.repetidos + ' repetido(s) exacto(s)' : '') + '.'); if (window.ciBarra) window.ciBarra(); cargar(); } catch (e) { toast(e.message); b2.disabled = false; } }, 'peq')]));
+    var lst = el('div', { class: 'ar-libros' });
+    var rg = function (rs) { return (rs || []).map(function (r) { return r[0] === r[1] ? r[0] : r[0] + '–' + r[1]; }).join(', '); };
     D.fuentes.forEach(function (f) {
-      tb.appendChild(el('tr', {}, [el('td', {}, [el('b', { text: f.nombre })]), el('td', {}, [chip(f.tipo.toUpperCase())]), el('td', { text: f.paginas ? f.paginas + ' págs.' : '—' }), el('td', { text: peso(f.bytes) }), el('td', { text: fecha(f.creado) }),
-        el('td', {}, [btn('Borrar', 'delete', async function (ev) { var b = ev.currentTarget; if (!b.dataset.ok) { b.dataset.ok = 1; b.lastChild.textContent = '¿Seguro?'; return; } await api('/superadmin/armador/fuentes/' + f.id + '/borrar', {}); cargar(); }, 'peq rojo')])]));
+      var fi = f.ficha || {}, u = f.uso || {};
+      var hecho = [];
+      if (u.imagenes || (u.rangosImagenes || []).length) hecho.push(el('span', { class: 'ar-chip ok' }, [ic('photo'), ' ' + u.imagenes + (u.imagenes === 1 ? ' imagen' : ' imágenes') + ((u.rangosImagenes || []).length ? ' · págs. ' + rg(u.rangosImagenes) : '')]));
+      if (u.capturas || (u.rangosCapturas || []).length) hecho.push(el('span', { class: 'ar-chip ok' }, [ic('screenshot_region'), ' ' + u.capturas + (u.capturas === 1 ? ' captura' : ' capturas') + ((u.rangosCapturas || []).length ? ' · págs. ' + rg(u.rangosCapturas) : '')]));
+      if (u.escuelas) hecho.push(el('span', { class: 'ar-chip' }, [ic('travel_explore'), ' En la base de ' + u.escuelas + (u.escuelas === 1 ? ' escuela' : ' escuelas')]));
+      if (u.cuadernillos) hecho.push(el('span', { class: 'ar-chip' }, ['Usado en ' + u.cuadernillos + (u.cuadernillos === 1 ? ' cuadernillo' : ' cuadernillos')]));
+      var estadoFicha = fi.estado === 'pendiente' ? el('span', { class: 'ar-chip' }, ['Etiquetando…']) : fi.estado === 'error' ? el('span', { class: 'ar-chip no', title: fi.error || '' }, ['La ficha falló']) : null;
+      lst.appendChild(el('div', { class: 'ar-libro' }, [
+        ic(f.tipo === 'pdf' ? 'menu_book' : f.tipo === 'imagen' ? 'image' : 'description'),
+        el('div', { class: 'ar-libro-c' }, [
+          el('div', {}, [el('b', { text: fi.titulo || f.nombre }), el('div', { class: 'ar-meta', text: [fi.autor, f.paginas ? f.paginas + ' págs.' : f.tipo.toUpperCase(), f.bytes ? peso(f.bytes) : ''].filter(Boolean).join(' · ') })]),
+          fi.resumen ? el('div', { class: 'ar-libro-r', text: fi.resumen }) : null,
+          (fi.etiquetas || []).length || (fi.sectores || []).length ? el('div', { class: 'ar-libro-t' }, (fi.etiquetas || []).map(function (e2) { return el('span', { class: 'ar-chip', text: e2 }); }).concat((fi.sectores || []).map(function (s2) { return el('span', { class: 'ar-chip az', text: s2.nombre }); }))) : null,
+          f.parecido || estadoFicha ? el('div', { class: 'ar-libro-t' }, [f.parecido ? el('span', { class: 'ar-chip am', text: (f.parecido.exacto ? 'Es el mismo archivo que «' : 'Parece el mismo libro que «') + f.parecido.nombre + '»' }) : null, estadoFicha]) : null,
+          hecho.length ? el('div', { class: 'ar-libro-t' }, hecho) : el('div', { class: 'ar-meta', text: 'Todavía no se sacaron imágenes ni capturas.' }),
+          f.archivo && f.archivo !== f.nombre ? el('div', { class: 'ar-meta', text: 'Archivo: ' + f.archivo }) : null,
+        ]),
+        el('div', { class: 'ar-libro-a' }, [el('span', { class: 'ar-meta', text: fecha(f.creado) }),
+          btn('Borrar', 'delete', async function (ev) { var b = ev.currentTarget; if (!b.dataset.ok) { b.dataset.ok = 1; b.lastChild.textContent = '¿Seguro?'; return; } await api('/superadmin/armador/fuentes/' + f.id + '/borrar', {}); cargar(); }, 'peq rojo')]),
+      ]));
     });
-    p.appendChild(el('div', { class: 'ar-scroll' }, [el('table', { class: 'ar-tabla' }, [el('thead', {}, [el('tr', {}, ['Archivo', 'Tipo', 'Páginas', 'Tamaño', 'Subido', ''].map(function (h) { return el('th', { text: h }); }))]), tb])]));
+    p.appendChild(lst);
   }
 
   // ── Banco de imágenes ──

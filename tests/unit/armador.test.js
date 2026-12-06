@@ -170,3 +170,13 @@ test('AR-15 un 400 a un pedido con imágenes dice que el modelo probablemente no
   const r = await CL.chat({ proveedor: 'opencode_go', baseUrl: 'https://x/v1', claveCifrada: cifrar('k') }, 'glm-5.3', [{ role: 'user', content: [{ type: 'text', text: 'x' }, CL.imagen(Buffer.from('x'), 'image/png')] }], { fetchImpl });
   assert.match(r.error, /^glm-5\.3 rechazó el pedido con imágenes .*👁/);
 });
+
+test('AR-16 libros: nombre limpio, mismo libro en otro archivo y rangos de páginas ya procesadas', () => {
+  const FU = require('../../services/armador/fuentes');
+  assert.strictEqual(FU.limpiarNombre('Elementos de Máquinas (Sarkis Melconian) (z-library.sk, 1lib.sk, z-lib.sk).pdf'), 'Elementos de Máquinas (Sarkis Melconian)');
+  assert.strictEqual(FU.limpiarNombre('apunte_torneria.docx'), 'apunte torneria');
+  assert.ok(FU.parecido({ nombre: 'Elementos de Máquinas (Melconian)', paginas: 363 }, { nombre: 'Elementos de máquinas', paginas: 380 }));
+  assert.ok(!FU.parecido({ nombre: 'Elementos de Máquinas', paginas: 363 }, { nombre: 'Elementos de Máquinas', paginas: 120 }));   // otro tamaño: otro libro
+  assert.ok(!FU.parecido({ nombre: 'Teoría de máquinas y mecanismos', paginas: 600 }, { nombre: 'Elementos de máquinas', paginas: 600 }));
+  assert.strictEqual(FU.rangosTexto(FU.unirRangos([[1, 60], [61, 120], [200, 240], [100, 130]])), '1–130, 200–240');
+});

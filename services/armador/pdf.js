@@ -22,6 +22,13 @@ async function paginas(ruta) {
   return m ? +m[1] : 0;
 }
 
+// Título y autor que trae el PDF en sus datos (a veces vacíos o basura del programa que lo armó).
+async function info(ruta) {
+  const out = await correr('pdfinfo', [ruta], { timeout: 30000 }).catch(() => '');
+  const de = (k) => ((String(out).match(new RegExp(`^${k}:\\s+(.+)$`, 'm')) || [])[1] || '').trim();
+  return { titulo: de('Title'), autor: de('Author') };
+}
+
 async function texto(ruta, desde, hasta) {
   const args = ['-layout', '-enc', 'UTF-8'];
   if (desde) args.push('-f', String(desde));
@@ -55,4 +62,4 @@ async function imagenesDe(ruta, desde, hasta) {
   } finally { borrar(d); }
 }
 
-module.exports = { herramientas, paginas, texto, pagina, imagenesDe, correr };
+module.exports = { info, herramientas, paginas, texto, pagina, imagenesDe, correr };
