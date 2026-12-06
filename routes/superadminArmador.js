@@ -76,8 +76,9 @@ async function pilotoVista() {
   const Trabajo = require('../models/ArmadorTrabajo');
   const hoy = new Date(`${require('../services/libroTemas').hoyEscuela()}T03:00:00.000Z`), mes = new Date(hoy.getTime()); mes.setUTCDate(1);
   const suma = async (desde) => { const r = await Trabajo.aggregate([{ $match: { piloto: true, createdAt: { $gte: desde } } }, { $group: { _id: null, c: { $sum: '$costo' } } }]); return r[0] ? Math.round(r[0].c * 1e4) / 1e4 : 0; };
-  const trs = await Trabajo.find({ _id: { $in: p.cola.map(x => x.trabajo).filter(Boolean) } }).select('avance').lean();
+  const trs = await Trabajo.find({ _id: { $in: p.cola.map(x => x.trabajo).filter(Boolean) } }).select('avance estado').lean();
   const av = new Map(trs.map(t => [String(t._id), t.avance]));
+  const vivos = new Set(trs.filter(t => ['cola', 'corriendo'].includes(t.estado)).map(t => String(t._id)));
   return {
     encendido: p.encendido, school: p.school ? String(p.school) : '', sectores: p.sectores, paginas: p.paginas, plantilla: p.plantilla,
     tareaRedactor: p.tareaRedactor ? String(p.tareaRedactor) : '', tareaControl: p.tareaControl ? String(p.tareaControl) : '',
@@ -89,7 +90,7 @@ async function pilotoVista() {
       // La misma materia existe en varias especialidades (p. ej. Dibujo Técnico Asistido): sin esto no se distinguen.
       especialidad: (PLAN.SECTORES[(PLAN.MATERIAS[x.planMateria] || {}).sector || String(x.planMateria).split(':')[0]] || {}).nombre || '',
       estado: x.estado, cuadernillo: x.cuadernillo ? String(x.cuadernillo) : null, dcp: x.dcp, costo: x.costo,
-      mensaje: x.mensaje, vueltas: x.vueltas, avance: x.trabajo ? av.get(String(x.trabajo)) || 0 : null, terminadoEl: x.terminadoEl })),
+      mensaje: x.mensaje, errores: x.errores || 0, corriendo: !!(x.trabajo && vivos.has(String(x.trabajo))), vueltas: x.vueltas, avance: x.trabajo ? av.get(String(x.trabajo)) || 0 : null, terminadoEl: x.terminadoEl })),
   };
 }
 
@@ -136,11 +137,26 @@ router.post('/piloto/materia', async (req, res) => {
     if (accion === 'subir' || accion === 'bajar') {
       const i = fila.indexOf(it), j = accion === 'subir' ? i - 1 : i + 1;
       if (i >= 0 && fila[j]) { const o = it.orden; it.orden = fila[j].orden; fila[j].orden = o; }
-    } else if (accion === 'reintentar' && ['frenada', 'salteada', 'fila'].includes(it.estado)) Object.assign(it, { estado: 'fila', errores: 0, mensaje: '', orden: Math.min(it.orden, fila[0] ? fila[0].orden - 1 : it.orden) });
-    // Saltear también una que quedó frenada (o que viene fallando y el piloto iba a reintentar).
-    else if (accion === 'saltear' && ['fila', 'frenada'].includes(it.estado)) Object.assign(it, { estado: 'salteada', mensaje: 'Salteada a mano.' });
-    else return res.status(400).json({ error: 'No se puede' });
+    } else if (accion === 'reintentar' || accion === 'saltear') {
+      // Cuando un paso falla, la materia se queda en ese paso (armando, controlando, completando) y el
+      // piloto lo reintenta solo; recién a los 3 errores pasa a «frenada». Hay que aceptar todos esos.
+      const EN_CURSO = ['armando', 'controlando', 'completando'];
+      const tr = it.trabajo && await Trabajo.findById(it.trabajo).select('estado').lean();
+      const corriendo = tr && ['cola', 'corriendo'].includes(tr.estado);
+      if (accion === 'reintentar') {
+        if (corriendo) return res.status(400).json({ error: 'Esa materia se está armando ahora mismo: esperá a que termine.' });
+        if (['frenada', 'salteada'].includes(it.estado)) Object.assign(it, { estado: 'fila', errores: 0, mensaje: '', trabajo: null, orden: Math.min(it.orden, fila[0] ? fila[0].orden - 1 : it.orden) });
+        else if (it.estado === 'fila') Object.assign(it, { errores: 0, mensaje: '', orden: Math.min(it.orden, fila[0] ? fila[0].orden - 1 : it.orden) });
+        else if (EN_CURSO.includes(it.estado)) Object.assign(it, { errores: 0, mensaje: '', trabajo: null });   // repite el mismo paso en la próxima vuelta
+        else return res.status(400).json({ error: 'Esa materia ya terminó: no hay nada para reintentar.' });
+      } else {
+        if (!['fila', 'frenada', ...EN_CURSO].includes(it.estado)) return res.status(400).json({ error: it.estado === 'salteada' ? 'Ya estaba salteada.' : 'Esa materia ya terminó: no hace falta saltearla.' });
+        if (corriendo) await Trabajo.updateOne({ _id: it.trabajo, estado: 'cola' }, { $set: { estado: 'cancelado', fin: new Date() } }).then(() => Trabajo.updateOne({ _id: it.trabajo, estado: 'corriendo' }, { $set: { cancelar: true } }));
+        Object.assign(it, { estado: 'salteada', trabajo: null, mensaje: 'Salteada a mano.' });
+      }
+    } else return res.status(400).json({ error: 'No se puede' });
     p.markModified('cola'); await p.save();
+    if (accion !== 'subir' && accion !== 'bajar') PIL.turno().catch(() => {});   // que no espere al próximo minuto
     res.json({ ok: true, piloto: await pilotoVista() });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
 });

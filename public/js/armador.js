@@ -204,6 +204,9 @@
       if (x.cuadernillo && ['revisar', 'reusado', 'salteada'].indexOf(x.estado) >= 0) acc.appendChild(el('a', { class: 'ar-btn peq', href: '/cuadernillos/' + x.cuadernillo, target: '_blank' }, [ic('edit'), 'Abrir']));
       if (x.estado === 'fila') { acc.appendChild(btn('', 'arrow_upward', act(x.planMateria, 'subir'), 'peq')); acc.appendChild(btn('', 'arrow_downward', act(x.planMateria, 'bajar'), 'peq')); acc.appendChild(btn('Saltear', null, act(x.planMateria, 'saltear'), 'peq')); }
       if (x.estado === 'frenada' || (x.estado === 'salteada' && !x.cuadernillo)) acc.appendChild(btn('Reintentar', 'replay', act(x.planMateria, 'reintentar'), 'peq'));
+      // Un paso que falló (y el piloto va a reintentar solo): se puede reintentar ya o saltear la materia.
+      if (['armando', 'controlando', 'completando'].indexOf(x.estado) >= 0 && x.errores > 0 && !x.corriendo) { acc.appendChild(btn('Reintentar', 'replay', act(x.planMateria, 'reintentar'), 'peq')); acc.appendChild(btn('Saltear', null, act(x.planMateria, 'saltear'), 'peq')); }
+      if (x.estado === 'frenada') acc.appendChild(btn('Saltear', null, act(x.planMateria, 'saltear'), 'peq'));
       tb.appendChild(el('tr', {}, [el('td', {}, [el('b', { text: x.nombre }), x.especialidad ? el('div', { class: 'ar-esp', text: x.especialidad }) : null, x.mensaje ? el('div', { class: 'ar-meta', text: x.mensaje }) : null]), el('td', { text: x.anio ? x.anio + '.°' : '' }),
         el('td', {}, [el('span', { class: 'ar-chip ' + E[1], text: E[0] + (x.estado === 'completando' || x.vueltas ? ' (' + x.vueltas + ')' : '') }), x.avance != null ? el('div', { class: 'ar-prog', style: 'margin-top:5px' }, [el('i', { style: 'width:' + x.avance + '%' })]) : null]),
         el('td', { text: x.dcp == null ? '—' : x.dcp + ' %' }), el('td', { text: x.costo ? usd(x.costo) : '—' }), el('td', {}, [acc])]));
@@ -401,7 +404,7 @@
       if (t.piloto) {
         var mat = function (accion, ok) { return async function () { try { var r = await api('/superadmin/armador/piloto/materia', { planMateria: t.destino.planMateria, accion: accion }); D.piloto = r.piloto; cerrar(); toast(ok); if (window.ciBarra) window.ciBarra(); cargar(); } catch (e) { toast(e.message); } }; };
         pie.unshift(btn('Saltear la materia', 'skip_next', mat('saltear', 'Salteada: el piloto sigue con la próxima.')));
-        pie.unshift(btn('Reintentar la materia', 'replay', mat('reintentar', 'Va primera en la fila del piloto.'), 'pri'));
+        pie.unshift(btn('Reintentar la materia', 'replay', mat('reintentar', 'Listo: el piloto la retoma en unos segundos.'), 'pri'));
       } else {
         var mismas = D.tareas.filter(function (x) { return x.tipo === t.tarea.tipo && x.activa !== false; });
         var otra = mismas.length > 1 ? select(mismas.map(function (x) { return [x.id, x.nombre + ' · ' + x.modelo]; }), t.tareaId) : null;

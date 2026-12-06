@@ -240,9 +240,10 @@
       if (u.piloto) {
         // Del piloto: la materia se reintenta o se saltea en la fila (si no, el piloto la reintenta solo, hasta 3 veces).
         var fila = function (accion, ok) { return async function () { try { await api('/superadmin/armador/piloto/materia', { planMateria: u.planMateria, accion: accion }); guardarOculto(u.id); alertaBarra(ok); setTimeout(barra, 1200); } catch (e) { alertaBarra(e.message); } }; };
-        if (['fila', 'frenada', 'salteada'].indexOf(d.ultimoEnFila) >= 0) acciones.push(boton('Reintentar la materia', fila('reintentar', 'Va primera en la fila.')));
-        if (['fila', 'frenada'].indexOf(d.ultimoEnFila) >= 0) acciones.push(boton('Saltear la materia', fila('saltear', 'Salteada: el piloto sigue con la próxima.')));
-        if (d.ultimoEnFila === 'fila') detalle += ' El piloto la vuelve a intentar solo (hasta 3 veces).';
+        var reintentable = ['fila', 'frenada', 'salteada', 'armando', 'controlando', 'completando'], salteable = ['fila', 'frenada', 'armando', 'controlando', 'completando'];
+        if (reintentable.indexOf(d.ultimoEnFila) >= 0) acciones.push(boton('Reintentar la materia', fila('reintentar', 'Listo: el piloto la retoma en unos segundos.')));
+        if (salteable.indexOf(d.ultimoEnFila) >= 0) acciones.push(boton('Saltear la materia', fila('saltear', 'Salteada: el piloto sigue con la próxima.')));
+        if (['armando', 'controlando', 'completando'].indexOf(d.ultimoEnFila) >= 0) detalle += ' El piloto la vuelve a intentar solo (hasta 3 veces).';
         acciones.push(boton('Ver el piloto', irSec('piloto')));
       } else {
         acciones.push(boton('Reintentar', async function () { try { await api('/superadmin/armador/trabajos/' + u.id + '/repetir', {}); guardarOculto(u.id); barra(); } catch (e) { alertaBarra(e.message); } }));
