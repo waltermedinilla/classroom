@@ -38,7 +38,8 @@ function cabeceras(conexion, k, sesion) {
 
 // Saca el primer objeto JSON de una respuesta (con o sin ``` alrededor).
 function leerJson(txt) {
-  const s = String(txt || '').replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
+  // Los modelos que «piensan» a veces mandan el razonamiento entre <think>…</think> antes del JSON.
+  const s = String(txt || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, '').replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
   try { return JSON.parse(s); } catch (e) { /* sigue */ }
   const i = s.indexOf('{'), j = s.lastIndexOf('}');
   if (i >= 0 && j > i) { try { return JSON.parse(s.slice(i, j + 1)); } catch (e) { /* nada */ } }
@@ -65,6 +66,7 @@ async function chat(conexion, modelo, messages, { json = true, maxTokens = 4000,
       let det = '', crudo = ''; try { crudo = typeof r.text === 'function' ? await r.text() : JSON.stringify(await r.json()); const e = JSON.parse(crudo); det = (e.error && (e.error.message || e.error.type || e.error)) || e.message || ''; } catch (e) { det = crudo; }
       // OpenCode: hay modelos que solo sirven proveedores que entrenan con lo que se les manda.
       // No sugerimos habilitar esa opción (los cuadernillos y la base son material de la escuela).
+      if (/hosted outside Europe and the United States|#regions/i.test(crudo)) return { ok: false, error: `${modelo}: está alojado fuera de Europa y Estados Unidos, y la cuenta de OpenCode solo permite esas regiones. Elegí otro modelo.` };
       if (/TrainingNotAllowed|trains on request data/i.test(crudo)) return { ok: false, error: `${modelo}: solo lo ofrecen proveedores que entrenan con los datos que se les mandan. Elegí otro modelo.` };
       return { ok: false, error: `El proveedor contestó ${r.status}${det ? ': ' + String(typeof det === 'string' ? det : JSON.stringify(det)).slice(0, 200) : ''}` };
     }
@@ -74,9 +76,12 @@ async function chat(conexion, modelo, messages, { json = true, maxTokens = 4000,
     uso.costo = costoDe(uso, precios);
     const txt = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
     const contenido = Array.isArray(txt) ? txt.map(p => p.text || '').join('') : String(txt);
+    const fin = data.choices && data.choices[0] && data.choices[0].finish_reason;
+    // Los modelos que razonan gastan tokens antes de contestar: con un máximo corto llegan vacíos.
+    if (!contenido.trim()) return { ok: false, uso, error: fin === 'length' ? 'La IA se quedó sin espacio antes de contestar (los modelos que «piensan» gastan tokens razonando): subí el máximo de tokens de la tarea.' : 'La IA contestó vacío.' };
     if (!json) return { ok: true, texto: contenido, uso };
     const j = leerJson(contenido);
-    return j ? { ok: true, json: j, uso } : { ok: false, error: 'La IA no devolvió un JSON válido.', uso, texto: contenido.slice(0, 500) };
+    return j ? { ok: true, json: j, uso } : { ok: false, error: `La IA no devolvió un JSON válido. Empezó así: «${contenido.replace(/\s+/g, ' ').trim().slice(0, 120)}»`, uso, texto: contenido.slice(0, 500) };
   } catch (e) {
     return { ok: false, error: e.name === 'AbortError' ? 'La IA tardó demasiado.' : 'No se pudo conectar con el proveedor: ' + e.message };
   } finally { clearTimeout(t); }

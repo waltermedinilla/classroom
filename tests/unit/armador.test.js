@@ -113,3 +113,16 @@ test('AR-10 modelo que exige permitir entrenamiento: mensaje claro, sin sugerir 
   assert.ok(!r.ok);
   assert.match(r.error, /^beam-contributor: .*Elegí otro modelo\.$/);
 });
+
+test('AR-11 modelos que razonan y regiones: <think> antes del JSON, respuesta vacía por falta de tokens, región no habilitada', async () => {
+  assert.deepStrictEqual(CL.leerJson('<think>quizás {"no": 1}</think>\n{"ok": true}'), { ok: true });
+  const resp = (content, finish) => async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content }, finish_reason: finish }], usage: {} }) });
+  const c = { proveedor: 'opencode_go', baseUrl: 'https://x/v1', claveCifrada: cifrar('k') };
+  let r = await CL.chat(c, 'm', [{ role: 'user', content: 'x' }], { fetchImpl: resp('', 'length') });
+  assert.match(r.error, /subí el máximo de tokens/);
+  r = await CL.chat(c, 'm', [{ role: 'user', content: 'x' }], { fetchImpl: resp('Claro, acá va', 'stop') });
+  assert.match(r.error, /Empezó así: «Claro, acá va»/);
+  const cuerpo = JSON.stringify({ error: { message: 'This OpenCode Go model is hosted outside Europe and the United States. Select Global at https://opencode.ai/console/x/settings/privacy#regions to use it.' } });
+  r = await CL.chat(c, 'kimi', [{ role: 'user', content: 'x' }], { fetchImpl: async () => ({ ok: false, status: 400, text: async () => cuerpo }) });
+  assert.match(r.error, /^kimi: está alojado fuera de Europa y Estados Unidos/);
+});

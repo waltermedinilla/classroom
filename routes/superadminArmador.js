@@ -184,7 +184,7 @@ router.post('/conexiones/:id/probar', async (req, res) => {
     const modelo = str((req.body || {}).modelo) || (c.modelos[0] && c.modelos[0].id);
     if (!modelo) return res.status(400).json({ error: 'Cargá o traé al menos un modelo.' });
     const t0 = Date.now();
-    const r = await CL.chat(c, modelo, [{ role: 'user', content: 'Respondé solo este JSON: {"ok": true}' }], { json: true, maxTokens: 40, timeoutMs: 30000 });
+    const r = await CL.chat(c, modelo, [{ role: 'user', content: 'Respondé solo este JSON: {"ok": true}' }], { json: true, maxTokens: 1500, timeoutMs: 60000 }   // con 40 tokens los modelos que razonan no llegan a contestar);
     c.probadoEn = new Date(); c.probadoOk = !!(r.ok && r.json && r.json.ok); c.probadoMsg = r.ok ? `${modelo} respondió en ${((Date.now() - t0) / 1000).toFixed(1)} s` : r.error;
     await c.save();
     res.json({ ok: c.probadoOk, mensaje: c.probadoMsg, conexion: conexionVista(c) });
