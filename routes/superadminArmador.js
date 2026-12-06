@@ -60,7 +60,7 @@ function fuenteVista(f, uso, porId) {
     ficha: { estado: fi.estado || '', titulo: fi.titulo || '', autor: fi.autor || '', resumen: fi.resumen || '', etiquetas: fi.etiquetas || [], error: fi.error || '',
       sectores: (fi.sectores || []).map(k => ({ id: k, nombre: (PLAN.SECTORES[k] || {}).nombre || k })) },
     parecido: igual ? { id: String(igual._id), nombre: (igual.ficha && igual.ficha.titulo) || igual.nombre, exacto: !!(f.hash && f.hash === igual.hash) } : null,
-    uso: { imagenes: u.imagenes || 0, capturas: u.capturas || 0, rangosImagenes: u.rangosImagenes || [], rangosCapturas: u.rangosCapturas || [], cuadernillos: u.cuadernillos || 0, escuelas: (f.escuelas || []).length } };
+    uso: { imagenes: u.imagenes || 0, capturas: u.capturas || 0, ejercicios: u.ejercicios || 0, rangosImagenes: u.rangosImagenes || [], rangosCapturas: u.rangosCapturas || [], rangosEjercicios: u.rangosEjercicios || [], cuadernillos: u.cuadernillos || 0, escuelas: (f.escuelas || []).length } };
 }
 
 // Todo lo que necesita la pantalla.
@@ -370,12 +370,12 @@ router.post('/trabajos', async (req, res) => {
     const d = b.destino || {};
     const destino = { school: valido(d.school) ? d.school : null, planMateria: PLAN.MATERIAS[str(d.planMateria)] ? str(d.planMateria) : '', cuadernillo: valido(d.cuadernillo) ? d.cuadernillo : null };
     const faltan = { imagenes: !fuentes.length && 'Elegí al menos un archivo.', capturas: !fuentes.length && 'Elegí al menos un archivo PDF.',
-      cuadernillo: (!destino.planMateria || !destino.school) && 'Elegí la escuela y la materia del plan.', ejercicios: (!destino.cuadernillo || !fuentes.length) && 'Elegí el cuadernillo y al menos un archivo.',
+      cuadernillo: (!destino.planMateria || !destino.school) && 'Elegí la escuela y la materia del plan.', ejercicios: !fuentes.length && 'Elegí al menos un archivo (sin cuadernillo, los ejercicios del libro van al banco de ejercicios).',
       control_dcp: !destino.cuadernillo && 'Elegí el cuadernillo.', libre: false }[t.tipo];
     if (faltan) return res.status(400).json({ error: faltan });
     const P = b.parametros || {};
     const parametros = { paginas: num(P.paginas, 20, 8, 40), enfoque: ['teoria', 'equilibrado', 'practica'].includes(P.enfoque) ? P.enfoque : 'equilibrado', ejes: str(P.ejes).slice(0, 1500),
-      observaciones: str(P.observaciones).slice(0, 1500), cantidad: num(P.cantidad, 20, 1, 150), plantilla: ['revista', 'simple', 'tecnica'].includes(P.plantilla) ? P.plantilla : 'revista',
+      observaciones: str(P.observaciones).slice(0, 1500), cantidad: String(P.cantidad) === '0' ? 0 : num(P.cantidad, 20, 1, 500),   // 0 = todo lo que encuentre (lo frena el tope de gasto) plantilla: ['revista', 'simple', 'tecnica'].includes(P.plantilla) ? P.plantilla : 'revista',
       tipos: (Array.isArray(P.tipos) ? P.tipos : []).map(str).filter(x => /^[a-z]{2,12}$/.test(x)).slice(0, 9), capitulo: P.capitulo === '' || P.capitulo == null ? null : num(P.capitulo, null, 0, 20),
       portada: str(P.portada).slice(0, 40) };
     const tr = await Trabajo.create({ tarea: t._id, tareaFoto: { nombre: t.nombre, tipo: t.tipo, modelo: t.modelo, conexion: c.nombre }, fuentes, destino, parametros, lanzadoPor: res.locals.user._id });
@@ -392,6 +392,43 @@ router.get('/trabajos/:id', async (req, res) => {
     res.json({ trabajo: trabajoVista(t), imagenes: imagenes.map(bancoVista) });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
 });
+// Varios libros × varias tareas de una vez (Libros y archivos → «Lanzar tareas»): un trabajo por libro y
+// tarea. Páginas: «seguir» arranca después de lo último que esa clase de tarea ya hizo en el libro (si ya
+// lo hizo entero, se saltea) o «todo». cantidad 0 = todo lo que encuentre.
+router.post('/trabajos-lote', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const fuentes = await Fuente.find({ _id: { $in: (Array.isArray(b.fuentes) ? b.fuentes : []).filter(valido).slice(0, 100) } }).lean();
+    const tareas = await Tarea.find({ _id: { $in: (Array.isArray(b.tareas) ? b.tareas : []).filter(valido).slice(0, 10) }, activa: true, tipo: { $in: ['imagenes', 'capturas', 'ejercicios', 'libre'] } }).lean();
+    if (!fuentes.length || !tareas.length) return res.status(400).json({ error: 'Elegí al menos un libro y una tarea.' });
+    const cantidad = String(b.cantidad) === '0' ? 0 : num(b.cantidad, 40, 1, 500);
+    const uso = await FU.usoDe(fuentes, { Trabajo, BancoImagen });
+    const avisos = []; let n = 0, salteados = 0;
+    for (const t of tareas) {
+      const c = await Conexion.findById(t.conexion).lean();
+      if (!c || !c.claveCifrada) { avisos.push(`«${t.nombre}»: su conexión no tiene clave`); continue; }
+      if (sinVision(t, c)) { avisos.push(sinVision(t, c)); continue; }
+      for (const f of fuentes) {
+        if (['imagenes', 'capturas'].includes(t.tipo) && f.tipo !== 'pdf' && !(t.tipo === 'imagenes' && f.tipo === 'imagen')) continue;
+        const max = f.paginas || 1;
+        let desde = 1;
+        if (b.paginas !== 'todo') {
+          const u = uso.get(String(f._id)) || {};
+          const rs = t.tipo === 'imagenes' ? u.rangosImagenes : t.tipo === 'capturas' ? u.rangosCapturas : t.tipo === 'ejercicios' ? u.rangosEjercicios : [];
+          const ultima = (rs || []).reduce((a, r) => Math.max(a, r[1]), 0);
+          if (ultima >= max && f.paginas) { salteados++; continue; }
+          desde = ultima ? ultima + 1 : 1;
+        }
+        await Trabajo.create({ tarea: t._id, tareaFoto: { nombre: t.nombre, tipo: t.tipo, modelo: t.modelo, conexion: c.nombre },
+          fuentes: [{ fuente: f._id, nombre: f.nombre, desde, hasta: max }], destino: {}, parametros: { cantidad, plantilla: 'revista' }, lanzadoPor: res.locals.user._id });
+        n++;
+      }
+    }
+    if (n) { logAudit(req, 'armador.trabajo', [], { lote: n, libros: fuentes.length, tareas: tareas.map(t => t.nombre).join(', ') }); cola.despertar(); }
+    res.json({ ok: true, lanzados: n, salteados, avisos });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+
 // Repetir un trabajo que falló o se canceló: mismos archivos, destino y parámetros. Se puede elegir
 // otra tarea del mismo tipo (p. ej. la misma con otro modelo). Los del piloto se manejan desde la fila.
 router.post('/trabajos/:id/repetir', async (req, res) => {

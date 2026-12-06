@@ -82,6 +82,7 @@ const ArmadorFuente       = require('../models/ArmadorFuente');
 const ArmadorTrabajo      = require('../models/ArmadorTrabajo');
 const ArmadorPiloto       = require('../models/ArmadorPiloto');
 const DcpTemario          = require('../models/DcpTemario');
+const BancoEjercicio      = require('../models/BancoEjercicio');
 const BancoImagen         = require('../models/BancoImagen');
 const BaseFragmento       = require('../models/BaseFragmento');
 const BaseAjustes         = require('../models/BaseAjustes');
@@ -319,6 +320,7 @@ const COLLECTIONS = [
   { name: 'armadorpilotos',     model: ArmadorPiloto,     optional: true },
   { name: 'dcptemarios',        model: DcpTemario,        optional: true },   // temarios del DCP (pueden estar corregidos a mano)
   { name: 'bancoimagens',       model: BancoImagen,       optional: true },
+  { name: 'bancoejercicios',    model: BancoEjercicio,    optional: true },   // ejercicios sacados de los libros
   // Base de conocimiento (specs/base-conocimiento.spec.md). Los fragmentos se podrían regenerar,
   // pero sus vectores costaron: se respaldan. La caché de respuestas (iacaches) no.
   { name: 'basefragmentos',     model: BaseFragmento,     optional: true },

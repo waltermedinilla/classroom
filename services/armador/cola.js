@@ -10,7 +10,7 @@ const modelos = () => ({
   ArmadorConexion: require('../../models/ArmadorConexion'), ArmadorFuente: require('../../models/ArmadorFuente'),
   BancoImagen: require('../../models/BancoImagen'), Cuadernillo: require('../../models/Cuadernillo'),
   CuadernilloVersion: require('../../models/CuadernilloVersion'), DocumentoTexto: require('../../models/DocumentoTexto'),
-  DcpTemario: require('../../models/DcpTemario'),
+  DcpTemario: require('../../models/DcpTemario'), BancoEjercicio: require('../../models/BancoEjercicio'),
 });
 
 class Tope extends Error {}

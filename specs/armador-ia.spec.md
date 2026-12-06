@@ -183,3 +183,17 @@ repetido, que identifique de qué se trata para etiquetarlo, y presentame mejor 
   «Seguir desde la N» (y «Todo») y abajo resume cuántos archivos y páginas se eligieron.
 
 Pruebas: AR-16; E2E con la IA de prueba (subida, repetido, ficha, tarjeta, selector).
+
+## Banco de ejercicios, «todo lo que encuentre» y tareas a varios libros (implementado, dic 2026)
+
+- **Banco de ejercicios** (`models/BancoEjercicio.js`): la tarea Ejercicios **sin cuadernillo** recorre el libro de a 8
+  páginas y transcribe los ejercicios que el libro trae (no inventa) al formato del cuadernillo, con su respuesta (si el
+  libro no la da, la resuelve), tema, etiquetas y página. Sin repetir (hash). Con cuadernillo, sigue como antes. El Redactor
+  busca hasta 4 ejercicios del banco por capítulo (por `$text` con sus temas) y puede usarlos en la actividad.
+- **Todo lo que encuentre**: en imágenes, capturas y ejercicios, `cantidad: 0` = sin máximo (recorre el rango entero, sin
+  el límite de 80 páginas de las capturas); lo frena el tope de gasto de la tarea. Viene tildado por defecto.
+- **Varios libros × varias tareas** (Libros y archivos → casillas, «Elegir todos», «Lanzar tareas»): `POST
+  /trabajos-lote` crea un trabajo por libro y tarea (imágenes, capturas, ejercicios, libre). Páginas «seguir donde quedó»
+  (después de lo último que ese tipo de tarea ya hizo; si ya lo hizo entero, se saltea) o «todo el libro». Las tareas cuyo
+  modelo no ve imágenes no se pueden elegir para imágenes o capturas.
+- La tarjeta del libro y el selector muestran también los ejercicios sacados y sus páginas. Respaldo: `bancoejercicios`.

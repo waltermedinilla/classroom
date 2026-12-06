@@ -103,3 +103,11 @@ textarea.ar-in { min-height:110px; resize:vertical; } .ar-ayuda { font-size:12px
 @media (max-width:640px) { .ar-libro { flex-wrap:wrap; } .ar-libro-a { flex-direction:row; width:100%; justify-content:space-between; } }
 .ar-form label.ar-fsel-card { flex-direction:row; gap:10px; font-size:13.5px; color:var(--text); }
 .ar-fsel-cuerpo b { font-weight:600; color:var(--text); }
+
+.ar-libros-cab { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+.ar-libro-chk { margin-top:4px; width:16px; height:16px; flex:0 0 16px; }
+.ar-lote-tareas { display:grid; gap:6px; }
+.ar-form label.chk input[type=number] { width:80px; }
+.ar-form .ar-grupo { display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--text-secondary); }
+.ar-form .ar-grupo label.chk { margin:2px 0; }
+.ar-fsel-card { flex-direction:row; gap:10px; font-size:13.5px; color:var(--text); }

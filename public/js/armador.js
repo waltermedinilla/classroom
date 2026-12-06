@@ -15,7 +15,7 @@
     imagenes:    { t: 'Extraer imágenes', d: 'Saca las figuras de libros PDF, descarta adornos y las etiqueta.', icono: 'image_search', c: '#0b8043', vision: true, fuentes: true },
     capturas:    { t: 'Guardar capturas', d: 'Mira cada página y recorta lo importante (tablas, esquemas, resúmenes).', icono: 'screenshot_region', c: '#e8710a', vision: true, fuentes: true },
     cuadernillo: { t: 'Armar cuadernillo', d: 'Escribe un cuadernillo según el DCP de una materia, con ejercicios y respuestas.', icono: 'auto_stories', c: '#1a73e8' },
-    ejercicios:  { t: 'Ejercicios desde un documento', d: 'Agrega ejercicios a un cuadernillo a partir de un apunte o examen.', icono: 'edit_square', c: '#7c3aed', fuentes: true },
+    ejercicios:  { t: 'Ejercicios', d: 'Saca los ejercicios que traen los libros al banco de ejercicios, o agrega ejercicios nuevos a un cuadernillo a partir de un apunte.', icono: 'edit_square', c: '#7c3aed', fuentes: true },
     control_dcp: { t: 'Control contra el DCP', d: 'Revisa qué aprendizajes del DCP cubre un cuadernillo y qué falta.', icono: 'fact_check', c: '#188038' },
     libre:       { t: 'Libre', d: 'Tu prompt sobre los archivos que elijas. Devuelve texto.', icono: 'chat', c: '#5f6368', fuentes: true },
   };
@@ -62,6 +62,8 @@
   $('arDlgX').onclick = cerrar;
   $('arDlg').onclick = function (ev) { if (ev.target === $('arDlg')) cerrar(); };
   function campo(etiqueta, input, ayuda) { return el('label', {}, [etiqueta, input, ayuda ? el('small', { class: 'ar-ayuda', text: ayuda }) : null]); }
+  // Para grupos de casillas o tarjetas: un <label> no puede tener otros <label> adentro (el clic marca el que no es).
+  function grupo(etiqueta, cont, ayuda) { return el('div', { class: 'ar-grupo', role: 'group', 'aria-label': etiqueta }, [el('span', { text: etiqueta }), cont, ayuda ? el('small', { class: 'ar-ayuda', text: ayuda }) : null]); }
   function select(opciones, valor) { var s = el('select', { class: 'ar-in' }); opciones.forEach(function (o) { s.appendChild(el('option', { value: o[0], text: o[1], selected: String(o[0]) === String(valor) })); }); return s; }
   var conexion = function (id) { return D.conexiones.filter(function (c) { return c.id === id; })[0]; };
 
@@ -307,7 +309,7 @@
       }
       aptas.forEach(function (x) {
         var fi = x.ficha || {}, u = x.uso || {};
-        var rangos = t.tipo === 'imagenes' ? u.rangosImagenes : t.tipo === 'capturas' ? u.rangosCapturas : [];
+        var rangos = t.tipo === 'imagenes' ? u.rangosImagenes : t.tipo === 'capturas' ? u.rangosCapturas : t.tipo === 'ejercicios' ? u.rangosEjercicios : [];
         var hecho = (rangos || []).map(function (r) { return r[0] === r[1] ? r[0] : r[0] + '–' + r[1]; }).join(', ');
         var ultima = (rangos || []).reduce(function (a, r) { return Math.max(a, r[1]); }, 0);
         var chk = el('input', { type: 'checkbox', 'aria-label': 'Usar ' + (fi.titulo || x.nombre) });
@@ -315,7 +317,7 @@
         var h = el('input', { class: 'ar-in', type: 'number', min: 1, max: x.paginas || 1, value: x.paginas ? (T.vision ? Math.min(x.paginas, (+d.value) + 119) : x.paginas) : 1, 'aria-label': 'Hasta la página' });
         var nota = T.vision
           ? (hecho ? 'Ya se ' + (t.tipo === 'imagenes' ? 'sacaron ' + u.imagenes + ' imágenes' : 'guardaron ' + u.capturas + ' capturas') + ' de las págs. ' + hecho + '.' : 'Todavía no se sacó nada de este archivo.')
-          : (fi.resumen || '');
+          : t.tipo === 'ejercicios' ? (hecho ? 'Ya se sacaron ' + u.ejercicios + ' ejercicios de las págs. ' + hecho + '.' : (u.ejercicios ? u.ejercicios + ' ejercicios en el banco.' : 'Todavía no se sacaron ejercicios.')) : (fi.resumen || '');
         var rango = x.paginas ? el('div', { class: 'ar-fsel-rango' }, ['Páginas', d, 'a', h,
           ultima && ultima < x.paginas ? el('button', { type: 'button', class: 'ar-btn peq', text: 'Seguir desde la ' + (ultima + 1), onclick: function () { d.value = ultima + 1; h.value = Math.min(x.paginas, ultima + 120); chk.checked = true; contar(); } }) : null,
           el('button', { type: 'button', class: 'ar-btn peq', text: 'Todo', onclick: function () { d.value = 1; h.value = x.paginas; chk.checked = true; contar(); } })]) : null;
@@ -331,7 +333,7 @@
       });
       buscarF.addEventListener('input', function () { var q = sinA(buscarF.value.trim()); Object.keys(sel).forEach(function (k) { sel[k].card.hidden = !!q && sel[k].texto.indexOf(q) < 0 && !sel[k].chk.checked; }); });
       caja.appendChild(resumen); contar();
-      f.appendChild(campo(t.tipo === 'cuadernillo' ? 'Archivos de apoyo (opcional)' : 'Archivos', caja, ''));
+      f.appendChild(grupo(t.tipo === 'cuadernillo' ? 'Archivos de apoyo (opcional)' : 'Archivos', caja, ''));
     }
     var P = {}, escuela, materia, cuad;
     if (t.tipo === 'cuadernillo') {
@@ -357,20 +359,30 @@
         el('div', { class: 'ar-ayuda', text: 'Queda como borrador «en revisión» en la pestaña Cuadernillos: lo revisás, lo corregís y lo pasás a la biblioteca para que lo vean los docentes.' })].forEach(function (x) { f.appendChild(x); });
     }
     if (t.tipo === 'ejercicios' || t.tipo === 'control_dcp') {
-      cuad = select(D.cuadernillos.map(function (c) { return [c.id, c.titulo + (c.materia ? ' · ' + c.materia : '') + (c.estado === 'revision' ? ' (en revisión)' : '')]; }));
-      f.appendChild(campo('Cuadernillo', cuad, t.tipo === 'ejercicios' ? 'Se agrega una actividad al final de cada capítulo. Se puede deshacer desde el editor.' : 'El resultado queda guardado en el cuadernillo.'));
+      var opcC = D.cuadernillos.map(function (c) { return [c.id, c.titulo + (c.materia ? ' · ' + c.materia : '') + (c.estado === 'revision' ? ' (en revisión)' : '')]; });
+      // Ejercicios sin cuadernillo: se SACAN los que trae el libro y van al banco de ejercicios.
+      if (t.tipo === 'ejercicios') opcC.unshift(['', '— Ninguno: sacar los ejercicios del libro al banco de ejercicios —']);
+      cuad = select(opcC);
+      f.appendChild(campo('Cuadernillo', cuad, t.tipo === 'ejercicios' ? 'Sin cuadernillo, se transcriben los ejercicios que trae el libro (con su respuesta, tema y página) al banco de ejercicios, y el Redactor los usa al armar. Con un cuadernillo, se agrega una actividad nueva a cada capítulo (se puede deshacer desde el editor).' : 'El resultado queda guardado en el cuadernillo.'));
     }
     if (t.tipo === 'ejercicios') {
       P.tipos = {};
       var cj = el('div', { class: 'ar-meta' });
       Object.keys(EJ).forEach(function (k) { var c = el('input', { type: 'checkbox', checked: ['vf', 'multiple', 'completar', 'caso'].indexOf(k) >= 0 }); P.tipos[k] = c; cj.appendChild(el('label', { class: 'chk' }, [c, EJ[k]])); });
-      P.cantidad = el('input', { class: 'ar-in', type: 'number', min: 2, max: 40, value: 12 });
-      f.appendChild(campo('Tipos de ejercicio', cj)); f.appendChild(campo('Ítems en total (aprox.)', P.cantidad));
+      P.cantidad = el('input', { class: 'ar-in', type: 'number', min: 1, max: 500, value: 40 });
+      f.appendChild(grupo('Tipos de ejercicio', cj)); f.appendChild(campo('Cantidad (ejercicios del libro, o ítems nuevos si elegiste cuadernillo)', P.cantidad)); f.appendChild(todoCheck());
     }
     if (t.tipo === 'imagenes' || t.tipo === 'capturas') {
       P.cantidad = el('input', { class: 'ar-in', type: 'number', min: 1, max: t.tipo === 'imagenes' ? 150 : 120, value: t.tipo === 'imagenes' ? 40 : 30 });
-      f.appendChild(campo('Máximo de ' + (t.tipo === 'imagenes' ? 'imágenes' : 'capturas') + ' a guardar', P.cantidad));
+      f.appendChild(campo('Máximo de ' + (t.tipo === 'imagenes' ? 'imágenes' : 'capturas') + ' a guardar', P.cantidad)); f.appendChild(todoCheck());
       f.appendChild(el('div', { class: 'ar-ayuda', text: 'Las imágenes salen de libros con derechos de autor: cada una guarda de qué libro y página salió, y al usarla en un cuadernillo se agrega la fuente al epígrafe. Usalas solo con fines educativos dentro de la escuela.' }));
+    }
+    // «Todo lo que encuentre»: sin máximo (cantidad 0); lo frena el tope de gasto de la tarea.
+    function todoCheck() {
+      P.todo = el('input', { type: 'checkbox', checked: true });
+      var sync = function () { P.cantidad.disabled = P.todo.checked; };
+      P.todo.addEventListener('change', sync); setTimeout(sync);
+      return el('label', { class: 'chk' }, [P.todo, 'Todo lo que encuentre (sin máximo; lo frena el tope de gasto de la tarea: ' + usd(t.topeUsd) + ')']);
     }
     var err = el('div', { class: 'ar-err' }); f.appendChild(err);
     dialogo('Lanzar: ' + t.nombre, f, [btn('Cancelar', null, cerrar), btn('Lanzar', 'play_arrow', async function (ev) {
@@ -380,8 +392,9 @@
         var par = {};
         ['paginas', 'enfoque', 'plantilla', 'ejes', 'observaciones', 'cantidad'].forEach(function (k) { if (P[k]) par[k] = P[k].value; });
         if (P.tipos) par.tipos = Object.keys(P.tipos).filter(function (k) { return P.tipos[k].checked; });
+        if (P.todo && P.todo.checked) par.cantidad = 0;
         await api('/superadmin/armador/trabajos', { tarea: t.id, fuentes: fuentes, parametros: par,
-          destino: { school: escuela ? escuela.value : (cuad ? (D.cuadernillos.filter(function (c) { return c.id === cuad.value; })[0] || {}).school : null), planMateria: materia ? materia.value : '', cuadernillo: cuad ? cuad.value : null } });
+          destino: { school: escuela ? escuela.value : (cuad && cuad.value ? (D.cuadernillos.filter(function (c) { return c.id === cuad.value; })[0] || {}).school : null), planMateria: materia ? materia.value : '', cuadernillo: cuad && cuad.value ? cuad.value : null } });
         cerrar(); toast('Trabajo en marcha.'); if (!irA('trabajos')) cargar();
       } catch (e) { err.textContent = e.message; b.disabled = false; }
     }, 'pri')]);
@@ -389,7 +402,7 @@
 
   // ── Trabajos ──
   function tabTrabajos(p) {
-    p.appendChild(el('div', { class: 'ar-barra' }, [el('p', { text: 'Los trabajos corren en el servidor de a uno. Podés cerrar esta página: siguen solos.' }), btn('Actualizar', 'refresh', cargar, 'peq')]));
+    p.appendChild(el('div', { class: 'ar-barra' }, [el('p', { text: 'Los trabajos corren en el servidor, hasta 3 a la vez. Podés cerrar esta página: siguen solos.' }), btn('Actualizar', 'refresh', cargar, 'peq')]));
     if (!D.trabajos.length) return p.appendChild(el('div', { class: 'ar-vacio', text: 'Todavía no se lanzó ningún trabajo. Andá a «Tareas» y tocá «Lanzar».' }));
     var tb = el('tbody');
     D.trabajos.forEach(function (t) {
@@ -476,6 +489,19 @@
     if (faltan) p.appendChild(el('div', { class: 'ar-aviso' }, [el('span', { text: faltan === 1 ? '1 archivo no tiene ficha todavía.' : faltan + ' archivos no tienen ficha todavía.' }),
       btn('Etiquetar los que faltan', 'sell', async function (ev) { var b2 = ev.currentTarget; b2.disabled = true; try { var r = await api('/superadmin/armador/fuentes/etiquetar', {}); toast((r.fichas === 1 ? 'Armando 1 ficha' : 'Armando ' + r.fichas + ' fichas') + (r.repetidos ? ' · ' + r.repetidos + ' repetido(s) exacto(s)' : '') + '.'); if (window.ciBarra) window.ciBarra(); cargar(); } catch (e) { toast(e.message); b2.disabled = false; } }, 'peq')]));
     var lst = el('div', { class: 'ar-libros' });
+    // Elegir varios libros y lanzarles varias tareas de una vez.
+    var elegidos = {};
+    var nSel = el('span', { class: 'ar-meta' });
+    var todosChk = el('input', { type: 'checkbox', 'aria-label': 'Elegir todos los libros' });
+    var bLote = btn('Lanzar tareas', 'play_arrow', function () { lote(Object.keys(elegidos).filter(function (k) { return elegidos[k].checked; })); }, 'pri peq');
+    var actualizarSel = function () {
+      var ids = Object.keys(elegidos).filter(function (k) { return elegidos[k].checked; });
+      nSel.textContent = ids.length ? (ids.length === 1 ? '1 libro elegido' : ids.length + ' libros elegidos') : 'Elegí libros para lanzarles tareas a todos juntos';
+      bLote.hidden = !ids.length; bLote.lastChild.textContent = ids.length > 1 ? 'Lanzar tareas a los ' + ids.length : 'Lanzar tareas';
+      todosChk.checked = ids.length && ids.length === Object.keys(elegidos).length;
+    };
+    todosChk.addEventListener('change', function () { Object.keys(elegidos).forEach(function (k) { elegidos[k].checked = todosChk.checked; }); actualizarSel(); });
+    lst.appendChild(el('div', { class: 'ar-libros-cab' }, [el('label', { class: 'chk' }, [todosChk, 'Elegir todos']), el('span', { style: 'flex:1' }), nSel, bLote]));
     var rg = function (rs) { return (rs || []).map(function (r) { return r[0] === r[1] ? r[0] : r[0] + '–' + r[1]; }).join(', '); };
     D.fuentes.forEach(function (f) {
       var fi = f.ficha || {}, u = f.uso || {};
@@ -485,7 +511,10 @@
       if (u.escuelas) hecho.push(el('span', { class: 'ar-chip' }, [ic('travel_explore'), ' En la base de ' + u.escuelas + (u.escuelas === 1 ? ' escuela' : ' escuelas')]));
       if (u.cuadernillos) hecho.push(el('span', { class: 'ar-chip' }, ['Usado en ' + u.cuadernillos + (u.cuadernillos === 1 ? ' cuadernillo' : ' cuadernillos')]));
       var estadoFicha = fi.estado === 'pendiente' ? el('span', { class: 'ar-chip' }, ['Etiquetando…']) : fi.estado === 'error' ? el('span', { class: 'ar-chip no', title: fi.error || '' }, ['La ficha falló']) : null;
+      if (u.ejercicios || (u.rangosEjercicios || []).length) hecho.push(el('span', { class: 'ar-chip ok' }, [ic('assignment'), ' ' + u.ejercicios + (u.ejercicios === 1 ? ' ejercicio' : ' ejercicios') + ((u.rangosEjercicios || []).length ? ' · págs. ' + rg(u.rangosEjercicios) : '')]));
+      elegidos[f.id] = el('input', { type: 'checkbox', class: 'ar-libro-chk', 'aria-label': 'Elegir ' + (fi.titulo || f.nombre), onchange: actualizarSel });
       lst.appendChild(el('div', { class: 'ar-libro' }, [
+        elegidos[f.id],
         ic(f.tipo === 'pdf' ? 'menu_book' : f.tipo === 'imagen' ? 'image' : 'description'),
         el('div', { class: 'ar-libro-c' }, [
           el('div', {}, [el('b', { text: fi.titulo || f.nombre }), el('div', { class: 'ar-meta', text: [fi.autor, f.paginas ? f.paginas + ' págs.' : f.tipo.toUpperCase(), f.bytes ? peso(f.bytes) : ''].filter(Boolean).join(' · ') })]),
@@ -500,6 +529,40 @@
       ]));
     });
     p.appendChild(lst);
+    actualizarSel();
+  }
+
+  // Lanzar varias tareas a varios libros: un trabajo por libro y tarea (POST /trabajos-lote).
+  function lote(ids) {
+    var aptas = D.tareas.filter(function (t) { return t.activa !== false && ['imagenes', 'capturas', 'ejercicios', 'libre'].indexOf(t.tipo) >= 0; });
+    var f = el('div', { class: 'ar-form' }), chks = {};
+    if (!aptas.length) f.appendChild(el('div', { class: 'ar-ayuda', text: 'No hay tareas de imágenes, capturas, ejercicios o libres. Crealas en Configuración → Tareas.' }));
+    var cajaT = el('div', { class: 'ar-lote-tareas' });
+    aptas.forEach(function (t) {
+      var c = conexion(t.conexion), m = c && (c.modelos || []).filter(function (x) { return x.id === t.modelo; })[0];
+      var malVision = TIPOS[t.tipo].vision && m && !m.vision;
+      chks[t.id] = el('input', { type: 'checkbox', disabled: malVision });
+      cajaT.appendChild(el('label', { class: 'chk' }, [chks[t.id], TIPOS[t.tipo].t + ' · ' + t.nombre, el('span', { class: 'ar-meta', text: ' · ' + t.modelo + (t.tipo === 'ejercicios' ? ' · al banco de ejercicios' : '') + (malVision ? ' · su modelo no ve imágenes' : '') })]));
+    });
+    f.appendChild(grupo('Qué hacer (podés elegir varias)', cajaT));
+    var pSeguir = el('input', { type: 'radio', name: 'lotePag', checked: true }), pTodo = el('input', { type: 'radio', name: 'lotePag' });
+    f.appendChild(grupo('Páginas', el('div', {}, [el('label', { class: 'chk' }, [pSeguir, 'Seguir donde quedó cada libro (no repite páginas ya hechas)']), el('label', { class: 'chk' }, [pTodo, 'Todo el libro'])])));
+    var cTodo = el('input', { type: 'radio', name: 'loteCant', checked: true }), cHasta = el('input', { type: 'radio', name: 'loteCant' }), cN = el('input', { class: 'ar-in', type: 'number', min: 1, max: 500, value: 40, style: 'width:80px' });
+    f.appendChild(grupo('Cantidad', el('div', {}, [el('label', { class: 'chk' }, [cTodo, 'Todo lo que encuentre (lo frena el tope de gasto de cada tarea)']), el('label', { class: 'chk' }, [cHasta, 'Hasta', cN, 'por libro y tarea'])])));
+    var cuenta = el('div', { class: 'ar-ayuda' });
+    var contar = function () { var n = Object.keys(chks).filter(function (k) { return chks[k].checked; }).length; cuenta.textContent = n ? 'Se crean hasta ' + (n * ids.length) + ' trabajos (' + ids.length + (ids.length === 1 ? ' libro' : ' libros') + ' × ' + n + (n === 1 ? ' tarea' : ' tareas') + '). Corren de a 3 y el resto espera su turno.' : 'Elegí al menos una tarea.'; };
+    Object.keys(chks).forEach(function (k) { chks[k].addEventListener('change', contar); }); contar();
+    f.appendChild(cuenta);
+    var err = el('div', { class: 'ar-err' }); f.appendChild(err);
+    dialogo('Lanzar tareas a ' + (ids.length === 1 ? '1 libro' : ids.length + ' libros'), f, [btn('Cancelar', null, cerrar), btn('Lanzar', 'play_arrow', async function (ev) {
+      var b = ev.currentTarget; b.disabled = true;
+      try {
+        var r = await api('/superadmin/armador/trabajos-lote', { fuentes: ids, tareas: Object.keys(chks).filter(function (k) { return chks[k].checked; }), paginas: pTodo.checked ? 'todo' : 'seguir', cantidad: cTodo.checked ? 0 : cN.value });
+        cerrar();
+        toast((r.lanzados === 1 ? '1 trabajo en marcha' : r.lanzados + ' trabajos en marcha') + (r.salteados ? ' · ' + r.salteados + ' ya estaban hechos enteros' : '') + (r.avisos && r.avisos.length ? ' · ' + r.avisos.join(' · ') : '') + '.');
+        if (window.ciBarra) window.ciBarra(); cargar();
+      } catch (e) { err.textContent = e.message; b.disabled = false; }
+    }, 'pri')]);
   }
 
   // ── Banco de imágenes ──

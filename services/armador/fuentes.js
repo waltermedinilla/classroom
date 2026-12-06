@@ -43,12 +43,15 @@ const rangosTexto = (rs) => rs.map(([a, b]) => (a === b ? String(a) : `${a}–${
 // Lo que ya se hizo con cada archivo: imágenes y capturas (cuántas y de qué páginas se procesaron),
 // en cuántos cuadernillos se usó como apoyo y en la base de cuántas escuelas está.
 async function usoDe(fuentes, { Trabajo, BancoImagen }) {
+  const BancoEjercicio = require('../../models/BancoEjercicio');
   const ids = fuentes.map(f => f._id);
-  const [trabajos, banco] = await Promise.all([
-    Trabajo.find({ estado: 'listo', 'fuentes.fuente': { $in: ids } }).select('tareaFoto.tipo parametros.accion fuentes').lean(),
+  const [trabajos, banco, ejs] = await Promise.all([
+    Trabajo.find({ estado: 'listo', 'fuentes.fuente': { $in: ids } }).select('tareaFoto.tipo parametros.accion fuentes destino.cuadernillo').lean(),
     BancoImagen.aggregate([{ $match: { 'fuente.id': { $in: ids } } }, { $group: { _id: { f: '$fuente.id', t: '$tipo' }, n: { $sum: 1 } } }]),
+    BancoEjercicio.aggregate([{ $match: { 'fuente.id': { $in: ids } } }, { $group: { _id: '$fuente.id', n: { $sum: 1 } } }]),
   ]);
-  const uso = new Map(fuentes.map(f => [String(f._id), { imagenes: 0, capturas: 0, rangosImagenes: [], rangosCapturas: [], cuadernillos: 0 }]));
+  const uso = new Map(fuentes.map(f => [String(f._id), { imagenes: 0, capturas: 0, ejercicios: 0, rangosImagenes: [], rangosCapturas: [], rangosEjercicios: [], cuadernillos: 0 }]));
+  for (const e of ejs) { const u = uso.get(String(e._id)); if (u) u.ejercicios = e.n; }
   for (const b of banco) { const u = uso.get(String(b._id.f)); if (u) { if (b._id.t === 'captura') u.capturas += b.n; else u.imagenes += b.n; } }
   for (const t of trabajos) {
     const tipo = (t.parametros && t.parametros.accion) || (t.tareaFoto || {}).tipo;
@@ -56,10 +59,11 @@ async function usoDe(fuentes, { Trabajo, BancoImagen }) {
       const u = uso.get(String(x.fuente)); if (!u) continue;
       if (tipo === 'imagenes') u.rangosImagenes.push([x.desde, x.hasta]);
       else if (tipo === 'capturas') u.rangosCapturas.push([x.desde, x.hasta]);
+      else if (tipo === 'ejercicios' && !(t.destino && t.destino.cuadernillo)) u.rangosEjercicios.push([x.desde, x.hasta]);
       else if (tipo === 'cuadernillo') u.cuadernillos++;
     }
   }
-  for (const u of uso.values()) { u.rangosImagenes = unirRangos(u.rangosImagenes); u.rangosCapturas = unirRangos(u.rangosCapturas); }
+  for (const u of uso.values()) { u.rangosImagenes = unirRangos(u.rangosImagenes); u.rangosCapturas = unirRangos(u.rangosCapturas); u.rangosEjercicios = unirRangos(u.rangosEjercicios); }
   return uso;
 }
 
