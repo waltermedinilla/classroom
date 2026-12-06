@@ -107,8 +107,8 @@ router.get('/', async (req, res) => {
 router.get('/estado', async (req, res) => {
   try {
     const sel = 'tarea tareaFoto destino parametros estado pasos avance costo error inicio fin createdAt piloto';
-    const [corriendo, enCola, ultimo, p] = await Promise.all([
-      ArmadorTrabajo.findOne({ estado: 'corriendo' }).select(sel).sort({ inicio: 1 }).lean(),
+    const [corriendos, enCola, ultimo, p] = await Promise.all([
+      ArmadorTrabajo.find({ estado: 'corriendo' }).select(sel).sort({ inicio: 1 }).limit(8).lean(),
       ArmadorTrabajo.countDocuments({ estado: 'cola' }),
       ArmadorTrabajo.findOne({ estado: { $in: ['listo', 'error', 'cancelado'] } }).select(sel).sort({ fin: -1, updatedAt: -1 }).lean(),
       PIL.piloto(),
@@ -123,7 +123,8 @@ router.get('/estado', async (req, res) => {
       avance: t.avance || 0, costo: t.costo || 0, error: t.error || '', inicio: t.inicio, fin: t.fin, piloto: !!t.piloto,
     };
     res.json({
-      corriendo: vista(corriendo), enCola, ultimo: vista(ultimo),
+      // Puede haber varios a la vez (ARMADOR_A_LA_VEZ): el más viejo va arriba, los demás como «También».
+      corriendo: vista(corriendos[0]), otros: corriendos.slice(1).map(vista), enCola, ultimo: vista(ultimo),
       // Cómo quedó en la fila del piloto la materia del último trabajo (para ofrecer reintentar o saltear).
       ultimoEnFila: ultimo && ultimo.piloto && ultimo.destino ? ((p.cola || []).find(x => x.planMateria === ultimo.destino.planMateria) || {}).estado || '' : '',
       piloto: { encendido: !!p.encendido, configurado: !!(p.school && p.tareaRedactor && p.tareaControl), estadoTexto: p.estadoTexto || '',

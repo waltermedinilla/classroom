@@ -329,6 +329,11 @@
       titulo = 'Trabajando: ' + c.tarea + ' ' + queHace(c) + (c.piloto ? ' (piloto)' : '');
       detalle = 'Paso ' + Math.min(c.pasos, c.hechos + 1) + ' de ' + c.pasos + (c.paso ? ' · ' + c.paso : '') + ' · empezó ' + hace(c.inicio) + ' · ' + usd2(c.costo) + (d.enCola ? ' · y ' + d.enCola + ' más en espera' : '');
       progreso = c.avance;
+      var tipoDe = function (t) { return t.accion === 'temario' ? 'Temario' : { imagenes: 'Imágenes', capturas: 'Capturas', cuadernillo: 'Cuadernillo', control_dcp: 'Control', ejercicios: 'Ejercicios', libre: 'Libre' }[t.tipo] || t.tarea; };
+      if ((d.otros || []).length) {
+        titulo = 'Trabajando en ' + (1 + d.otros.length) + ' cosas a la vez · ' + c.tarea + ' ' + queHace(c);
+        detalle += ' · También: ' + d.otros.map(function (o) { return tipoDe(o) + (o.materia ? ' «' + o.materia + '»' : '') + ' (' + o.avance + ' %)'; }).join(', ');
+      }
       acciones.push(boton('Ver', irSec('trabajos')));
       var can = boton('Cancelar', async function () { if (!can.dataset.ok) { can.dataset.ok = 1; can.textContent = '¿Seguro?'; return; } try { await api('/superadmin/armador/trabajos/' + c.id + '/cancelar', {}); barra(); } catch (e) { can.textContent = e.message; } });
       acciones.push(can);
@@ -374,7 +379,7 @@
     var cuerpo = el('div', { class: 'ci-barra-t' }, [el('b', { text: titulo }), detalle ? el('div', { class: 'ci-barra-d', text: detalle }) : null,
       progreso != null ? el('div', { class: 'ar-prog' }, [el('i', { style: 'width:' + Math.max(3, progreso) + '%' })]) : null]);
     caja.appendChild(ic(icono)); caja.appendChild(cuerpo); caja.appendChild(el('div', { class: 'ci-barra-acc' }, acciones));
-    insignia('trabajos', c ? String(1 + d.enCola) : (tipo === 'err' ? '!' : ''), tipo === 'err');
+    insignia('trabajos', c ? String(1 + (d.otros || []).length + d.enCola) : (tipo === 'err' ? '!' : ''), tipo === 'err');
     barraT = setTimeout(barra, c || tipo === 'trab' ? 4000 : 10000);
   }
   function alertaBarra(m) { var caja = $('ciBarra'); if (caja) caja.appendChild(el('div', { class: 'ci-barra-d', text: m })); }

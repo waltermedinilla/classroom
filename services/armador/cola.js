@@ -75,6 +75,11 @@ async function correr(trabajo, { fetchImpl } = {}) {
   }
   // Pedido de cancelar: se mira en la base cada 5 s mientras corre.
   const vig = setInterval(async () => { const x = await M.ArmadorTrabajo.findById(trabajo._id).select('cancelar').lean().catch(() => null); if (x && x.cancelar) trabajo._cancelar = true; }, 5000);
+  // Latido: con varios trabajos a la vez (y dos procesos), «corriendo hace mucho» no alcanza para saber
+  // si el proceso que lo corría murió; el latido sí.
+  const latir = () => M.ArmadorTrabajo.updateOne({ _id: trabajo._id }, { $set: { latido: new Date() } }).catch(() => {});
+  latir();
+  const lat = setInterval(latir, 60000);
   try {
     // El piloto puede pedirle a la tarea Redactor otra acción (completar lo que falta).
     // y cualquier tarea Redactor o Controlador puede sacar el temario del DCP de una materia.
@@ -93,7 +98,7 @@ async function correr(trabajo, { fetchImpl } = {}) {
     if (trabajo.resultado.imagenes.length) trabajo.resultado.texto = `${trabajo.resultado.imagenes.length} imágenes guardadas antes de cortar.`;
     if (!(e instanceof T.Parar) && !(e instanceof Tope)) logger.warn(`armador: ${e.stack || e.message}`);
   } finally {
-    clearInterval(vig);
+    clearInterval(vig); clearInterval(lat);
     await guardado;
     trabajo.fin = new Date(); trabajo.markModified('resultado');
     await trabajo.save();
@@ -101,22 +106,45 @@ async function correr(trabajo, { fetchImpl } = {}) {
   return trabajo;
 }
 
-let ocupado = false, timer = null;
+// Varios trabajos a la vez (p. ej. sacar imágenes de un libro mientras se arman cuadernillos): hasta
+// ARMADOR_A_LA_VEZ en total entre todos los procesos (por defecto 3). Cada proceso toma trabajos de la
+// cola mientras haya lugar; el total se controla en la base después de tomar uno (si se pasó, lo devuelve).
+const A_LA_VEZ = () => Math.max(1, Math.min(8, Number(process.env.ARMADOR_A_LA_VEZ) || 3));
+let enCurso = 0, buscando = false, timer = null;
 async function turno() {
-  if (ocupado || mongoose.connection.readyState !== 1) return;
-  ocupado = true;
+  if (buscando || mongoose.connection.readyState !== 1) return;
+  buscando = true;
   const { ArmadorTrabajo } = modelos();
   try {
-    // Uno que quedó «corriendo» más de una hora es de un proceso que se reinició.
-    await ArmadorTrabajo.updateMany({ estado: 'corriendo', inicio: { $lt: new Date(Date.now() - 60 * 60 * 1000) } }, { $set: { estado: 'error', error: 'Se interrumpió (el servidor se reinició). Volvé a lanzarlo.' } });
-    for (let i = 0; i < 5; i++) {
-      const tr = await ArmadorTrabajo.findOneAndUpdate({ estado: 'cola', cancelar: false }, { $set: { estado: 'corriendo', inicio: new Date() } }, { sort: { createdAt: 1 }, new: true });
+    await huerfanos();
+    while (enCurso < A_LA_VEZ()) {
+      const tr = await ArmadorTrabajo.findOneAndUpdate({ estado: 'cola', cancelar: false }, { $set: { estado: 'corriendo', inicio: new Date(), latido: new Date() } }, { sort: { createdAt: 1 }, new: true });
       if (!tr) break;
-      await correr(tr);
+      if (await ArmadorTrabajo.countDocuments({ estado: 'corriendo' }) > A_LA_VEZ()) {   // el otro proceso llenó el lugar
+        await ArmadorTrabajo.updateOne({ _id: tr._id, estado: 'corriendo' }, { $set: { estado: 'cola', inicio: null, latido: null } });
+        break;
+      }
+      enCurso++;
+      correr(tr).catch(e => logger.warn(`armador: ${e.message}`)).finally(() => { enCurso--; despertar(); });
     }
-  } catch (e) { logger.warn(`armador: ${e.message}`); } finally { ocupado = false; }
+  } catch (e) { logger.warn(`armador: ${e.message}`); } finally { buscando = false; }
 }
-function despertar() { if (!ocupado) setImmediate(() => turno()); }
+// Un trabajo «corriendo» que no late hace 3 minutos quedó huérfano: el proceso que lo corría se reinició
+// (cada subida de un parche recarga el servidor). Si lo habían mandado a cancelar, queda cancelado; si no,
+// vuelve a la cola UNA vez para que arranque solo de nuevo; si ya se reintentó, queda con error.
+async function huerfanos() {
+  const { ArmadorTrabajo } = modelos();
+  const viejo = new Date(Date.now() - 3 * 60 * 1000);
+  const lista = await ArmadorTrabajo.find({ estado: 'corriendo', $or: [{ latido: { $lt: viejo } }, { latido: null, inicio: { $lt: viejo } }] }).select('cancelar reintentos').lean();
+  for (const t of lista) {
+    const filtro = { _id: t._id, estado: 'corriendo', $or: [{ latido: { $lt: viejo } }, { latido: null }] };
+    if (t.cancelar) await ArmadorTrabajo.updateOne(filtro, { $set: { estado: 'cancelado', fin: new Date() } });
+    else if (!(t.reintentos > 0)) await ArmadorTrabajo.updateOne(filtro, { $set: { estado: 'cola', inicio: null, latido: null, pasos: [], avance: 0, error: '' }, $inc: { reintentos: 1 } });
+    else await ArmadorTrabajo.updateOne(filtro, { $set: { estado: 'error', error: 'Se interrumpió dos veces (el servidor se reinició). Reintentalo.', fin: new Date() } });
+  }
+}
+function despertar() { if (!buscando) setImmediate(() => turno()); }
 function iniciar() { if (timer) return; timer = setInterval(turno, 15000); timer.unref(); despertar(); }
+const ocupados = () => enCurso;
 
-module.exports = { iniciar, despertar, correr, turno };
+module.exports = { iniciar, despertar, correr, turno, ocupados, huerfanos, A_LA_VEZ };

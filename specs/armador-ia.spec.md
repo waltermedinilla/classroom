@@ -152,3 +152,14 @@ el porcentaje variaba entre corridas—. El material del banco y de la base se b
 Endpoints: `GET /superadmin/armador/temarios?escuela=`, `GET|POST /superadmin/armador/temarios/:planMateria`,
 `POST /superadmin/armador/temarios-sacar` (`{escuela, tarea, planMateria | faltantes, forzar}`). Respaldo: `dcptemarios`.
 Pruebas: AR-13, AR-14 (unitarias); E2E con la IA de prueba (armar, reutilizar, controlar, vista y edición).
+
+## Varios trabajos a la vez (implementado, dic 2026)
+
+Hasta `ARMADOR_A_LA_VEZ` trabajos corren juntos entre todos los procesos (por defecto 3; de 1 a 8): por ejemplo sacar
+imágenes de un libro mientras se arman cuadernillos. Cada proceso toma de la cola mientras haya lugar y, después de tomar
+uno, controla el total en la base (si el otro proceso llenó el lugar, lo devuelve a la cola). Cada trabajo renueva un
+`latido` por minuto: uno «corriendo» sin latir hace 3 minutos quedó huérfano (cada subida de un parche recarga el servidor)
+y **vuelve solo a la cola una vez** (`reintentos`); si se corta de nuevo, queda con error. Si lo habían mandado a cancelar,
+queda cancelado, y «Cancelar» sobre uno huérfano lo cancela al instante (antes el pedido no lo leía nadie y quedaba
+«trabajando» hasta una hora). La barra de estado muestra «Trabajando en N cosas a
+la vez» y la lista de los demás.

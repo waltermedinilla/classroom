@@ -25,6 +25,8 @@ const trabajoSchema = new Schema({
   lanzadoPor: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   piloto:    { type: Boolean, default: false },     // lo lanzó el piloto automático (specs/armador-ia.spec.md)
   inicio:    { type: Date, default: null },
+  latido:    { type: Date, default: null },
+  reintentos: { type: Number, default: 0 },   // veces que volvió a la cola porque se cortó el proceso   // lo renueva cada minuto el proceso que lo corre: si deja de latir, el proceso murió
   fin:       { type: Date, default: null },
 }, { timestamps: true, minimize: false });
 

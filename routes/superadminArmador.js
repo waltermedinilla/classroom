@@ -343,6 +343,10 @@ router.post('/trabajos/:id/cancelar', async (req, res) => {
   try {
     await Trabajo.updateOne({ _id: req.params.id, estado: 'cola' }, { $set: { estado: 'cancelado', fin: new Date() } });
     await Trabajo.updateOne({ _id: req.params.id, estado: 'corriendo' }, { $set: { cancelar: true } });
+    // Si nadie lo está corriendo (el proceso se reinició y no late), se cancela acá mismo: si no, el
+    // pedido de cancelar no lo leería nadie.
+    const viejo = new Date(Date.now() - 2 * 60 * 1000);
+    await Trabajo.updateOne({ _id: req.params.id, estado: 'corriendo', $or: [{ latido: { $lt: viejo } }, { latido: null }] }, { $set: { estado: 'cancelado', fin: new Date() } });
     res.json({ ok: true });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
 });
