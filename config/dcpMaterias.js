@@ -99,4 +99,13 @@ const SECTORES = {
 const CAMPOS = { cientifica: 'Científico-tecnológica', tecnica: 'Técnica específica' };
 const MATERIAS = Object.fromEntries(Object.entries(SECTORES).flatMap(([s, x]) => x.materias.map(m => [m.id, { ...m, sector: s }])));
 
-module.exports = { SECTORES, CAMPOS, MATERIAS };
+// «Dibujo Técnico Asistido (Electricidad)»: la misma materia está en varias especialidades y, en un
+// texto suelto (avisos, listas), solo con el nombre no se sabe de cuál se habla.
+const nombreConEspecialidad = (id) => {
+  const m = MATERIAS[id];
+  if (!m) return id || '';
+  const s = SECTORES[m.sector];
+  return s ? `${m.nombre} (${s.nombre})` : m.nombre;
+};
+
+module.exports = { SECTORES, CAMPOS, MATERIAS, nombreConEspecialidad };

@@ -183,7 +183,7 @@
       if (x.cuadernillo && ['revisar', 'reusado', 'salteada'].indexOf(x.estado) >= 0) acc.appendChild(el('a', { class: 'ar-btn peq', href: '/cuadernillos/' + x.cuadernillo, target: '_blank' }, [ic('edit'), 'Abrir']));
       if (x.estado === 'fila') { acc.appendChild(btn('', 'arrow_upward', act(x.planMateria, 'subir'), 'peq')); acc.appendChild(btn('', 'arrow_downward', act(x.planMateria, 'bajar'), 'peq')); acc.appendChild(btn('Saltear', null, act(x.planMateria, 'saltear'), 'peq')); }
       if (x.estado === 'frenada' || (x.estado === 'salteada' && !x.cuadernillo)) acc.appendChild(btn('Reintentar', 'replay', act(x.planMateria, 'reintentar'), 'peq'));
-      tb.appendChild(el('tr', {}, [el('td', {}, [el('b', { text: x.nombre }), x.mensaje ? el('div', { class: 'ar-meta', text: x.mensaje }) : null]), el('td', { text: x.anio ? x.anio + '.°' : '' }),
+      tb.appendChild(el('tr', {}, [el('td', {}, [el('b', { text: x.nombre }), x.especialidad ? el('div', { class: 'ar-esp', text: x.especialidad }) : null, x.mensaje ? el('div', { class: 'ar-meta', text: x.mensaje }) : null]), el('td', { text: x.anio ? x.anio + '.°' : '' }),
         el('td', {}, [el('span', { class: 'ar-chip ' + E[1], text: E[0] + (x.estado === 'completando' || x.vueltas ? ' (' + x.vueltas + ')' : '') }), x.avance != null ? el('div', { class: 'ar-prog', style: 'margin-top:5px' }, [el('i', { style: 'width:' + x.avance + '%' })]) : null]),
         el('td', { text: x.dcp == null ? '—' : x.dcp + ' %' }), el('td', { text: x.costo ? usd(x.costo) : '—' }), el('td', {}, [acc])]));
     });

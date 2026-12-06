@@ -71,7 +71,7 @@ async function datosIdeas(escuela, docente) {
         d.n += p.n; d.creadas += p.creadas; d.descartadas += p.descartadas; d.costo += p.costo; d.tipos[p._id.tipo] = p.n; d.temas.push(...p.temas);
         docentes.set(k, d);
       }
-      datos = { plan, cuadernillos: biblioteca.map(b => ({ id: String(b._id), titulo: b.titulo, revision: b.estado === 'revision', materiaClave: b.materiaClave, planMateria: b.planMateria ? (PLAN.MATERIAS[b.planMateria] || {}).nombre || '' : '', plantilla: b.plantilla, capitulos: (b.piezas.capitulos || []).length, fecha: b.createdAt, copias: (nCopias.get(String(b._id)) || {}).n || 0, publicados: (nCopias.get(String(b._id)) || {}).publicados || 0 })),
+      datos = { plan, cuadernillos: biblioteca.map(b => ({ id: String(b._id), titulo: b.titulo, revision: b.estado === 'revision', materiaClave: b.materiaClave, planMateria: b.planMateria ? PLAN.nombreConEspecialidad(b.planMateria) : '', plantilla: b.plantilla, capitulos: (b.piezas.capitulos || []).length, fecha: b.createdAt, copias: (nCopias.get(String(b._id)) || {}).n || 0, publicados: (nCopias.get(String(b._id)) || {}).publicados || 0 })),
         cuadernilloActivo: !!(escuela.modules && escuela.modules.ideas && escuela.modules.ideas.cuadernillo), pedidos, docentes: [...docentes.values()].sort((a, b) => b.n - a.n), consumo, topes: I.topes(escuela), estados, curriculares, herramientas,
         docentesActivos: docentes.size, convertidas: pedidos.length ? Math.round(100 * pedidos.filter(p => p.estado === 'creada').length / pedidos.length) : 0 };
     }

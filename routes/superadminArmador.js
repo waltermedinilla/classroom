@@ -64,7 +64,7 @@ router.get('/datos', async (req, res) => {
       trabajos: trabajos.map(trabajoVista), banco: nBanco, gastoMes: gastoMes ? Math.round(gastoMes.c * 100) / 100 : 0,
       escuelas: escuelas.map(e => ({ id: String(e._id), nombre: e.name, sectores: (e.modules && e.modules.ideas && e.modules.ideas.sectores) || [] })),
       plan: Object.entries(PLAN.SECTORES).map(([id, s]) => ({ id, nombre: s.nombre, materias: s.materias.map(m => ({ id: m.id, nombre: m.nombre, anio: m.anio })) })),
-      cuadernillos: revision.map(c => ({ id: String(c._id), titulo: c.titulo, estado: c.estado, school: String(c.school), materia: c.planMateria ? (PLAN.MATERIAS[c.planMateria] || {}).nombre || '' : '', dcp: c.controlDcp ? c.controlDcp.porcentaje : null })),
+      cuadernillos: revision.map(c => ({ id: String(c._id), titulo: c.titulo, estado: c.estado, school: String(c.school), materia: c.planMateria ? PLAN.nombreConEspecialidad(c.planMateria) : '', dcp: c.controlDcp ? c.controlDcp.porcentaje : null })),
       herramientas: herr, piloto: await pilotoVista(),
     });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo cargar' }); }
@@ -85,7 +85,10 @@ async function pilotoVista() {
     coberturaMin: p.coberturaMin, maxVueltas: p.maxVueltas, reusar: p.reusar, pausadoHasta: p.pausadoHasta, estadoTexto: p.estadoTexto,
     gastoHoy: await suma(hoy), gastoMes: await suma(mes),
     cola: p.cola.slice().sort((a, b) => a.orden - b.orden).map(x => ({ planMateria: x.planMateria, nombre: (PLAN.MATERIAS[x.planMateria] || {}).nombre || x.planMateria,
-      anio: (PLAN.MATERIAS[x.planMateria] || {}).anio || '', estado: x.estado, cuadernillo: x.cuadernillo ? String(x.cuadernillo) : null, dcp: x.dcp, costo: x.costo,
+      anio: (PLAN.MATERIAS[x.planMateria] || {}).anio || '',
+      // La misma materia existe en varias especialidades (p. ej. Dibujo Técnico Asistido): sin esto no se distinguen.
+      especialidad: (PLAN.SECTORES[(PLAN.MATERIAS[x.planMateria] || {}).sector || String(x.planMateria).split(':')[0]] || {}).nombre || '',
+      estado: x.estado, cuadernillo: x.cuadernillo ? String(x.cuadernillo) : null, dcp: x.dcp, costo: x.costo,
       mensaje: x.mensaje, vueltas: x.vueltas, avance: x.trabajo ? av.get(String(x.trabajo)) || 0 : null, terminadoEl: x.terminadoEl })),
   };
 }

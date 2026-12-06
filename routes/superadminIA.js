@@ -67,7 +67,7 @@ async function paraHacer() {
   if (revision.length) items.push({ tipo: 'revisar', icono: 'auto_stories', color: 'az', titulo: `${revision.length} cuadernillo${revision.length > 1 ? 's esperan' : ' espera'} tu revisión`,
     detalle: revision.slice(0, 3).map(c => c.titulo + (c.controlDcp && c.controlDcp.porcentaje != null ? ` (${c.controlDcp.porcentaje} % DCP)` : '')).join(', ') + (revision.length > 3 ? '…' : ''),
     accion: 'Revisar', ir: 'materias', filtro: 'revisar' });
-  for (const x of piloto.cola.filter(x => x.estado === 'frenada')) items.push({ tipo: 'frenada', icono: 'warning', color: 'no', titulo: `${(PLAN.MATERIAS[x.planMateria] || {}).nombre || x.planMateria} quedó frenada en el piloto`, detalle: x.mensaje, accion: 'Ver y reintentar', ir: 'piloto' });
+  for (const x of piloto.cola.filter(x => x.estado === 'frenada')) items.push({ tipo: 'frenada', icono: 'warning', color: 'no', titulo: `${PLAN.nombreConEspecialidad(x.planMateria)} quedó frenada en el piloto`, detalle: x.mensaje, accion: 'Ver y reintentar', ir: 'piloto' });
   for (const e of escuelas) {
     if (!(e.modules && e.modules.ideas && e.modules.ideas.enabled)) continue;
     const t = I.topes(e);
@@ -131,7 +131,7 @@ router.get('/hoy', async (req, res) => {
         conexionesOk: conexiones.filter(c => c.probadoOk).length, conexiones: conexiones.length },
       items, conceptos,
       piloto: { encendido: piloto.encendido, escuela: pilotoSchool ? pilotoSchool.name : '', sectores: piloto.sectores, estadoTexto: piloto.estadoTexto,
-        enCurso: enCurso ? { nombre: (PLAN.MATERIAS[enCurso.planMateria] || {}).nombre, estado: enCurso.estado, vueltas: enCurso.vueltas } : null,
+        enCurso: enCurso ? { nombre: PLAN.nombreConEspecialidad(enCurso.planMateria), estado: enCurso.estado, vueltas: enCurso.vueltas } : null,
         hoy: piloto.cola.filter(x => x.terminadoEl && x.terminadoEl >= hoyInicio && x.estado === 'revisar').length, maxDia: piloto.maxDia, topeDiaUsd: piloto.topeDiaUsd,
         gastoHoy: r2((await ArmadorTrabajo.aggregate([{ $match: { piloto: true, createdAt: { $gte: hoyInicio } } }, { $group: { _id: null, c: { $sum: '$costo' } } }]))[0]?.c || 0) },
     });
@@ -182,7 +182,7 @@ router.get('/materias', async (req, res) => {
     }
     const conPlan = new Set(materias.map(m => m.id));
     const otros = libs.filter(b => !b.planMateria || !conPlan.has(b.planMateria)).map(b => ({ id: String(b._id), titulo: b.titulo, estado: b.estado, materiaClave: b.materiaClave,
-      planMateria: b.planMateria ? (PLAN.MATERIAS[b.planMateria] || {}).nombre || b.planMateria : '', docentes: ((nCop.get(String(b._id)) || {}).docentes || []).filter(Boolean).length }));
+      planMateria: b.planMateria ? PLAN.nombreConEspecialidad(b.planMateria) : '', docentes: ((nCop.get(String(b._id)) || {}).docentes || []).filter(Boolean).length }));
     res.json({ escuela: { id: String(sid), nombre: escuela.name, cuadernilloActivo: !!mod.cuadernillo },
       sectores: Object.entries(PLAN.SECTORES).map(([id, x]) => ({ id, nombre: x.nombre, activo: sectores.includes(id) })),
       materias, otros, puedeArmar: !!tareaRed, pilotoAqui: String(piloto.school || '') === String(sid) });
