@@ -20,6 +20,7 @@ const trabajoSchema = new Schema({
                imagenes: [{ type: Schema.Types.ObjectId, ref: 'BancoImagen' }], texto: { type: String, default: '' },
                informe: { type: Schema.Types.Mixed, default: null } },
   error:     { type: String, default: '' },
+  respuestaFallida: { type: String, default: '' },   // lo que contestó la IA cuando no se pudo leer (para ver qué pasó)
   lanzadoPor: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   piloto:    { type: Boolean, default: false },     // lo lanzó el piloto automático (specs/armador-ia.spec.md)
   inicio:    { type: Date, default: null },

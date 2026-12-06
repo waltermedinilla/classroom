@@ -126,3 +126,13 @@ test('AR-11 modelos que razonan y regiones: <think> antes del JSON, respuesta va
   r = await CL.chat(c, 'kimi', [{ role: 'user', content: 'x' }], { fetchImpl: async () => ({ ok: false, status: 400, text: async () => cuerpo }) });
   assert.match(r.error, /^kimi: está alojado fuera de Europa y Estados Unidos/);
 });
+
+test('AR-12 JSON con deslices chicos se lee; uno cortado por el máximo de tokens lo dice', async () => {
+  assert.deepStrictEqual(CL.leerJson('{"titulo": "Del tablero\nal plano", "temas": ["a", "b",],}'), { titulo: 'Del tablero\nal plano', temas: ['a', 'b'] });
+  assert.deepStrictEqual(CL.leerJson('{"t": "coma, dentro ,]"}'), { t: 'coma, dentro ,]' });
+  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{ "titulo": "Del tablero al plano digital", "subtitulo": "Dibujo' }, finish_reason: 'length' }], usage: {} }) });
+  const r = await CL.chat({ proveedor: 'deepseek', baseUrl: 'https://x/v1', claveCifrada: cifrar('k') }, 'deepseek-v4-pro', [{ role: 'user', content: 'x' }], { maxTokens: 2500, fetchImpl });
+  assert.ok(!r.ok && r.cortado);
+  assert.match(r.error, /se cortó: llegó al máximo de 2500 tokens/);
+  assert.match(r.texto, /^\{ "titulo"/);
+});

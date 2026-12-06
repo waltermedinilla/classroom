@@ -383,6 +383,7 @@
     t.pasos.forEach(function (p) { ul.appendChild(el('li', { class: p.estado }, [ic(ICP[p.estado] || 'radio_button_unchecked'), p.texto])); });
     c.appendChild(ul);
     if (t.error) c.appendChild(el('div', { class: 'ar-err', text: t.error }));
+    if (t.respuestaFallida && t.estado === 'error') c.appendChild(el('details', { class: 'ar-crudo' }, [el('summary', { text: 'Ver lo que contestó la IA' }), el('pre', { text: t.respuestaFallida })]));
     if (t.resultado.texto) c.appendChild(el('div', { class: 'ar-res', text: t.resultado.texto }));
     if (t.resultado.informe) {
       var inf = t.resultado.informe, tb = el('tbody');

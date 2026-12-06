@@ -42,8 +42,32 @@ function leerJson(txt) {
   const s = String(txt || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, '').replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
   try { return JSON.parse(s); } catch (e) { /* sigue */ }
   const i = s.indexOf('{'), j = s.lastIndexOf('}');
-  if (i >= 0 && j > i) { try { return JSON.parse(s.slice(i, j + 1)); } catch (e) { /* nada */ } }
+  if (i >= 0 && j > i) {
+    const x = s.slice(i, j + 1);
+    try { return JSON.parse(x); } catch (e) { /* sigue */ }
+    try { return JSON.parse(arreglarJson(x)); } catch (e) { /* nada */ }
+  }
   return null;
+}
+
+// Deslices chicos que cometen los modelos y que no cambian el contenido: saltos de línea o tabs
+// sin escapar dentro de un texto, y comas de más antes de } o ]. Recorre respetando las comillas.
+function arreglarJson(x) {
+  let out = '', enTexto = false, esc = false;
+  for (const ch of x) {
+    if (enTexto) {
+      if (esc) { esc = false; out += ch; continue; }
+      if (ch === '\\') { esc = true; out += ch; continue; }
+      if (ch === '"') { enTexto = false; out += ch; continue; }
+      if (ch === '\n') { out += '\\n'; continue; }
+      if (ch === '\r') continue;
+      if (ch === '\t') { out += '\\t'; continue; }
+      out += ch; continue;
+    }
+    if (ch === '"') enTexto = true;
+    out += ch;
+  }
+  return out.replace(/,(\s*[}\]])/g, '$1');
 }
 
 const costoDe = (uso, precios = {}) => Math.round(((uso.entrada * (precios.entrada || 0) + uso.salida * (precios.salida || 0)) / 1e6) * 1e6) / 1e6;
@@ -79,9 +103,13 @@ async function chat(conexion, modelo, messages, { json = true, maxTokens = 4000,
     const fin = data.choices && data.choices[0] && data.choices[0].finish_reason;
     // Los modelos que razonan gastan tokens antes de contestar: con un máximo corto llegan vacíos.
     if (!contenido.trim()) return { ok: false, uso, error: fin === 'length' ? 'La IA se quedó sin espacio antes de contestar (los modelos que «piensan» gastan tokens razonando): subí el máximo de tokens de la tarea.' : 'La IA contestó vacío.' };
-    if (!json) return { ok: true, texto: contenido, uso };
+    const cortado = fin === 'length';
+    if (!json) return { ok: true, texto: contenido, uso, cortado };
     const j = leerJson(contenido);
-    return j ? { ok: true, json: j, uso } : { ok: false, error: `La IA no devolvió un JSON válido. Empezó así: «${contenido.replace(/\s+/g, ' ').trim().slice(0, 120)}»`, uso, texto: contenido.slice(0, 500) };
+    if (j) return { ok: true, json: j, uso };
+    return { ok: false, uso, cortado, texto: contenido.slice(0, 20000),
+      error: cortado ? `La respuesta de la IA se cortó: llegó al máximo de ${maxTokens} tokens antes de terminar el JSON (los modelos que «piensan» gastan parte razonando). Subí el máximo de tokens de la tarea.`
+        : `La IA no devolvió un JSON válido. Empezó así: «${contenido.replace(/\s+/g, ' ').trim().slice(0, 120)}»` };
   } catch (e) {
     return { ok: false, error: e.name === 'AbortError' ? 'La IA tardó demasiado.' : 'No se pudo conectar con el proveedor: ' + e.message };
   } finally { clearTimeout(t); }
@@ -136,4 +164,4 @@ async function embeddings(conexion, modelo, textos, { dimensions = 0, timeoutMs 
 
 const imagen = (buf, mime = 'image/jpeg') => ({ type: 'image_url', image_url: { url: `data:${mime};base64,${Buffer.from(buf).toString('base64')}` } });
 
-module.exports = { PROVEEDORES, cabeceras, PARECE_VISION, chat, embeddings, listarModelos, leerJson, costoDe, imagen };
+module.exports = { PROVEEDORES, cabeceras, arreglarJson, PARECE_VISION, chat, embeddings, listarModelos, leerJson, costoDe, imagen };

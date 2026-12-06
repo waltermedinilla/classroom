@@ -37,9 +37,19 @@ async function correr(trabajo, { fetchImpl } = {}) {
     avance(n) { trabajo.avance = Math.max(trabajo.avance, Math.min(99, n)); guardar(); },
     check() { /* se lee el pedido de cancelar al guardar cada paso */ if (trabajo._cancelar) throw new T.Parar('Cancelado.'); },
     async ia(messages, o = {}) {
-      const r = await CL.chat(conexion, tarea.modelo, messages, { json: true, maxTokens: o.maxTokens || tarea.maxTokens, temperature: tarea.temperatura, precios, sesion: String(trabajo._id), fetchImpl });
+      // El máximo de la tarea es un piso: los pasos piden poco (p. ej. 2500 para el índice), pero un
+      // modelo que razona gasta tokens pensando y con eso no llega a cerrar el JSON.
+      let max = Math.max(o.maxTokens || 0, tarea.maxTokens || 0, ctx.maxAprendido || 0) || 4000;
+      let r = await CL.chat(conexion, tarea.modelo, messages, { json: true, maxTokens: max, temperature: tarea.temperatura, precios, sesion: String(trabajo._id), fetchImpl });
       cuenta(r);
-      if (!r.ok) throw new T.Parar(r.error);
+      // Si se cortó por largo, un reintento con el doble (hasta 32 000).
+      if (!r.ok && r.cortado && max < 32000) {
+        max = Math.min(32000, max * 2);
+        r = await CL.chat(conexion, tarea.modelo, messages, { json: true, maxTokens: max, temperature: tarea.temperatura, precios, sesion: String(trabajo._id), fetchImpl });
+        cuenta(r);
+        if (r.ok) ctx.maxAprendido = max;   // los pasos siguientes ya piden ese máximo y no gastan un intento
+      }
+      if (!r.ok) { if (r.texto) trabajo.respuestaFallida = r.texto; throw new T.Parar(r.error); }
       return r.json;
     },
     // Para lotes (imágenes, páginas): un lote que falla se saltea; tres fallas seguidas cortan el trabajo.

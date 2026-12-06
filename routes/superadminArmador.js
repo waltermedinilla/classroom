@@ -39,7 +39,7 @@ const DIR_FUENTES = path.join(RAIZ, 'archivos', 'armador', 'fuentes');
 
 const conexionVista = (c) => ({ id: String(c._id), nombre: c.nombre, proveedor: c.proveedor, baseUrl: c.baseUrl, jsonNativo: c.jsonNativo, tieneClave: !!c.claveCifrada,
   claveFin: c.claveFin, modelos: c.modelos || [], probadoEn: c.probadoEn, probadoOk: c.probadoOk, probadoMsg: c.probadoMsg });
-const trabajoVista = (t) => ({ id: String(t._id), tarea: t.tareaFoto, estado: t.estado, avance: t.avance, costo: t.costo, pasos: t.pasos, error: t.error,
+const trabajoVista = (t) => ({ id: String(t._id), tarea: t.tareaFoto, estado: t.estado, avance: t.avance, costo: t.costo, pasos: t.pasos, error: t.error, respuestaFallida: t.respuestaFallida || '',
   fuentes: (t.fuentes || []).map(f => ({ nombre: f.nombre, desde: f.desde, hasta: f.hasta })), destino: t.destino, parametros: t.parametros,
   resultado: { cuadernillo: t.resultado && t.resultado.cuadernillo ? String(t.resultado.cuadernillo) : null, imagenes: (t.resultado && t.resultado.imagenes || []).length,
     texto: t.resultado ? t.resultado.texto : '', informe: t.resultado ? t.resultado.informe : null }, creado: t.createdAt, fin: t.fin });
