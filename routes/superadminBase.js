@@ -23,7 +23,7 @@ router.use(requireAuth, requireSuperAdmin);
 const valido = (id) => mongoose.isValidObjectId(id);
 const num = (x, def, min, max) => { const n = Number(x); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
 
-router.get('/', (req, res) => res.render('superadmin/base', { activePage: 'base' }));
+router.get('/', (req, res) => res.redirect('/superadmin/ia?viejo=base'));   // vive en el Centro de IA
 
 router.get('/datos', async (req, res) => {
   try {

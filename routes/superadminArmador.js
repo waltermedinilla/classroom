@@ -44,7 +44,8 @@ const trabajoVista = (t) => ({ id: String(t._id), tarea: t.tareaFoto, estado: t.
   resultado: { cuadernillo: t.resultado && t.resultado.cuadernillo ? String(t.resultado.cuadernillo) : null, imagenes: (t.resultado && t.resultado.imagenes || []).length,
     texto: t.resultado ? t.resultado.texto : '', informe: t.resultado ? t.resultado.informe : null }, creado: t.createdAt, fin: t.fin });
 
-router.get('/', (req, res) => res.render('superadmin/armador', { activePage: 'armador' }));
+// La pantalla vive en el Centro de IA; el navegador conserva el #pestaña y el Centro lo traduce.
+router.get('/', (req, res) => res.redirect('/superadmin/ia?viejo=armador'));
 
 // Todo lo que necesita la pantalla.
 router.get('/datos', async (req, res) => {

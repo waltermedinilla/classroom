@@ -2,7 +2,14 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var D = null, TAB = (location.hash || '#piloto').slice(1), POLL = null;
+  // Dentro del Centro de IA la pestaña la fija la sección (window.AR_TAB); ir a otra pestaña es ir a
+  // otra sección del Centro.
+  var D = null, TAB = window.AR_TAB || (location.hash || '#piloto').slice(1), POLL = null;
+  var SECCION_DE = { piloto: 'piloto', tareas: 'tareas', trabajos: 'trabajos', fuentes: 'libros', banco: 'banco', biblioteca: 'materias', conexiones: 'conexiones' };
+  function irA(tab) {
+    if (window.AR_TAB) { location.href = '/superadmin/ia?s=' + (SECCION_DE[tab] || 'hoy'); return true; }
+    TAB = tab; history.replaceState(null, '', '#' + tab); return false;
+  }
 
   var TIPOS = {
     imagenes:    { t: 'Extraer imágenes', d: 'Saca las figuras de libros PDF, descarta adornos y las etiqueta.', icono: 'image_search', c: '#0b8043', vision: true, fuentes: true },
@@ -205,7 +212,7 @@
   }
 
   function editarTarea(t) {
-    if (!D.conexiones.length) { TAB = 'conexiones'; pintar(); return toast('Primero cargá una conexión.'); }
+    if (!D.conexiones.length) { if (!irA('conexiones')) pintar(); return toast('Primero cargá una conexión.'); }
     t = t || { tipo: 'imagenes', conexion: D.conexiones[0].id, temperatura: 0.4, maxTokens: 6000, topeUsd: 1, activa: true, precioEntrada: 0, precioSalida: 0 };
     var tipo = t.tipo, f = el('div', { class: 'ar-form' });
     var nombre = el('input', { class: 'ar-in', value: t.nombre || '', placeholder: 'Ej.: Etiquetador de imágenes', maxlength: 80 });
@@ -323,7 +330,7 @@
         if (P.tipos) par.tipos = Object.keys(P.tipos).filter(function (k) { return P.tipos[k].checked; });
         await api('/superadmin/armador/trabajos', { tarea: t.id, fuentes: fuentes, parametros: par,
           destino: { school: escuela ? escuela.value : (cuad ? (D.cuadernillos.filter(function (c) { return c.id === cuad.value; })[0] || {}).school : null), planMateria: materia ? materia.value : '', cuadernillo: cuad ? cuad.value : null } });
-        cerrar(); toast('Trabajo en marcha.'); TAB = 'trabajos'; history.replaceState(null, '', '#trabajos'); cargar();
+        cerrar(); toast('Trabajo en marcha.'); if (!irA('trabajos')) cargar();
       } catch (e) { err.textContent = e.message; b.disabled = false; }
     }, 'pri')]);
   }

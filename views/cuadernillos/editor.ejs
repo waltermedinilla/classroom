@@ -14,7 +14,7 @@
 </head>
 <body class="ce-body">
   <header class="ce-bar">
-    <a class="ce-ib" href="<%= course ? '/courses/' + course._id + '#ideas' : '/superadmin/armador#biblioteca' %>" title="Volver a <%= course ? course.name : 'el Armador IA' %>"><span class="material-symbols-outlined">arrow_back</span></a>
+    <a class="ce-ib" href="<%= course ? '/courses/' + course._id + '#ideas' : '/superadmin/ia?s=materias' %>" title="Volver a <%= course ? course.name : 'el Centro de IA' %>"><span class="material-symbols-outlined">arrow_back</span></a>
     <div class="ce-tit"><button type="button" id="ceTitulo" class="ce-tbtn" title="Cambiar el título"><%= c.titulo %></button><div class="ce-s"><% if (course) { %><%= course.name %><%= course.division ? ' · ' + course.division.name : '' %><% } else { %>Biblioteca · <%= c.estado === 'revision' ? 'en revisión' : 'publicado para los docentes' %><% } %> · <span id="cePags">…</span> páginas</div></div>
     <span class="ce-chip" id="ceEstado">Guardado</span>
     <span class="ce-sp"></span>

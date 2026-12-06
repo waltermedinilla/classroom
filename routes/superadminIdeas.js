@@ -38,14 +38,14 @@ async function escuelaElegida(req) {
   return { escuelas, escuela: escuelas.find(e => String(e._id) === id) || null };
 }
 
-router.get('/', async (req, res) => {
-  try {
-    const { escuelas, escuela } = await escuelaElegida(req);
-    let datos = null, plan = null;
-    if (escuela) {
+// Datos de Ideas IA de una escuela (peticiones, docentes, consumo, topes, motor, DCP, plan y
+// biblioteca). Los usa el Centro de IA (routes/superadminIA.js).
+async function datosIdeas(escuela, docente) {
+  let datos = null, plan = null;
+  {
       const sid = escuela._id;
       const filtro = { school: sid };
-      if (valido(req.query.docente)) filtro.user = new mongoose.Types.ObjectId(req.query.docente);
+      if (valido(docente)) filtro.user = new mongoose.Types.ObjectId(docente);
       const desde = new Date(Date.now() - 31 * 24 * 3600 * 1000);
       const [pedidos, porDocente, consumo, estados, curriculares, herramientas] = await Promise.all([
         IdeaPedido.find(filtro).sort({ createdAt: -1 }).limit(60).populate('user', 'name').lean(),
@@ -75,9 +75,15 @@ router.get('/', async (req, res) => {
         cuadernilloActivo: !!(escuela.modules && escuela.modules.ideas && escuela.modules.ideas.cuadernillo), pedidos, docentes: [...docentes.values()].sort((a, b) => b.n - a.n), consumo, topes: I.topes(escuela), estados, curriculares, herramientas,
         docentesActivos: docentes.size, convertidas: pedidos.length ? Math.round(100 * pedidos.filter(p => p.estado === 'creada').length / pedidos.length) : 0 };
     }
-    res.render('superadmin/ideas', { activePage: 'ideas', escuelas, escuela, datos, iaConfigurada: IA.configurada(), ocrProveedor: ocrP.configurado(),
-      tipos: I.TIPOS, docenteFiltro: str(req.query.docente) });
-  } catch (err) { logDeRuta(err, res); res.status(500).send('Error del servidor'); }
+  return datos;
+}
+
+// La pantalla vieja ahora vive en el Centro de IA (Walter, 2026-12-05: «una sola entrada»).
+router.get('/', (req, res) => {
+  const q = new URLSearchParams({ s: 'uso' });
+  if (valido(req.query.escuela)) q.set('escuela', req.query.escuela);
+  if (valido(req.query.docente)) q.set('docente', req.query.docente);
+  res.redirect('/superadmin/ia?' + q.toString());
 });
 
 // Ver la conversación completa de un pedido.
@@ -262,4 +268,6 @@ router.post('/cuadernillos/:id/borrar', async (req, res) => {
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo borrar' }); }
 });
 
+router.datosIdeas = datosIdeas;
+router.escuelaElegida = escuelaElegida;
 module.exports = router;

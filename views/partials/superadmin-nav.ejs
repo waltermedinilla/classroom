@@ -59,19 +59,10 @@
     Auditoría
   </a>
   <%# Ideas con IA y motor de documentos (specs/ideas-con-ia.spec.md). %>
-  <a href="/superadmin/ideas" class="admin-nav-item <%= activePage === 'ideas' ? 'active' : '' %>">
+  <%# Centro de IA: Ideas IA, Base de conocimiento y Armador IA en una sola entrada (routes/superadminIA.js). %>
+  <a href="/superadmin/ia" class="admin-nav-item <%= ['ia', 'ideas', 'armador', 'base'].includes(activePage) ? 'active' : '' %>">
     <span class="material-symbols-outlined">auto_awesome</span>
-    Ideas IA
-  </a>
-  <%# Base de conocimiento: provincia (DCP), escuelas, libros, caché (specs/base-conocimiento.spec.md). %>
-  <a href="/superadmin/base" class="admin-nav-item <%= activePage === 'base' ? 'active' : '' %>">
-    <span class="material-symbols-outlined">travel_explore</span>
-    Base de conocimiento
-  </a>
-  <%# Armador IA: proveedores, tareas y trabajos que arman cuadernillos (specs/armador-ia.spec.md). %>
-  <a href="/superadmin/armador" class="admin-nav-item <%= activePage === 'armador' ? 'active' : '' %>">
-    <span class="material-symbols-outlined">precision_manufacturing</span>
-    Armador IA
+    Centro de IA
   </a>
   <%# Novedades guiadas: cuántos las vieron (specs/recorrido-novedades.spec.md, D7). %>
   <a href="/superadmin/novedades" class="admin-nav-item <%= activePage === 'novedades' ? 'active' : '' %>">

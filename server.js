@@ -78,6 +78,7 @@ const cuadernillosRoutes = require('./routes/cuadernillos');
 const superadminIdeas    = require('./routes/superadminIdeas');
 const superadminArmador  = require('./routes/superadminArmador');
 const superadminBase     = require('./routes/superadminBase');
+const superadminIA       = require('./routes/superadminIA');
 const baseConocimiento   = require('./routes/base');
 const tallerRoutes     = require('./routes/taller');
 const { BOTON_SUGERENCIAS_VISIBLE } = require('./config/sugerencias');
@@ -869,6 +870,7 @@ if (process.env.MESSAGES_ENABLED !== 'false') {
 app.use('/superadmin/ideas', superadminIdeas);
 app.use('/superadmin/armador', superadminArmador);
 app.use('/superadmin/base', superadminBase);
+app.use('/superadmin/ia', superadminIA);   // Centro de IA
 app.use('/base', baseConocimiento);   // Base de conocimiento del docente (specs/base-conocimiento.spec.md)
 app.use('/superadmin',  superadminRoutes);
 app.use('/directivo',   directivoRoutes);

@@ -1,0 +1,155 @@
+<%# Superadmin → Centro de IA (routes/superadminIA.js; Walter, 2026-12-05, maqueta-centro-ia.png). Junta Ideas IA,
+    Base de conocimiento y Armador IA. Lo que viene de la base se escapa al imprimir; lo de los scripts va con textContent. %>
+<%
+  const AR = { piloto: 'piloto', trabajos: 'trabajos', banco: 'banco', conexiones: 'conexiones', tareas: 'tareas', libros: 'fuentes' }[seccion];
+  const SB = { libros: ['libros'], dcp: ['provincia'], base: ['escuelas', 'cache'], ajustes: ['ajustes'] }[seccion];
+  const conEscuela = ['materias', 'uso', 'dcp'].includes(seccion);
+  const titulo = (secciones.find(x => x[0] === seccion) || [])[2];
+  let grupo = null;
+%>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= titulo %> · Centro de IA - Superadmin</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/armador.css">
+  <link rel="stylesheet" href="/css/centroIA.css">
+</head>
+<body>
+  <%- include('../partials/header') %>
+  <main class="main-content main-content-ancho">
+    <%- include('../partials/superadmin-nav') %>
+    <div class="ci">
+      <nav class="ci-nav" aria-label="Centro de IA">
+        <div class="h"><span class="material-symbols-outlined">auto_awesome</span>Centro de IA</div>
+        <% secciones.forEach(([id, g, t, ic]) => { if (g && g !== grupo) { grupo = g; %><div class="g"><%= g %></div><% } %>
+          <a href="/superadmin/ia?s=<%= id %><%= escuela && ['materias','uso','dcp'].includes(id) ? '&escuela=' + escuela._id : '' %>" class="<%= id === seccion ? 'on' : '' %>" data-s="<%= id %>">
+            <span class="material-symbols-outlined"><%= ic %></span><%= t %>
+            <% if (insignias[id]) { %><span class="ci-b <%= id === 'hoy' ? 'r' : '' %>"><%= insignias[id] %></span><% } %></a>
+        <% }) %>
+      </nav>
+      <section>
+        <div class="ci-cab"><h1><%= titulo %></h1>
+          <% if (conEscuela && escuelas.length) { %><form method="get" class="ci-sel"><input type="hidden" name="s" value="<%= seccion %>">Escuela
+            <select name="escuela" class="ia-in" onchange="this.form.submit()"><% escuelas.forEach(e => { %><option value="<%= e._id %>" <%= escuela && String(e._id) === String(escuela._id) ? 'selected' : '' %>><%= e.name %></option><% }) %></select></form><% } %>
+        </div>
+
+        <% if (seccion === 'hoy') { %><div id="ciHoy"><div class="ar-vacio">Cargando…</div></div><% } %>
+        <% if (seccion === 'materias') { %><div id="ciMaterias" data-escuela="<%= escuela ? escuela._id : '' %>"><div class="ar-vacio">Cargando…</div></div><% } %>
+
+        <% if (seccion === 'uso' || seccion === 'dcp') { %>
+          <% if (!iaConfigurada && seccion === 'uso') { %>
+            <div class="ia-caja" style="background:#fef7e0;border-color:#fbe3a1;color:#8a5300">La IA de texto <b>no está configurada</b> en el servidor (falta <code>IA_TEXTO_API_KEY</code>). El motor igual extrae el texto de los archivos; las fichas y los pedidos se activan al cargar la clave.</div>
+          <% } %>
+          <% if (escuela && datos) { const c = datos.consumo, t = datos.topes; %>
+            <% if (seccion === 'uso') { %>
+      <% if (!(escuela.modules && escuela.modules.ideas && escuela.modules.ideas.enabled)) { %>
+        <div class="ia-caja">El módulo <b>Ideas con IA</b> está apagado en esta escuela. Se prende en <a href="/superadmin/schools/<%= escuela._id %>/edit">Escuelas → Editar</a>.</div>
+      <% } %>
+      <div class="ia-kpis">
+        <div class="ia-k"><div class="n"><%= c.pedidos %></div><div class="t">peticiones este mes</div></div>
+        <div class="ia-k"><div class="n"><%= datos.docentesActivos %></div><div class="t">docentes que la usaron (31 días)</div></div>
+        <div class="ia-k"><div class="n"><%= datos.convertidas %> %</div><div class="t">convertidas en actividades</div></div>
+        <div class="ia-k"><div class="n">US$ <%= c.total.toFixed(2) %></div><div class="t">gastado de US$ <%= t.mensualUsd %> este mes</div>
+          <div class="ia-barra"><i style="width:<%= Math.min(100, t.mensualUsd ? Math.round(100 * c.total / t.mensualUsd) : 100) %>%"></i></div></div>
+      </div>
+
+      <div class="ia-caja"><h4><span class="material-symbols-outlined">forum</span>Peticiones
+        <% if (docenteFiltro) { %><a href="?s=uso&escuela=<%= escuela._id %>" style="font-size:12.5px;font-weight:400;margin-left:auto">Ver todos los docentes</a><% } %></h4>
+        <div class="ia-scroll"><table class="ia-tabla">
+          <thead><tr><th>Cuándo</th><th>Docente</th><th>Materia</th><th>Pidió</th><th>Resultado</th><th>US$</th><th></th></tr></thead>
+          <tbody>
+            <% if (!datos.pedidos.length) { %><tr><td colspan="7" style="color:var(--text-secondary)">Todavía no hay peticiones.</td></tr><% } %>
+            <% datos.pedidos.forEach(p => { %>
+              <tr><td style="white-space:nowrap"><%= fmt.fechaHora(p.createdAt) %></td>
+                <td><a href="?s=uso&escuela=<%= escuela._id %>&docente=<%= p.user && p.user._id %>"><%= p.user ? p.user.name : '—' %></a></td>
+                <td><%= p.materia %></td><td><%= tipos[p.pedido && p.pedido.tipo] || '' %> · <%= p.pedido && p.pedido.tema %></td>
+                <td><span class="ia-chip <%= p.estado %>"><%= { generada: 'Pendiente', creada: 'Actividad creada', descartada: 'Descartada', error: 'Error' }[p.estado] %></span></td>
+                <td><%= (p.costo || 0).toFixed(4) %></td>
+                <td><a href="#" data-pedido="<%= p._id %>">Ver conversación</a></td></tr>
+            <% }) %>
+          </tbody></table></div></div>
+
+      <div class="ia-caja"><h4><span class="material-symbols-outlined">explore</span>Hacia dónde va cada docente (31 días)</h4>
+        <div class="ia-scroll"><table class="ia-tabla">
+          <thead><tr><th>Docente</th><th>Más pide</th><th>Temas</th><th>Usa / descarta</th><th>US$</th></tr></thead>
+          <tbody>
+            <% if (!datos.docentes.length) { %><tr><td colspan="5" style="color:var(--text-secondary)">—</td></tr><% } %>
+            <% datos.docentes.forEach(d => { const top = Object.entries(d.tipos).sort((a, b) => b[1] - a[1])[0]; %>
+              <tr><td><%= d.nombre %></td><td><%= top ? tipos[top[0]] : '' %></td><td><%= [...new Set(d.temas)].slice(0, 4).join(' · ') %></td>
+                <td><%= d.creadas %> / <%= d.descartadas %></td><td><%= d.costo.toFixed(4) %></td></tr>
+            <% }) %>
+          </tbody></table></div></div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">
+        <div class="ia-caja"><h4><span class="material-symbols-outlined">tune</span>Topes de la escuela</h4>
+          <div class="ia-form">
+            <label>Pedidos por docente por día <input class="ia-in" id="tDiario" type="number" min="1" max="500" value="<%= t.diario %>"></label>
+            <label>Tope mensual (US$) <input class="ia-in" id="tMensual" type="number" min="0" max="1000" step="0.5" value="<%= t.mensualUsd %>"></label>
+            <label>OCR del proveedor (US$/mes) <input class="ia-in" id="tOcr" type="number" min="0" max="100" step="0.5" value="<%= t.ocrUsd %>"></label>
+            <button class="btn btn-primary" id="tOk" type="button">Guardar</button>
+          </div>
+          <p style="font-size:12.5px;color:var(--text-secondary);margin:10px 0 0">Este mes: Ideas US$ <%= c.ideas.toFixed(4) %> · fichas US$ <%= c.fichas.toFixed(4) %> · OCR US$ <%= c.ocr.toFixed(4) %> · libro de temas US$ <%= c.libro.toFixed(4) %>. Al llegar al tope mensual se pausa hasta el mes siguiente o hasta que lo subas.</p>
+        </div>
+        <div class="ia-caja"><h4><span class="material-symbols-outlined">description</span>Motor de documentos</h4>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+            <% Object.entries(datos.herramientas).forEach(([k, v]) => { %><span class="ia-chip <%= v ? 'ok' : 'no' %>"><%= v ? '✓' : '✗' %> <%= k %></span><% }) %>
+            <span class="ia-chip <%= ocrProveedor ? 'ok' : '' %>"><%= ocrProveedor ? '✓' : '–' %> OCR del proveedor</span>
+          </div>
+          <% const est = Object.fromEntries(datos.estados.map(e => [e._id, e])); const tok = datos.estados.reduce((a, e) => a + e.tokens, 0), fic = datos.estados.reduce((a, e) => a + e.ficha, 0); %>
+          <p style="font-size:13px;margin:0 0 8px"><b><%= (est.listo || {}).n || 0 %></b> archivos leídos · <%= (est.pendiente || {}).n || 0 %> en espera · <%= (est.sinTexto || {}).n || 0 %> sin texto · <%= ((est.error || {}).n || 0) + ((est.sinHerramienta || {}).n || 0) %> con problema.
+            <% if (tok) { %><br>Texto: ≈ <%= tok.toLocaleString('es-AR') %> tokens → fichas: ≈ <%= fic.toLocaleString('es-AR') %> tokens.<% } %></p>
+          <div class="ia-form"><button class="btn btn-primary" id="pOk" type="button">Procesar archivos ya subidos</button>
+            <button class="lb-btn btn" id="fOk" type="button" <%= iaConfigurada ? '' : 'disabled' %>>Completar fichas</button></div>
+          <p style="font-size:12px;color:var(--text-secondary);margin:8px 0 0">Los archivos nuevos se leen solos al subirse. Los que ya estaban, solo cuando tocás el botón (de a uno, en segundo plano).</p>
+        </div>
+      </div>
+            <% } else { %>
+              <div style="max-width:720px">
+        <div class="ia-caja"><h4><span class="material-symbols-outlined">menu_book</span>Diseño curricular</h4>
+          <% datos.curriculares.forEach(d => { %><div style="font-size:13px"><b><%= d.orientacion %></b> · <%= d.nombre %> <span class="ia-chip"><%= d.estado %></span></div><% }) %>
+          <form class="ia-form" id="cForm" style="margin-top:8px"><label style="flex:1 1 180px">Orientación <input class="ia-in" name="orientacion" placeholder="Tecnicatura en Programación" required></label>
+            <label>Archivo <input class="ia-in" type="file" name="archivo" accept=".pdf,.doc,.docx,.odt" required></label><button class="btn btn-primary" type="submit">Subir</button></form>
+        </div>
+      
+              </div>
+              <h3 class="ci-sub">Base de la provincia</h3>
+            <% } %>
+      <div class="ia-dlg" id="dlg" hidden><div><h3 style="margin:0 0 8px" id="dTit"></h3><div id="dCuerpo"></div>
+        <div style="text-align:right;margin-top:10px"><button class="btn" type="button" id="dCerrar">Cerrar</button></div></div></div>
+
+            <p id="iaEstado" style="font-size:13px;color:var(--text-secondary)" role="status"></p>
+            <script>window.CI_ESC = '<%= escuela._id %>';</script>
+          <% } %>
+        <% } %>
+
+        <% if (AR) { %><div id="ciArmador">
+      <div class="ar-cab"><div class="ar-kpis" id="arKpis"></div></div>
+      <div class="ar-avisos" id="arAvisos"></div>
+      <nav class="ar-tabs" id="arTabs">
+        <% ['piloto','tareas','trabajos','fuentes','banco','biblioteca','conexiones'].forEach(t => { %><button type="button" data-tab="<%= t %>"><% if (t === 'biblioteca') { %><span id="arTabCuad">Cuadernillos</span><% } %></button><% }) %>
+      </nav>
+      <section class="ar-panel" id="arPanel"><div class="ar-vacio">Cargando…</div></section>
+      <div class="ar-dlg" id="arDlg" hidden><div><div class="ar-dlg-cab"><h3 id="arDlgTit"></h3><button type="button" class="ar-x" id="arDlgX" aria-label="Cerrar"><span class="material-symbols-outlined">close</span></button></div><div id="arDlgCuerpo"></div></div></div>
+      <div class="ar-toast" id="arToast" hidden></div>
+        </div><% } %>
+        <% if (SB) { %><div id="ciBase" style="<%= AR ? 'margin-top:18px' : '' %>">
+      <div class="ar-cab"><div class="ar-kpis" id="sbKpis"></div></div>
+      <div class="ar-avisos" id="sbAvisos" <%= ['libros', 'dcp'].includes(seccion) ? 'hidden' : '' %>></div>
+      <nav class="ar-tabs" id="sbTabs"><% ['escuelas','provincia','libros','cache','ajustes'].forEach(t => { %><button type="button" data-tab="<%= t %>"></button><% }) %></nav>
+      <section class="ar-panel" id="sbPanel"><div class="ar-vacio">Cargando…</div></section>
+      <div class="ar-toast" id="sbToast" hidden></div>
+        </div><% } %>
+      </section>
+    </div>
+  </main>
+  <%- include('../partials/footer') %>
+  <% if (AR) { %><script>window.AR_TAB = <%- JSON.stringify(AR) %>;</script><script src="/js/armador.js"></script><% } %>
+  <% if (SB) { %><script>window.SB_TABS = <%- JSON.stringify(SB) %>;<% if (seccion === 'libros') { %> window.SB_TITULOS = true;<% } %></script><script src="/js/superadminBase.js"></script><% } %>
+  <script src="/js/centroIA.js"></script>
+</body>
+</html>

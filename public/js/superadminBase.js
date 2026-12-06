@@ -2,7 +2,8 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var D = null, TAB = (location.hash || '#escuelas').slice(1);
+  // Dentro del Centro de IA la sección elige qué pestañas mostrar, una debajo de la otra (window.SB_TABS).
+  var D = null, TAB = (location.hash || '#escuelas').slice(1), VARIAS = window.SB_TABS || null;
   function el(tag, a, hijos) {
     var e = document.createElement(tag);
     Object.keys(a || {}).forEach(function (k) {
@@ -45,7 +46,10 @@
   function pintar() {
     document.querySelectorAll('#sbTabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === TAB); });
     var p = $('sbPanel'); p.textContent = '';
-    ({ escuelas: escuelas, provincia: provincia, libros: libros, cache: cache, ajustes: ajustes }[TAB] || escuelas)(p);
+    var F = { escuelas: escuelas, provincia: provincia, libros: libros, cache: cache, ajustes: ajustes };
+    var TIT = { escuelas: 'Por escuela', provincia: 'Base de la provincia (DCP)', libros: 'En la base de qué escuelas', cache: 'Respuestas guardadas (caché)', ajustes: 'Base de conocimiento' };
+    if (VARIAS) { VARIAS.forEach(function (t) { var sub = el('div', { class: 'sb-sub' }); if (VARIAS.length > 1 || window.SB_TITULOS) sub.appendChild(el('h3', { class: 'ci-sub', text: TIT[t] })); var c = el('div'); sub.appendChild(c); p.appendChild(sub); F[t](c); }); return; }
+    (F[TAB] || escuelas)(p);
   }
   document.querySelectorAll('#sbTabs button').forEach(function (b) { b.onclick = function () { TAB = b.dataset.tab; history.replaceState(null, '', '#' + TAB); pintar(); }; });
 

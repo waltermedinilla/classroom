@@ -535,11 +535,13 @@
     var r;
     try { r = await api('/cuadernillos/' + ID + '/versiones'); } catch (e) { lista.textContent = e.message; return; }
     lista.textContent = '';
-    var ICO = { mano: 'edit', ia: 'auto_awesome', documento: 'description', dcp: 'fact_check', biblioteca: 'local_library', armador: 'precision_manufacturing', restaurar: 'restore', importado: 'upload_file', copia: 'content_copy' };
+    var VERSION_ICONOS = {
+      mano: 'edit', ia: 'auto_awesome', documento: 'description', dcp: 'fact_check', biblioteca: 'local_library', armador: 'precision_manufacturing', restaurar: 'restore', importado: 'upload_file', copia: 'content_copy'
+    };
     r.versiones.forEach(function (v, i) {
       var cuando = window.Fecha ? Fecha.diaMesHora(v.fecha) : '';   // public/js/fecha.js (hora de Mendoza)
       lista.appendChild(el('div', { class: 'ce-ver' + (i === 0 ? ' act' : '') }, [
-        el('div', { class: 'ce-ver-ic' }, [ic(ICO[v.origen] || 'edit')]),
+        el('div', { class: 'ce-ver-ic' }, [ic(VERSION_ICONOS[v.origen] || 'edit')]),
         el('div', { class: 'ce-ver-tx' }, [el('b', { text: 'Versión ' + v.numero + (v.nombre ? ' · «' + v.nombre + '»' : '') + (i === 0 ? ' (actual)' : '') }),
           el('span', { text: v.resumen || v.origenTexto }), el('small', { text: [v.autor, cuando].filter(Boolean).join(' · ') })]),
         el('div', { class: 'ce-ver-acc' }, [el('a', { class: 'ce-btn', href: '/cuadernillos/' + ID + '/versiones/' + v.id + '/ver', target: '_blank', rel: 'noopener', title: 'Ver esta versión' }, [ic('visibility')]),

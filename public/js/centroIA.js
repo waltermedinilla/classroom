@@ -1,0 +1,202 @@
+// Superadmin → Centro de IA (routes/superadminIA.js). Todo con textContent.
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var q = new URLSearchParams(location.search);
+
+  // Direcciones viejas (/superadmin/armador#tareas, /superadmin/base#provincia…): el servidor redirige
+  // a ?viejo=… y el navegador conserva el #pestaña; acá se traduce a la sección nueva.
+  if (q.get('viejo')) {
+    var h = (location.hash || '').slice(1);
+    var MAPA = { armador: { piloto: 'piloto', tareas: 'tareas', trabajos: 'trabajos', fuentes: 'libros', banco: 'banco', biblioteca: 'materias', conexiones: 'conexiones' },
+      base: { escuelas: 'base', provincia: 'dcp', libros: 'libros', cache: 'base', ajustes: 'ajustes' } }[q.get('viejo')] || {};
+    location.replace('/superadmin/ia?s=' + (MAPA[h] || (q.get('viejo') === 'base' ? 'base' : 'hoy')));
+    return;
+  }
+
+  function el(tag, a, hijos) {
+    var e = document.createElement(tag);
+    Object.keys(a || {}).forEach(function (k) {
+      var v = a[k]; if (v == null || v === false) return;
+      if (k === 'text') e.textContent = v; else if (k === 'class') e.className = v; else if (k.slice(0, 2) === 'on') e[k] = v; else if (k === 'checked') e.checked = !!v; else e.setAttribute(k, v === true ? '' : v);
+    });
+    (hijos || []).forEach(function (x) { if (x != null && x !== false) e.appendChild(typeof x === 'string' ? document.createTextNode(x) : x); });
+    return e;
+  }
+  var ic = function (n) { return el('span', { class: 'material-symbols-outlined', text: n }); };
+  async function api(url, body, form) {
+    var o = body === undefined ? {} : { method: 'POST', headers: form ? {} : { 'Content-Type': 'application/json' }, body: form ? body : JSON.stringify(body) };
+    var r = await fetch(url, Object.assign({ credentials: 'same-origin' }, o));
+    var d = {}; try { d = await r.json(); } catch (e) { /* nada */ }
+    if (!r.ok) throw new Error(d.error || 'Error ' + r.status);
+    return d;
+  }
+  var usd = function (n) { return 'US$ ' + (Number(n) || 0).toFixed(2).replace('.', ','); };
+  var estado = function (t) { var e = $('iaEstado') || $('ciEstado'); if (e) e.textContent = t; else console.log(t); };
+  var irA = function (s, extra) { location.href = '/superadmin/ia?s=' + s + (extra || ''); };
+
+  // ── Uso y topes / Diseños curriculares (lo que era Ideas IA) ──
+  var ESC = window.CI_ESC;
+  function on(id, fn) { var x = $(id); if (x) fn(x); }
+  on('tOk', function (b) { b.onclick = async function () {
+    try { await api('/superadmin/ideas/topes', { escuela: ESC, topeDiario: $('tDiario').value, topeMensualUsd: $('tMensual').value, ocrMensualUsd: $('tOcr').value }); estado('Topes guardados.'); } catch (e) { estado(e.message); } }; });
+  on('pOk', function (b) { b.onclick = async function () {
+    b.disabled = true; try { var d = await api('/superadmin/ideas/procesar', { escuela: ESC }); estado(d.archivos + ' archivos en la fila del motor. Se procesan de a uno, en segundo plano.'); } catch (e) { estado(e.message); b.disabled = false; } }; });
+  on('fOk', function (b) { b.onclick = async function () { try { var d = await api('/superadmin/ideas/fichas', { escuela: ESC }); estado(d.fichas + ' fichas nuevas.'); } catch (e) { estado(e.message); } }; });
+  on('cForm', function (f) { f.onsubmit = async function (ev) {
+    ev.preventDefault(); var fd = new FormData(f); fd.append('escuela', ESC);
+    try { await api('/superadmin/ideas/curricular', fd, true); estado('Diseño curricular subido: se procesa en segundo plano y después se suma a la base de la provincia.'); setTimeout(function () { location.reload(); }, 1400); } catch (e) { estado(e.message); } }; });
+  on('dlg', function (dlg) {
+    $('dCerrar').onclick = function () { dlg.hidden = true; };
+    document.querySelectorAll('[data-pedido]').forEach(function (a) { a.onclick = async function (ev) {
+      ev.preventDefault();
+      var d = await api('/superadmin/ideas/pedido/' + a.getAttribute('data-pedido'));
+      $('dTit').textContent = d.docente + ' · ' + d.materia;
+      var c = $('dCuerpo'); c.textContent = '';
+      (d.conversacion || []).forEach(function (m) {
+        c.appendChild(el('div', { style: 'font-size:12px;font-weight:600;margin-top:10px', text: m.rol === 'ia' ? 'Respuesta de la IA' : 'Lo que se mandó a la IA' }));
+        var t = m.texto; try { if (m.rol === 'ia') t = JSON.stringify(JSON.parse(m.texto), null, 2); } catch (e) { /* texto */ }
+        c.appendChild(el('pre', { text: t }));
+      });
+      dlg.hidden = false;
+    }; });
+  });
+
+  // ── Hoy ──
+  async function hoy(box) {
+    var d;
+    try { d = await api('/superadmin/ia/hoy'); } catch (e) { box.textContent = e.message; return; }
+    box.textContent = '';
+    var K = d.kpis, pct = function (a, b) { return b ? Math.min(100, Math.round(a / b * 100)) : 0; };
+    var kp = el('div', { class: 'ar-kpis', style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-bottom:14px' });
+    [[usd(K.gastoMes), 'gasto de IA este mes (todas las escuelas)', null], [K.materias + ' / ' + K.materiasPlan, 'materias con cuadernillo en la biblioteca', pct(K.materias, K.materiasPlan)],
+      [String(K.revision), 'cuadernillos para revisar', null], [(K.conexiones ? '✓ ' : '') + K.conexionesOk + ' / ' + K.conexiones, 'conexiones funcionando', null]].forEach(function (x) {
+      kp.appendChild(el('div', { class: 'ar-k' }, [el('b', { text: x[0] }), el('span', { text: x[1] }), x[2] != null ? el('div', { class: 'ar-prog', style: 'margin-top:6px' }, [el('i', { style: 'width:' + x[2] + '%' })]) : null]));
+    });
+    box.appendChild(kp);
+    box.appendChild(el('h3', { class: 'ci-sub', text: 'Para hacer' }));
+    if (!d.items.length) box.appendChild(el('div', { class: 'ar-vacio', text: 'Nada pendiente. 🎉' }));
+    else box.appendChild(el('div', { class: 'ci-todo' }, d.items.map(function (x) {
+      return el('div', {}, [el('span', { class: 'i ' + x.color }, [ic(x.icono)]), el('span', { class: 'tx' }, [el('b', { text: x.titulo }), x.detalle ? el('small', { text: x.detalle }) : null]),
+        el('button', { type: 'button', class: 'ar-btn peq' + (x.tipo === 'revisar' ? ' pri' : ''), onclick: function () { irA(x.ir, (x.escuela ? '&escuela=' + x.escuela : '') + (x.filtro ? '&filtro=' + x.filtro : '')); } }, [x.accion])]);
+    })));
+    var P = d.piloto;
+    var piloto = el('div', { class: 'ci-caja' }, [el('h4', { text: 'El piloto ahora' }),
+      el('div', { class: 'ci-fila' }, [el('span', { text: 'Estado' }), el('span', { text: P.encendido ? 'Encendido' : 'Apagado' })]),
+      P.escuela ? el('div', { class: 'ci-fila' }, [el('span', { text: 'Escuela' }), el('span', { text: P.escuela })]) : null,
+      el('div', { class: 'ci-fila' }, [el('span', { text: 'Trabajando en' }), el('span', { text: P.enCurso ? P.enCurso.nombre + ' · ' + ({ armando: 'armando', controlando: 'controlando el DCP', completando: 'completando (vuelta ' + (P.enCurso.vueltas + 1) + ')' }[P.enCurso.estado] || '') : (P.estadoTexto || '—') })]),
+      el('div', { class: 'ci-fila' }, [el('span', { text: 'Hoy' }), el('span', { text: P.hoy + ' de ' + P.maxDia + ' · ' + usd(P.gastoHoy) + ' de ' + usd(P.topeDiaUsd) })]),
+      el('div', { style: 'margin-top:8px' }, [el('button', { type: 'button', class: 'ar-btn peq', onclick: function () { irA('piloto'); } }, ['Ir al piloto'])])]);
+    var gasto = el('div', { class: 'ci-caja' }, [el('h4', { text: 'Gasto del mes por concepto' })].concat(d.conceptos.map(function (c) { return el('div', { class: 'ci-fila' }, [el('span', { text: c.nombre }), el('span', { text: usd(c.usd) })]); })));
+    box.appendChild(el('div', { class: 'ci-dos' }, [piloto, gasto]));
+  }
+
+  // ── Cuadernillos por materia ──
+  var EST = { biblioteca: ['En la biblioteca', 'ok'], revisar: ['Para revisar', 'am'], piloto: ['Piloto', 'az'], fila: ['En la fila del piloto', ''], frenada: ['Frenada en el piloto', 'no'],
+    preparando: ['En preparación', 'am'], pendiente: ['Sin empezar', ''] };
+  var FILTROS = [['todas', 'Todas', function () { return true; }], ['revisar', 'Para revisar', function (m) { return m.estado === 'revisar'; }],
+    ['biblioteca', 'En la biblioteca', function (m) { return m.estado === 'biblioteca'; }], ['piloto', 'En el piloto', function (m) { return ['piloto', 'fila', 'frenada'].indexOf(m.estado) >= 0; }],
+    ['sin', 'Sin empezar', function (m) { return m.estado === 'pendiente' || m.estado === 'preparando'; }]];
+  async function materias(box) {
+    var esc = box.dataset.escuela, F = q.get('filtro') || 'todas', BUSCA = '';
+    if (!esc) { box.textContent = 'No hay escuelas.'; return; }
+    var d;
+    async function cargar() { d = await api('/superadmin/ia/materias?escuela=' + esc); pintar(); }
+    function accion(t, icono, fn, cls) { return el('button', { type: 'button', class: 'ar-btn peq ' + (cls || ''), onclick: fn }, [icono ? ic(icono) : null, t]); }
+    function link(t, icono, href) { return el('a', { class: 'ar-btn peq', href: href, target: '_blank', rel: 'noopener' }, [icono ? ic(icono) : null, t]); }
+    async function hacer(fn, ok) { try { await fn(); if (ok) estado(ok); await cargar(); } catch (e) { estado(e.message); } }
+    function importar(m) {
+      var inp = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
+      inp.onchange = function () {
+        var fd = new FormData(); fd.append('archivo', inp.files[0]); fd.append('escuela', esc); fd.append('plantilla', 'revista');
+        if (m) fd.append('planMateria', m.id);
+        hacer(function () { return api('/superadmin/ideas/cuadernillos', fd, true); }, 'Cuadernillo importado.');
+      };
+      document.body.appendChild(inp); inp.click();
+    }
+    function pintar() {
+      box.textContent = '';
+      if (!d.escuela.cuadernilloActivo) box.appendChild(el('div', { class: 'ar-avisos' }, [el('div', { class: 'am' }, [ic('warning'), el('span', { text: 'La opción «Cuadernillos» del módulo Ideas está apagada en esta escuela: los docentes no ven la biblioteca. Se prende en Escuelas → Módulos.' })])]));
+      var secs = el('div', { class: 'ci-sec' }, [el('b', { text: 'Especialidades de la escuela:' })]);
+      d.sectores.forEach(function (s) {
+        var c = el('input', { type: 'checkbox', checked: s.activo, onchange: function () {
+          var sel = Array.prototype.filter.call(secs.querySelectorAll('input'), function (x) { return x.checked; }).map(function (x) { return x.value; });
+          hacer(function () { return api('/superadmin/ideas/plan/sectores', { escuela: esc, sectores: sel }); }, 'Especialidades guardadas.');
+        } });
+        c.value = s.id;
+        secs.appendChild(el('label', { class: 'chk', style: 'display:inline-flex;gap:5px;align-items:center' }, [c, s.nombre]));
+      });
+      box.appendChild(secs);
+      if (!d.materias.length) { box.appendChild(el('div', { class: 'ar-vacio', text: 'Marcá las especialidades de la escuela para ver sus materias.' })); }
+      else {
+        var chips = el('div', { class: 'ci-chips' });
+        FILTROS.forEach(function (f) { var n = d.materias.filter(f[2]).length; chips.appendChild(el('button', { type: 'button', class: f[0] === F ? 'on' : '', onclick: function () { F = f[0]; pintar(); } }, [f[1] + ' (' + n + ')'])); });
+        var busca = el('input', { type: 'search', class: 'ci-busca', placeholder: 'Buscar materia…', value: BUSCA });
+        busca.oninput = function () { BUSCA = busca.value; dibujarTabla(); };
+        box.appendChild(el('div', { style: 'display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center' }, [chips, busca]));
+        var cont = el('div'); box.appendChild(cont);
+        var dibujarTabla = function () {
+          cont.textContent = '';
+          var sin = function (x) { return String(x).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
+          var lista = d.materias.filter((FILTROS.find(function (f) { return f[0] === F; }) || FILTROS[0])[2]).filter(function (m) { return !BUSCA || sin(m.nombre + ' ' + m.sector).indexOf(sin(BUSCA)) >= 0; });
+          if (!lista.length) { cont.appendChild(el('div', { class: 'ar-vacio', text: 'No hay materias con ese filtro.' })); return; }
+          var tb = el('tbody');
+          lista.forEach(function (m) {
+            var E = EST[m.estado] || [m.estado, ''];
+            if (m.estado === 'piloto') E = ['Piloto: ' + ({ armando: 'armando', controlando: 'controlando el DCP', completando: 'completando' }[m.pilotoEstado] || m.pilotoEstado), 'az'];
+            var rec = el('span', { class: 'ci-rec', title: 'armado → controlado → completado → en la biblioteca' });
+            for (var i = 1; i <= 4; i++) rec.appendChild(el('i', { class: m.paso >= i ? (m.paso === 4 ? 'v' : 'h') : '' }));
+            var acc = el('div', { class: 'ar-acc' });
+            var c = m.cuadernillo;
+            if (m.estado === 'revisar') {
+              acc.appendChild(link('Revisar', 'edit', '/cuadernillos/' + c.id));
+              acc.appendChild(accion('Pasar a la biblioteca', 'library_add_check', function () { hacer(function () { return api('/superadmin/armador/cuadernillos/' + c.id + '/estado', { estado: 'biblioteca' }); }, 'Ya lo ven los docentes de la materia.'); }, 'pri'));
+            } else if (m.estado === 'biblioteca') {
+              acc.appendChild(link('Abrir', 'edit', '/cuadernillos/' + c.id));
+              acc.appendChild(link('Ver', 'visibility', '/cuadernillos/' + c.id + '/ver?clave=1'));
+              acc.appendChild(accion('Volver a revisión', 'undo', function () { hacer(function () { return api('/superadmin/armador/cuadernillos/' + c.id + '/estado', { estado: 'revision' }); }, 'Los docentes ya no lo ven.'); }));
+            } else if (m.estado === 'piloto' || m.estado === 'fila' || m.estado === 'frenada') {
+              acc.appendChild(accion('Ver en el piloto', 'smart_toy', function () { irA('piloto'); }));
+            } else {
+              if (d.puedeArmar) acc.appendChild(accion('Armar ahora', 'play_arrow', function () { hacer(function () { return api('/superadmin/ia/armar', { escuela: esc, planMateria: m.id }); }, 'Armándose: lo ves en Trabajos y después queda para revisar.'); }, 'pri'));
+              acc.appendChild(accion('Importar', 'upload_file', function () { importar(m); }));
+              var bp = accion('', m.preparando ? 'flag_circle' : 'flag', function () { hacer(function () { return api('/superadmin/ideas/plan/preparando', { escuela: esc, materia: m.id, on: !m.preparando }); }, m.preparando ? 'Ya no está en preparación.' : 'Marcada «en preparación»: el piloto la arma primero.'); }, m.preparando ? 'on' : '');
+              bp.title = m.preparando ? 'Quitar «en preparación»' : 'Marcar «en preparación» (el piloto la arma primero)';
+              acc.appendChild(bp);
+            }
+            tb.appendChild(el('tr', {}, [
+              el('td', {}, [el('b', { text: m.nombre }), el('div', { class: 'ar-meta' }, [el('span', { text: m.sector }), m.dcpUrl ? el('a', { href: m.dcpUrl, target: '_blank', rel: 'noopener', text: 'DCP p. ' + m.pagina }) : el('span', { text: 'DCP p. ' + m.pagina })])]),
+              el('td', { text: m.anio + '.°' }), el('td', {}, [rec]),
+              el('td', {}, [el('span', { class: 'ar-chip ' + E[1], text: E[0] }), m.pilotoMensaje && m.estado === 'frenada' ? el('div', { class: 'ar-meta', text: m.pilotoMensaje }) : null]),
+              el('td', { text: m.dcp == null ? '—' : m.dcp + ' %' }), el('td', { text: m.docentes ? m.docentes + ' docente' + (m.docentes > 1 ? 's' : '') : '—' }), el('td', {}, [acc])]));
+          });
+          cont.appendChild(el('div', { class: 'ar-scroll' }, [el('table', { class: 'ar-tabla' }, [el('thead', {}, [el('tr', {}, ['Materia', 'Año', 'Recorrido', 'Estado', 'DCP', 'Lo usan', ''].map(function (x) { return el('th', { text: x }); }))]), tb])]));
+          cont.appendChild(el('p', { class: 'ar-ayuda', style: 'margin-top:8px', text: 'Recorrido: armado → controlado → completado → en la biblioteca.' }));
+        };
+        dibujarTabla();
+      }
+      // Cuadernillos de la biblioteca sin materia del plan (importados para otras materias).
+      box.appendChild(el('h3', { class: 'ci-sub', text: 'Otros cuadernillos de la biblioteca' }));
+      if (!d.otros.length) box.appendChild(el('p', { class: 'ar-ayuda', text: 'Ninguno. Los cuadernillos que importás sin materia del plan aparecen acá.' }));
+      else {
+        var tb2 = el('tbody');
+        d.otros.forEach(function (o) {
+          var clave = el('input', { class: 'ar-in', value: o.materiaClave || '', style: 'max-width:260px', title: 'Para qué materias de los docentes (separadas por coma)' });
+          clave.onchange = function () { hacer(function () { return api('/superadmin/ideas/cuadernillos/' + o.id + '/clave', { materiaClave: clave.value }); }, 'Materias guardadas.'); };
+          var quitar = accion('Quitar', 'delete', function () { if (!quitar.dataset.ok) { quitar.dataset.ok = 1; quitar.lastChild.textContent = '¿Seguro?'; return; } hacer(function () { return api('/superadmin/ideas/cuadernillos/' + o.id + '/borrar', {}); }, 'Quitado de la biblioteca.'); }, 'rojo');
+          tb2.appendChild(el('tr', {}, [el('td', {}, [el('b', { text: o.titulo }), o.planMateria ? el('div', { class: 'ar-meta', text: o.planMateria }) : null]),
+            el('td', {}, [el('span', { class: 'ar-chip ' + (o.estado === 'revision' ? 'am' : 'ok'), text: o.estado === 'revision' ? 'Para revisar' : 'En la biblioteca' })]),
+            el('td', {}, [clave]), el('td', { text: o.docentes ? o.docentes + ' docentes' : '—' }),
+            el('td', {}, [el('div', { class: 'ar-acc' }, [link('Abrir', 'edit', '/cuadernillos/' + o.id), quitar])])]));
+        });
+        box.appendChild(el('div', { class: 'ar-scroll' }, [el('table', { class: 'ar-tabla' }, [el('thead', {}, [el('tr', {}, ['Cuadernillo', 'Estado', 'Para qué materias', 'Lo usan', ''].map(function (x) { return el('th', { text: x }); }))]), tb2])]));
+      }
+      box.appendChild(el('div', { style: 'margin-top:10px' }, [accion('Importar un cuadernillo (.json) sin materia del plan', 'upload_file', function () { importar(null); })]));
+      box.appendChild(el('p', { id: 'ciEstado', class: 'ar-ayuda', role: 'status' }));
+    }
+    try { await cargar(); } catch (e) { box.textContent = e.message; }
+  }
+
+  if ($('ciHoy')) hoy($('ciHoy'));
+  if ($('ciMaterias')) materias($('ciMaterias'));
+})();

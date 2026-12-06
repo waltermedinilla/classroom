@@ -212,7 +212,8 @@ const SECTIONS = [
   { key: 'superadmin_themes',      panel: 'superadmin', label: 'Temas',       icon: 'palette',              path: '/superadmin/themes',      roles: ['superadmin'], locked: true },
   { key: 'superadmin_roles',       panel: 'superadmin', label: 'Roles',       icon: 'admin_panel_settings', path: '/superadmin/roles',       roles: ['superadmin'], locked: true },
   { key: 'superadmin_tasks',       panel: 'superadmin', label: 'Tareas',      icon: 'assignment',           path: '/superadmin/tasks',       roles: ['superadmin'], locked: true, flag: 'taskTemplatesEnabled' },
-  { key: 'superadmin_ideas',       panel: 'superadmin', label: 'Ideas IA',    icon: 'auto_awesome',         path: '/superadmin/ideas',       roles: ['superadmin'], locked: true },
+  // Centro de IA: junta Ideas IA, Base de conocimiento y Armador IA (Walter, 2026-12-05). La clave queda igual.
+  { key: 'superadmin_ideas',       panel: 'superadmin', label: 'Centro de IA', icon: 'auto_awesome',        path: '/superadmin/ia',          roles: ['superadmin'], locked: true },
   { key: 'superadmin_monitor',     panel: 'superadmin', label: 'Monitor',     icon: 'monitor_heart',        path: '/superadmin/monitor',     roles: ['superadmin'], locked: true },
   { key: 'superadmin_audit',       panel: 'superadmin', label: 'Auditoría',   icon: 'history',              path: '/superadmin/audit',       roles: ['superadmin'], locked: true },
   { key: 'superadmin_backup',      panel: 'superadmin', label: 'Backup',      icon: 'backup',               path: '/superadmin/backup',      roles: ['superadmin'], locked: true, ownerOnly: true },
