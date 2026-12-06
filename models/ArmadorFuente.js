@@ -26,7 +26,9 @@ const fuenteSchema = new Schema({
     error:     { type: String, default: '' },
     fecha:     { type: Date, default: null },
   },
-  parecidoA: { type: Schema.Types.ObjectId, ref: 'ArmadorFuente', default: null },   // «parece el mismo libro que…»
+  parecidoA: { type: Schema.Types.ObjectId, ref: 'ArmadorFuente', default: null },
+  // Si se trajo de lo que subió un docente (adjunto de una actividad): de dónde salió.
+  origen: { url: { type: String, default: '' }, autor: { type: String, default: '' }, curso: { type: String, default: '' }, actividad: { type: String, default: '' } },   // «parece el mismo libro que…»
 }, { timestamps: true });
 fuenteSchema.index({ hash: 1 });
 

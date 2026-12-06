@@ -56,7 +56,7 @@ function fuenteVista(f, uso, porId) {
   const u = uso.get(String(f._id)) || {};
   const igual = f.parecidoA && porId.get(String(f.parecidoA));
   const fi = f.ficha || {};
-  return { id: String(f._id), nombre: f.nombre, archivo: f.archivo || f.nombre, tipo: f.tipo, paginas: f.paginas, bytes: f.bytes, notas: f.notas, creado: f.createdAt,
+  return { id: String(f._id), nombre: f.nombre, archivo: f.archivo || f.nombre, origen: f.origen && f.origen.url ? { autor: f.origen.autor, curso: f.origen.curso, actividad: f.origen.actividad } : null, tipo: f.tipo, paginas: f.paginas, bytes: f.bytes, notas: f.notas, creado: f.createdAt,
     ficha: { estado: fi.estado || '', titulo: fi.titulo || '', autor: fi.autor || '', resumen: fi.resumen || '', etiquetas: fi.etiquetas || [], error: fi.error || '',
       sectores: (fi.sectores || []).map(k => ({ id: k, nombre: (PLAN.SECTORES[k] || {}).nombre || k })) },
     parecido: igual ? { id: String(igual._id), nombre: (igual.ficha && igual.ficha.titulo) || igual.nombre, exacto: !!(f.hash && f.hash === igual.hash) } : null,
@@ -316,6 +316,64 @@ router.post('/fuentes', subida.array('archivos', 10), async (req, res) => {
     res.json({ ok: true, n: creadas.length, repetidas, fichas });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudieron subir' }); }
 });
+// ── Traer los PDF que subieron los docentes ──────────────────────────────────────────────────────
+// Solo los adjuntos de las actividades (material que el docente ya publicó a su curso). Las entregas
+// de los alumnos y los archivos privados de la base de conocimiento de cada docente NO se listan.
+const Activity = require('../models/Activity');
+const Course = require('../models/Course');
+const User = require('../models/User');
+router.get('/docentes-pdf', async (req, res) => {
+  try {
+    const acts = await Activity.find({ attachments: { $elemMatch: { type: 'file', $or: [{ mime: 'application/pdf' }, { name: /\.pdf$/i }] } } })
+      .select('title course author attachments createdAt').sort({ createdAt: -1 }).limit(2000).lean();
+    const [cursos, autores, ya] = await Promise.all([
+      Course.find({ _id: { $in: [...new Set(acts.map(a => String(a.course)))] } }).select('name school').populate('school', 'name').lean(),
+      User.find({ _id: { $in: [...new Set(acts.map(a => String(a.author)))] } }).select('name lastName nombre apellido email').lean(),
+      Fuente.find({ 'origen.url': { $gt: '' } }).select('origen.url').lean(),
+    ]);
+    const cur = new Map(cursos.map(c => [String(c._id), c])), aut = new Map(autores.map(u => [String(u._id), u]));
+    const traidos = new Set(ya.map(f => f.origen && f.origen.url).filter(Boolean));
+    const vistos = new Set(), lista = [];
+    for (const a of acts) for (const x of a.attachments) {
+      if (x.type !== 'file' || !(/pdf/i.test(x.mime) || /\.pdf$/i.test(x.name)) || vistos.has(x.url)) continue;
+      vistos.add(x.url);
+      const ruta = path.join(PUB, String(x.url).replace(/^\/+/, ''));
+      let bytes = 0; try { bytes = fs.statSync(ruta).size; } catch (e) { continue; }   // el archivo ya no está
+      const c = cur.get(String(a.course)) || {}, u = aut.get(String(a.author)) || {};
+      lista.push({ url: x.url, nombre: x.name, bytes, actividad: a.title, curso: c.name || '', escuela: (c.school && c.school.name) || '',
+        docente: [u.name || u.nombre, u.lastName || u.apellido].filter(Boolean).join(' ') || u.email || '', fecha: a.createdAt, traido: traidos.has(x.url) });
+    }
+    res.json({ archivos: lista });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+router.post('/docentes-pdf/traer', async (req, res) => {
+  try {
+    const urls = (Array.isArray((req.body || {}).urls) ? req.body.urls : []).map(str).slice(0, 100);
+    const creadas = [], repetidas = [];
+    for (const url of urls) {
+      const act = await Activity.findOne({ attachments: { $elemMatch: { url, type: 'file' } } }).select('title course author attachments').lean();
+      if (!act) continue;   // solo URLs que son adjuntos de una actividad (no cualquier ruta del servidor)
+      const x = act.attachments.find(a => a.url === url);
+      const ruta = path.join(PUB, String(url).replace(/^\/+/, ''));
+      if (!ruta.startsWith(PUB + path.sep) || !fs.existsSync(ruta)) continue;
+      const hash = await FU.hashArchivo(ruta).catch(() => '');
+      const ya = hash && await Fuente.findOne({ hash }).select('nombre ficha.titulo').lean();
+      if (ya) { repetidas.push((ya.ficha && ya.ficha.titulo) || ya.nombre); continue; }
+      const nombreArchivo = `${crypto.randomUUID()}.pdf`;
+      fs.mkdirSync(DIR_FUENTES, { recursive: true });
+      fs.copyFileSync(ruta, path.join(DIR_FUENTES, nombreArchivo));
+      const [c, u] = await Promise.all([Course.findById(act.course).select('name').lean(), User.findById(act.author).select('name lastName nombre apellido email').lean()]);
+      const nueva = await Fuente.create({ nombre: FU.limpiarNombre(x.name), archivo: x.name, hash, url: `archivos/armador/fuentes/${nombreArchivo}`, mime: 'application/pdf', tipo: 'pdf',
+        paginas: await PDF.paginas(path.join(DIR_FUENTES, nombreArchivo)).catch(() => 0), bytes: fs.statSync(ruta).size, subidoPor: res.locals.user._id,
+        origen: { url, actividad: act.title || '', curso: (c && c.name) || '', autor: u ? ([u.name || u.nombre, u.lastName || u.apellido].filter(Boolean).join(' ') || u.email || '') : '' } });
+      creadas.push(nueva);
+    }
+    const fichas = creadas.length ? await lanzarFicha(creadas, res.locals.user._id) : 0;
+    logAudit(req, 'armador.fuentes', [], { n: creadas.length, repetidas: repetidas.length, deDocentes: true });
+    res.json({ ok: true, n: creadas.length, repetidas, fichas });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudieron traer' }); }
+});
+
 // Para los que se subieron antes: calcula el contenido (repetidos exactos) y manda a armar las fichas que faltan.
 router.post('/fuentes/etiquetar', async (req, res) => {
   try {

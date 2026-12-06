@@ -197,3 +197,9 @@ Pruebas: AR-16; E2E con la IA de prueba (subida, repetido, ficha, tarjeta, selec
   (después de lo último que ese tipo de tarea ya hizo; si ya lo hizo entero, se saltea) o «todo el libro». Las tareas cuyo
   modelo no ve imágenes no se pueden elegir para imágenes o capturas.
 - La tarjeta del libro y el selector muestran también los ejercicios sacados y sus páginas. Respaldo: `bancoejercicios`.
+- **Traer los PDF de los docentes** (Libros y archivos): lista los PDF que los docentes adjuntaron a sus actividades
+  (`GET /docentes-pdf`, con docente, curso, escuela y actividad) y copia los elegidos a los archivos de trabajo con su
+  `origen` (`POST /docentes-pdf/traer`; solo URLs que son adjuntos de una actividad; repetidos por hash). No se listan
+  las entregas de los alumnos ni los archivos privados de la base de conocimiento de cada docente.
+- Lo elegido en la lista sobrevive a la actualización automática (antes se borraba a los 4 s); la lista solo se
+  repinta si cambió algo.
