@@ -117,3 +117,38 @@ pre.cod { background: #1f2937; color: #e5e7eb; font-family: 'DejaVu Sans Mono', 
 .caja.nota { background: #f5f3ff; border-color: #c4b5fd; border-style: dashed; } .caja.nota .ci { background: #6d28d9; } .caja.nota .ct { color: #5b21b6; }
 body.con-clave .pz.oculto { outline: 2px dashed #a78bfa; outline-offset: 3px; border-radius: 8px; position: relative; }
 body.con-clave .pz.oculto::before { content: 'Solo para el docente'; position: absolute; top: -9px; right: 8px; background: #6d28d9; color: #fff; font: 700 7.5pt Inter, sans-serif; padding: 1px 8px; border-radius: 8px; }
+
+/* Columnas, línea de tiempo y lista para tildar */
+.bt { font-weight: 800; font-size: 11pt; margin: 12px 0 6px; color: #1f2937; }
+.cols { display: grid; gap: 8px; margin: 6px 0 12px; } .cols.n2 { grid-template-columns: 1fr 1fr; } .cols.n3 { grid-template-columns: 1fr 1fr 1fr; }
+.col { border: 1.5px solid #e7e0d2; background: #fff; border-radius: 12px; padding: 9px 11px; }
+.col b { display: block; font-size: 10.5pt; margin-bottom: 3px; color: #c2410c; } .col p { margin: 0; font-size: 9.5pt; line-height: 1.45; }
+.linea { margin: 6px 0 14px; }
+.linea.horizontal { display: grid; grid-template-columns: repeat(var(--n), 1fr); position: relative; padding-top: 4px; }
+.linea.horizontal::before { content: ''; position: absolute; top: 17px; left: calc(50% / var(--n)); right: calc(50% / var(--n)); border-top: 3px dashed #fdba74; }
+.linea.horizontal .hito { text-align: center; padding: 0 4px; position: relative; }
+.linea.horizontal .pt { margin: 0 auto 6px; }
+.linea .pt { width: 28px; height: 28px; border-radius: 50%; background: #c2410c; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 10pt; position: relative; z-index: 1; border: 3px solid #fbf8f1; }
+.linea .hito:last-child .pt { background: #f59e0b; }
+.linea small { display: block; font-weight: 800; color: #c2410c; font-size: 8.5pt; } .linea b { display: block; font-size: 9.5pt; line-height: 1.25; } .linea p { margin: 2px 0 0; font-size: 8.5pt; line-height: 1.35; color: #4b5563; }
+.linea.vertical .hito { display: flex; gap: 10px; position: relative; padding-bottom: 10px; }
+.linea.vertical .hito::before { content: ''; position: absolute; left: 13px; top: 28px; bottom: 0; border-left: 3px solid #fed7aa; }
+.linea.vertical .hito:last-child::before { display: none; }
+.linea.vertical .hx { padding-top: 3px; } .linea.vertical b { font-size: 10pt; } .linea.vertical p { font-size: 9.5pt; }
+.check { border: 1.5px solid #bbf7d0; background: #f0fdf4; border-radius: 12px; padding: 9px 13px; margin: 8px 0 12px; }
+.check .bt { margin-top: 0; color: #166534; }
+.ck { display: flex; gap: 9px; align-items: flex-start; font-size: 10pt; line-height: 1.4; margin: 4px 0; }
+.ck .bx { width: 14px; height: 14px; border: 2px solid #15803d; border-radius: 3px; flex: 0 0 14px; margin-top: 2px; background: #fff; }
+/* Logo de la escuela: en la carátula, chiquito en el encabezado y, de fondo en gris muy suave, en el índice
+   y en la página donde empieza cada capítulo. */
+.pt-logo { position: absolute; top: 14mm; right: 17mm; width: 26mm; height: auto; z-index: 2; }
+.hd-logo { height: 13px; width: auto; vertical-align: -3px; margin-right: 6px; filter: grayscale(1); opacity: .8; }
+.cont { z-index: 1; }
+.con-logo .pg.marca::after, .con-logo .pg[data-fija]::after { content: ''; position: absolute; left: 50%; top: 56%; width: 120mm; height: 110mm; transform: translate(-50%, -50%);
+  background: var(--logo) center / contain no-repeat; filter: grayscale(1) blur(.6px); opacity: .06; pointer-events: none; z-index: 0; }
+/* Encuadernar (anillado): margen interior de 25 mm del lado del lomo; impar = lomo a la izquierda, par = a la derecha. */
+.encuadernar .pg.impar .cont, .encuadernar .pg.impar .hd, .encuadernar .pg.impar .ft { left: 25mm; right: 13mm; }
+.encuadernar .pg.par .cont, .encuadernar .pg.par .hd, .encuadernar .pg.par .ft { left: 13mm; right: 25mm; }
+.encuadernar .pg.par .ft { flex-direction: row-reverse; }   /* el número queda siempre del lado de afuera */
+.encuadernar .pg.impar.marca::after, .encuadernar .pg.impar[data-fija]::after { left: calc(50% + 6mm); }
+.encuadernar .pg.par.marca::after, .encuadernar .pg.par[data-fija]::after { left: calc(50% - 6mm); }

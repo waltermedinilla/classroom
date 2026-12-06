@@ -14,3 +14,7 @@ figure { border: 1px solid #000; } figure svg { filter: grayscale(1) contrast(1.
 .formula .fx, .formula td.s { color: #000; } .res { border-left-color: #000; } table.et th { background: #000; } table.et td { border-bottom-color: #ccc; }
 .tag, .tag.o { background: #000; } .pt-mat { color: #000; } .pt-dcp { border-left-color: #000; } .in { background: #000 !important; } .ip { color: #000 !important; }
 .pt-ilu svg { filter: grayscale(1); } .cc, .conc .cc { border-color: #000; } .cic svg, .mapa svg { filter: grayscale(1); }
+.col, .check { background: #fff; border-color: #000; } .col b, .linea small, .check .bt { color: #000; }
+.linea .pt, .linea .hito:last-child .pt { background: #fff; color: #000; border: 2px solid #000; } .linea.horizontal::before, .linea.vertical .hito::before { border-color: #000; }
+.ck .bx { border-color: #000; }
+.pt-logo { filter: grayscale(1); }

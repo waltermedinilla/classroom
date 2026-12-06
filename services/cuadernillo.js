@@ -13,7 +13,8 @@ const nuevoId = (pre = 'b') => pre + crypto.randomBytes(5).toString('hex');
 const PLANTILLAS = { revista: 'Revista', simple: 'Simple (blanco y negro)', tecnica: 'Técnico (lámina de plano)' };
 const COLORES = ['azul', 'rojo', 'amarillo', 'naranja', 'verde', 'violeta', 'gris'];
 // 'nota': Nota para el docente (tiempos, orientaciones, materiales). Solo sale en la edición del docente.
-const TIPOS_BLOQUE = ['texto', 'subtitulo', 'definicion', 'clave', 'cuidado', 'dato', 'ejemplo', 'formula', 'tabla', 'conceptos', 'diagrama', 'actividad', 'imagen', 'separador', 'nota'];
+// 'columnas': 2 o 3 tarjetas lado a lado; 'linea': línea de tiempo (horizontal o vertical); 'checklist': lista para tildar.
+const TIPOS_BLOQUE = ['texto', 'subtitulo', 'definicion', 'clave', 'cuidado', 'dato', 'ejemplo', 'formula', 'tabla', 'conceptos', 'diagrama', 'actividad', 'imagen', 'separador', 'nota', 'columnas', 'linea', 'checklist'];
 const RECUADROS = ['definicion', 'clave', 'cuidado', 'dato'];
 const TIPOS_EJ = {
   vf: 'Verdadero o falso', completar: 'Completar', multiple: 'Opción múltiple', unir: 'Unir con flechas',
@@ -86,6 +87,18 @@ function normalizarBloque(b, { idViejo, imagenOk } = {}) {
     case 'conceptos': {
       const items = (Array.isArray(b.items) ? b.items : []).map(i => ({ icono: ICONOS_CONC.includes(i && i.icono) ? i.icono : '', termino: t(i && i.termino, 80), texto: t(i && i.texto, 400) })).filter(i => i.termino).slice(0, 6);
       return items.length ? { ...base, items } : null;
+    }
+    case 'columnas': {
+      const items = (Array.isArray(b.items) ? b.items : []).map(i => ({ titulo: t(i && i.titulo, 80), texto: t(i && i.texto, 400) })).filter(i => i.titulo || i.texto).slice(0, 3);
+      return items.length >= 2 ? { ...base, titulo: t(b.titulo, 140), items } : null;
+    }
+    case 'linea': {
+      const hitos = (Array.isArray(b.hitos) ? b.hitos : []).map(h => ({ fecha: t(h && h.fecha, 40), titulo: t(h && h.titulo, 100), texto: t(h && h.texto, 300) })).filter(h => h.fecha || h.titulo).slice(0, 8);
+      return hitos.length >= 2 ? { ...base, titulo: t(b.titulo, 140), modo: b.modo === 'vertical' ? 'vertical' : 'horizontal', hitos } : null;
+    }
+    case 'checklist': {
+      const items = (Array.isArray(b.items) ? b.items : []).map(x => t(typeof x === 'string' ? x : x && x.texto, 200)).filter(Boolean).slice(0, 12);
+      return items.length ? { ...base, titulo: t(b.titulo, 140), items } : null;
     }
     case 'diagrama': {
       // En el contrato el dibujo viene en `id` (así lo escribe la IA); acá pasa a `dibujo` y el id es del bloque.

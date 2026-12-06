@@ -165,3 +165,20 @@ test('CU-10 versiones: comparar y sumar novedades de la biblioteca sin tocar lo 
   assert.strictEqual(copia.piezas.capitulos[0].bloques[0].texto, 'a (cambiado por el docente)', 'lo del docente no se toca');
   assert.strictEqual(copia.piezas.capitulos[1].titulo, 'Dos');
 });
+
+test('CU-11 columnas, línea de tiempo y lista para tildar: se normalizan, se dibujan y la IA las conoce', () => {
+  const col = S.normalizarBloque({ tipo: 'columnas', titulo: 'Roles', items: [{ titulo: 'Armador', texto: 'cables' }, { titulo: 'Programador', texto: 'código' }, { titulo: 'Piloto' }, { titulo: 'De más' }] });
+  assert.strictEqual(col.items.length, 3);
+  assert.strictEqual(S.normalizarBloque({ tipo: 'columnas', items: [{ titulo: 'sola' }] }), null);   // una sola no es columnas
+  const lin = S.normalizarBloque({ tipo: 'linea', modo: 'raro', hitos: [{ fecha: '9:30', titulo: 'Inicio' }, { fecha: '11:00', titulo: 'Cierre' }] });
+  assert.strictEqual(lin.modo, 'horizontal');
+  const chk = S.normalizarBloque({ tipo: 'checklist', items: ['GND común', '', { texto: 'La profe revisó' }] });
+  assert.deepStrictEqual(chk.items, ['GND común', 'La profe revisó']);
+  const C = S.normalizar({ materia: 'Taller', titulo: 'T', capitulos: [{ titulo: 'Uno', bloques: [col, lin, chk, { ...lin, modo: 'vertical' }] }] });
+  const html = R.piezasHTML(C, {});
+  assert.match(html, /class="cols n3"/); assert.match(html, /class="linea horizontal" style="--n:2"/); assert.match(html, /class="linea vertical"/); assert.match(html, /class="ck"><span class="bx"><\/span>GND común/);
+  assert.match(CI.SISTEMA, /columnas \{titulo, items/); assert.match(CI.SISTEMA, /linea \{titulo, modo/); assert.match(CI.SISTEMA, /checklist \{titulo, items/);
+  // Encuadernar y logo llegan al documento.
+  const doc = R.documento(C, { logo: 'data:image/jpeg;base64,AAA', encuadernar: true });
+  assert.match(doc, /class="pl-revista encuadernar con-logo"/); assert.match(doc, /class="pt-logo"/);
+});

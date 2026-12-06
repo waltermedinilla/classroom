@@ -59,6 +59,9 @@
       case 'diagrama': return figura(B.dibujar(b.dibujo, b.datos), b.epigrafe);
       case 'imagen': return figura(`<img src="${esc(b.url)}" alt="${esc(b.epigrafe || 'Imagen')}"${b.ancho && b.alto ? ` width="${+b.ancho}" height="${+b.alto}"` : ''}>`, b.epigrafe);
       case 'separador': return `<div class="sep-${b.estilo}"></div>`;
+      case 'columnas': return `${b.titulo ? `<div class="bt">${esc(b.titulo)}</div>` : ''}<div class="cols n${b.items.length}">${b.items.map(i => `<div class="col">${i.titulo ? `<b>${esc(i.titulo)}</b>` : ''}${i.texto ? `<p>${md(i.texto)}</p>` : ''}</div>`).join('')}</div>`;
+      case 'linea': return `${b.titulo ? `<div class="bt">${esc(b.titulo)}</div>` : ''}<div class="linea ${b.modo}" style="--n:${b.hitos.length}">${b.hitos.map((h, i) => `<div class="hito"><span class="pt">${i + 1}</span><div class="hx">${h.fecha ? `<small>${esc(h.fecha)}</small>` : ''}${h.titulo ? `<b>${esc(h.titulo)}</b>` : ''}${h.texto ? `<p>${md(h.texto)}</p>` : ''}</div></div>`).join('')}</div>`;
+      case 'checklist': return `<div class="check">${b.titulo ? `<div class="bt">${esc(b.titulo)}</div>` : ''}${b.items.map(i => `<div class="ck"><span class="bx"></span>${md(i)}</div>`).join('')}</div>`;
       case 'conceptos': return `<div class="conc">${b.items.map(i => `<div class="cc">${i.icono ? `<div class="cic">${B.icono(i.icono)}</div>` : ''}<div><b>${esc(i.termino)}</b><p>${md(i.texto)}</p></div></div>`).join('')}</div>`;
       case 'ejemplo': return caja('ejemplo', esc(b.titulo), (b.pasos.length ? `<ol>${b.pasos.map(p => `<li>${md(p)}</li>`).join('')}</ol>` : '') + (b.tabla ? `<table class="et"><tr>${b.tabla.columnas.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${b.tabla.filas.map(f => `<tr>${f.map(c => `<td>${md(c)}</td>`).join('')}</tr>`).join('')}</table>` : '') + (b.resultado ? `<div class="res">${md(b.resultado)}</div>` : ''), b.color);
     }
@@ -111,8 +114,8 @@
     return `<svg viewBox="0 0 ${W} 280" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">${s}</svg>`;
   }
 
-  function portada(C, { escuela = '' } = {}) {
-    return `<section class="pg portada"><div class="lamina">LÁMINA 00 · CARÁTULA</div>
+  function portada(C, { escuela = '', logo = '' } = {}) {
+    return `<section class="pg portada"><div class="lamina">LÁMINA 00 · CARÁTULA</div>${logo ? `<img class="pt-logo" src="${esc(logo)}" alt="Logo de la escuela">` : ''}
       <div class="pt-top">${C.sector ? `<span class="tag">${esc(C.sector)}</span>` : '<span></span>'}${C.curso ? `<span class="tag o">${esc(C.curso)}</span>` : ''}</div>
       <div class="pt-mat">${esc(C.materia)}</div><h1>${esc(C.titulo)}</h1>${C.subtitulo ? `<div class="pt-sub">${esc(C.subtitulo)}</div>` : ''}
       ${C.portada && C.portada.ilustracion ? `<div class="pt-ilu">${B.dibujar(C.portada.ilustracion)}</div>` : ''}
@@ -139,7 +142,7 @@
   // Paginador (navegador): reparte las piezas del contenedor #flujo en hojas A4.
   // Un subtítulo o el título de una actividad nunca quedan solos al pie; un capítulo empieza en
   // hoja nueva salvo que la hoja actual tenga más de la mitad libre.
-  function paginar(doc, { materia = '', sector = '', capitulos = [], destino = null } = {}) {
+  function paginar(doc, { materia = '', sector = '', capitulos = [], destino = null, logo = '' } = {}) {
     const fl = doc.getElementById('flujo');
     const raiz = destino || doc.body;
     raiz.querySelectorAll('.pg.auto').forEach(p => p.remove());
@@ -149,7 +152,7 @@
     const nueva = (cap) => {
       n++; pg = doc.createElement('section'); pg.className = 'pg auto';
       const ci = cap === 'cierre' ? -1 : +cap, nom = ci < 0 ? 'Cierre' : (capitulos[ci] || '');
-      pg.innerHTML = '<div class="hd"><span>' + (ci < 0 ? 'Cierre' : 'Capítulo ' + (ci + 1) + ' · ' + esc(nom)) + '</span><span>' + esc(materia) + '</span></div><div class="cont"></div>'
+      pg.innerHTML = '<div class="hd"><span>' + (logo ? '<img class="hd-logo" src="' + esc(logo) + '" alt="">' : '') + (ci < 0 ? 'Cierre' : 'Capítulo ' + (ci + 1) + ' · ' + esc(nom)) + '</span><span>' + esc(materia) + '</span></div><div class="cont"></div>'
         + '<div class="ft"><span>' + esc(sector ? sector + ' · ' : '') + 'Cuadernillo para el aula</span><b>' + n + '</b></div>'
         + '<div class="rotulo"><div><small>Materia</small>' + esc(materia) + '</div><div><small>Tema</small>' + esc(nom) + '</div><div><small>Escala</small>S/E</div><div><small>Hoja</small><b>' + n + '</b>/<b class="ht"></b></div></div>';
       raiz.insertBefore(pg, fl); cont = pg.querySelector('.cont'); paginas.push(pg);
@@ -161,6 +164,8 @@
       else if (p.dataset.tipo === 'capitulo') p.classList.add('sep');
       if (!(p.dataset.cap in inicio)) inicio[p.dataset.cap] = n;
       cont.appendChild(p);
+      // Las páginas donde empieza un capítulo (o el cierre) llevan el logo de la escuela de fondo, en gris y muy suave.
+      if (logo && (p.dataset.tipo === 'capitulo' || (p.dataset.cap === 'cierre' && cont.children.length === 1))) pg.classList.add('marca');
       if (cont.scrollHeight > cont.clientHeight + 1 && cont.children.length > 1) {
         const mover = [p], prev = p.previousElementSibling;
         if (prev && prev.dataset.pegado && cont.children.length > 2) mover.unshift(prev);
@@ -168,17 +173,19 @@
       }
     });
     const total = raiz.querySelectorAll('.pg').length;
+    // Para encuadernar: impar/par (el margen grande va del lado del lomo; el número, afuera).
+    raiz.querySelectorAll('.pg').forEach((x, i) => { x.classList.toggle('impar', i % 2 === 0); x.classList.toggle('par', i % 2 === 1); });
     raiz.querySelectorAll('.ip').forEach(e => { e.textContent = inicio[e.dataset.cap] || ''; });
     raiz.querySelectorAll('.ht').forEach(e => { e.textContent = total; });
     return { total, paginas };
   }
 
   // Documento completo y autónomo (impresión y archivo publicado): CSS y paginador adentro.
-  function documento(C, { clave = false, plantilla = 'revista', css = '', script = '', escuela = '', barra = '' } = {}) {
+  function documento(C, { clave = false, plantilla = 'revista', css = '', script = '', escuela = '', barra = '', logo = '', encuadernar = false } = {}) {
     const caps = C.capitulos.map(c => c.titulo);
     return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(C.materia)} · ${esc(C.titulo)}${clave ? ' (clave)' : ''}</title><style>${css}</style></head>
-<body class="pl-${plantilla}${clave ? ' con-clave' : ''}">${barra}${portada(C, { escuela })}${indice(C)}<div id="flujo">${piezasHTML(C, { clave })}</div>
-<script>${String(script).replace(/<\/(script)/gi, '<\\/$1')}</script><script>(function(){function go(){var r=CuadRender.paginar(document,{materia:${JSON.stringify(C.materia)},sector:${JSON.stringify(C.sector || '')},capitulos:${JSON.stringify(caps).replace(/</g, '\\u003c')}});var f=document.getElementById('flujo');if(f)f.remove();document.body.dataset.paginas=r.total;}
+<body class="pl-${plantilla}${clave ? ' con-clave' : ''}${encuadernar ? ' encuadernar' : ''}${logo ? ' con-logo' : ''}"${logo ? ` style="--logo:url('${logo}')"` : ''}>${barra}${portada(C, { escuela, logo })}${indice(C)}<div id="flujo">${piezasHTML(C, { clave })}</div>
+<script>${String(script).replace(/<\/(script)/gi, '<\\/$1')}</script><script>(function(){function go(){var r=CuadRender.paginar(document,{logo:${JSON.stringify(logo)},materia:${JSON.stringify(C.materia)},sector:${JSON.stringify(C.sector || '')},capitulos:${JSON.stringify(caps).replace(/</g, '\\u003c')}});var f=document.getElementById('flujo');if(f)f.remove();document.body.dataset.paginas=r.total;}
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(go);else window.addEventListener('load',go);})();</script></body></html>`;
   }
 

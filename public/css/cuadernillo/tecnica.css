@@ -30,3 +30,7 @@ figure { border-radius: 0; border: 1.2px solid #1e3a5f; } figcaption { font-fami
 .pt-ilu svg { border-radius: 0; border: 1.6px solid #1e3a5f; }
 .pt-datos { grid-template-columns: 1fr 1fr; border: 1.6px solid #1e3a5f; gap: 0; background: #fff; } .pt-datos div { border: 0; border-right: 1.2px solid #1e3a5f; border-bottom: 1.2px solid #1e3a5f; padding: 3mm 3mm 8mm; font-family: 'DejaVu Sans Mono'; text-transform: uppercase; font-size: 7.5pt; color: #1e3a5f; }
 .in { border-radius: 0; } .cierre { border-radius: 0; background: #1e3a5f; }
+.col, .check { background: #fff; border-color: #1e3a5f; border-radius: 2px; } .col b, .linea small, .check .bt { color: #1e3a5f; }
+.linea .pt { background: #1e3a5f; border-color: #fff; } .linea .hito:last-child .pt { background: #c2410c; } .linea.horizontal::before, .linea.vertical .hito::before { border-color: #9db4d0; }
+.ck .bx { border-color: #1e3a5f; border-radius: 0; }
+.encuadernar .pg.impar::before, .encuadernar .pg.impar .rotulo { left: 18mm; } .encuadernar .pg.par::before, .encuadernar .pg.par .rotulo { right: 18mm; }

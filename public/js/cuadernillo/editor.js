@@ -27,10 +27,10 @@
   function estado(m) { $('ceEstado').textContent = m; }
 
   var D = null, sel = null, ocupado = false;
-  var TIPO_NOMBRE = { texto: 'Texto', subtitulo: 'Subtítulo', definicion: 'Definición', clave: 'Idea clave', cuidado: '¡Cuidado!', dato: 'Dato curioso', ejemplo: 'Ejemplo resuelto', formula: 'Fórmula', tabla: 'Tabla', conceptos: 'Conceptos', diagrama: 'Dibujo', imagen: 'Imagen', separador: 'Separador', actividad: 'Actividad', capitulo: 'Capítulo', nota: 'Nota para el docente' };
+  var TIPO_NOMBRE = { texto: 'Texto', subtitulo: 'Subtítulo', definicion: 'Definición', clave: 'Idea clave', cuidado: '¡Cuidado!', dato: 'Dato curioso', ejemplo: 'Ejemplo resuelto', formula: 'Fórmula', tabla: 'Tabla', conceptos: 'Conceptos', diagrama: 'Dibujo', imagen: 'Imagen', separador: 'Separador', actividad: 'Actividad', capitulo: 'Capítulo', nota: 'Nota para el docente', columnas: 'Columnas', linea: 'Línea de tiempo', checklist: 'Lista para tildar' };
   // Íconos por tipo (el nombre termina en _ICONOS para que tools/iconos.js los encuentre).
   var TIPO_ICONOS = {
-    texto: 'notes', subtitulo: 'title', definicion: 'push_pin', clave: 'key', cuidado: 'warning', dato: 'lightbulb', ejemplo: 'task_alt', formula: 'function', tabla: 'table', conceptos: 'grid_view', diagrama: 'category', imagen: 'image', separador: 'horizontal_rule', nota: 'sticky_note_2', actividad: 'edit_square', capitulo: 'bookmark', vf: 'rule', completar: 'edit_note', multiple: 'checklist', unir: 'swap_horiz', caso: 'search', esquema: 'schema', ordenar: 'format_list_numbered', codigo: 'terminal', desarrollo: 'notes'
+    texto: 'notes', subtitulo: 'title', definicion: 'push_pin', clave: 'key', cuidado: 'warning', dato: 'lightbulb', ejemplo: 'task_alt', formula: 'function', tabla: 'table', conceptos: 'grid_view', diagrama: 'category', imagen: 'image', separador: 'horizontal_rule', nota: 'sticky_note_2', columnas: 'view_column', linea: 'timeline', checklist: 'checklist', actividad: 'edit_square', capitulo: 'bookmark', vf: 'rule', completar: 'edit_note', multiple: 'checklist', unir: 'swap_horiz', caso: 'search', esquema: 'schema', ordenar: 'format_list_numbered', codigo: 'terminal', desarrollo: 'notes'
 };
   var ICONO_TIPO = TIPO_ICONOS;
 
@@ -233,6 +233,24 @@
         form.appendChild(lbl('Conceptos (término | explicación, uno por renglón)')); form.appendChild(cc);
         form.appendChild(botonGuardar(function () { guardar({ items: pares(cc.value).map(function (pp, i) { return { termino: pp[0], texto: pp[1], icono: (b.items[i] || {}).icono }; }) }); })); break;
       }
+      case 'columnas': {
+        var ct = campo('titulo', b.titulo, { max: 140 }), ci2 = campo('items', b.items.map(function (i) { return i.titulo + ' | ' + i.texto; }).join('\n'), { area: true, rows: 5, max: 2000 });
+        form.appendChild(lbl('Título (opcional)')); form.appendChild(ct); form.appendChild(lbl('Columnas: 2 o 3 renglones, «título | texto»')); form.appendChild(ci2);
+        form.appendChild(botonGuardar(function () { guardar({ titulo: ct.value, items: pares(ci2.value).map(function (pp) { return { titulo: pp[0], texto: pp[1] }; }) }); })); break;
+      }
+      case 'linea': {
+        var lt = campo('titulo', b.titulo, { max: 140 }), modo = b.modo;
+        var lh = campo('hitos', b.hitos.map(function (h) { return [h.fecha, h.titulo, h.texto].join(' | '); }).join('\n'), { area: true, rows: 7, max: 3000 });
+        form.appendChild(lbl('Título (opcional)')); form.appendChild(lt);
+        form.appendChild(seg([['horizontal', 'Horizontal (pasos)'], ['vertical', 'Vertical (historia)']], modo, function (k) { modo = k; form.querySelectorAll('.ce-seg button').forEach(function (x, i) { x.classList.toggle('on', i === (k === 'horizontal' ? 0 : 1)); }); }));
+        form.appendChild(lbl('Hitos: uno por renglón, «fecha u hora | título | texto»')); form.appendChild(lh);
+        form.appendChild(botonGuardar(function () { guardar({ titulo: lt.value, modo: modo, hitos: lineasA(lh.value).map(function (r) { var c = r.split('|').map(function (x) { return x.trim(); }); return { fecha: c[0] || '', titulo: c[1] || '', texto: c.slice(2).join(' | ') }; }) }); })); break;
+      }
+      case 'checklist': {
+        var kt = campo('titulo', b.titulo, { max: 140 }), ki = campo('items', b.items.join('\n'), { area: true, rows: 6, max: 2000 });
+        form.appendChild(lbl('Título (opcional)')); form.appendChild(kt); form.appendChild(lbl('Cosas para tildar, una por renglón')); form.appendChild(ki);
+        form.appendChild(botonGuardar(function () { guardar({ titulo: kt.value, items: lineasA(ki.value) }); })); break;
+      }
       case 'diagrama': {
         var ep = campo('epigrafe', b.epigrafe, { max: 240 });
         form.appendChild(lbl('Epígrafe')); form.appendChild(ep);
@@ -402,6 +420,9 @@
       [{ icono: 'horizontal_rule' }, 'Separador', '#5f6368', function () { agregarBloque({ tipo: 'separador', estilo: 'linea' }); }],
       [{ icono: 'lightbulb' }, 'Recuadro', '#d97706', function () { agregarBloque({ tipo: 'clave', texto: 'Escribí acá la idea importante.' }); }],
       [{ icono: 'sticky_note_2' }, 'Nota para el docente', '#6d28d9', function () { agregarBloque({ tipo: 'nota', texto: 'Tiempo estimado, orientaciones y materiales para esta parte.' }); }],
+      [{ icono: 'view_column' }, 'Columnas', '#c2410c', function () { agregarBloque({ tipo: 'columnas', titulo: '', items: [{ titulo: 'Primera', texto: 'Escribí acá.' }, { titulo: 'Segunda', texto: 'Escribí acá.' }] }); }],
+      [{ icono: 'timeline' }, 'Línea de tiempo', '#c2410c', function () { agregarBloque({ tipo: 'linea', titulo: '', modo: 'horizontal', hitos: [{ fecha: '9:30', titulo: 'Inicio', texto: '' }, { fecha: '10:00', titulo: 'Actividad', texto: '' }, { fecha: '11:00', titulo: 'Cierre', texto: '' }] }); }],
+      [{ icono: 'checklist' }, 'Lista para tildar', '#15803d', function () { agregarBloque({ tipo: 'checklist', titulo: '', items: ['Primera cosa para controlar', 'Segunda'] }); }],
       [{ icono: 'table' }, 'Tabla', '#188038', function () { agregarBloque({ tipo: 'tabla', titulo: '', columnas: ['Columna 1', 'Columna 2'], filas: [['', ''], ['', '']].map(function () { return ['…', '…']; }) }); }],
       [{ icono: 'edit_square' }, 'Ejercicio', '#7c3aed', function () { menuEjercicio(m, despues, x); }],
       [{ icono: 'auto_awesome' }, 'Pedirle a la IA', '#1a73e8', function () { menuIA(m, despues); }],

@@ -170,16 +170,27 @@ router.get('/:id/ver', async (req, res) => {
     const pl = S.PLANTILLAS[req.query.plantilla] ? req.query.plantilla : x.c.plantilla;
     const clave = req.query.clave === '1' && (!!x.course || !!x.super);
     const piezas = clave ? x.c.piezas : S.paraAlumno(x.c.piezas);
-    res.set('Cache-Control', 'no-store').send(R.documento(piezas, { clave, plantilla: pl, css: css(pl), script: script(), escuela: res.locals.school ? res.locals.school.name : '', barra: barra({ id: String(x.c._id), clave, pl, editable: !!x.course || !!x.super }) }));
+    const encuadernar = req.query.encuadernar === '1';
+    res.set('Cache-Control', 'no-store').send(R.documento(piezas, { clave, plantilla: pl, css: css(pl), script: script(), escuela: res.locals.school ? res.locals.school.name : '', logo: logoEscuela(), encuadernar,
+      barra: barra({ id: String(x.c._id), clave, pl, editable: !!x.course || !!x.super, encuadernar }) }));
   } catch (err) { logDeRuta(err, res); res.status(500).send('Error del servidor'); }
 });
 
-function barra({ id, clave, pl, editable }) {
-  const op = Object.entries(S.PLANTILLAS).map(([k, v]) => `<a href="/cuadernillos/${id}/ver?plantilla=${k}${clave ? '&clave=1' : ''}" style="${k === pl ? 'background:#1a73e8;color:#fff' : ''}">${R.esc(v)}</a>`).join('');
+// Logo de la escuela para los cuadernillos (carátula, encabezado y marca de agua). Va embebido: el HTML
+// publicado y el PDF no dependen del servidor.
+let LOGO = null;
+function logoEscuela() {
+  if (LOGO === null) { try { LOGO = 'data:image/jpeg;base64,' + fs.readFileSync(path.join(__dirname, '../public/Logo.jpg')).toString('base64'); } catch (e) { LOGO = ''; } }
+  return LOGO;
+}
+function barra({ id, clave, pl, editable, encuadernar }) {
+  const q = (o) => `/cuadernillos/${id}/ver?plantilla=${o.pl || pl}${(o.clave !== undefined ? o.clave : clave) ? '&clave=1' : ''}${(o.enc !== undefined ? o.enc : encuadernar) ? '&encuadernar=1' : ''}`;
+  const op = Object.entries(S.PLANTILLAS).map(([k, v]) => `<a href="${q({ pl: k })}" style="${k === pl ? 'background:#1a73e8;color:#fff' : ''}">${R.esc(v)}</a>`).join('');
   return `<div class="cbarra" style="position:sticky;top:0;z-index:9;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;background:#202124;color:#fff;padding:10px;font:500 13px Inter,sans-serif">
   <style>@media print{.cbarra{display:none!important}} .cbarra a,.cbarra button{color:#fff;text-decoration:none;border:1px solid #5f6368;border-radius:16px;padding:6px 12px;background:none;font:inherit;cursor:pointer}</style>
   ${clave ? '<b style="color:#c4b5fd">EDICIÓN DEL DOCENTE · con respuestas y notas</b>' : (editable ? '<b>Edición del alumno</b>' : '')}<span>Diseño:</span>${op}
-  ${editable ? `<a href="/cuadernillos/${id}/ver?plantilla=${pl}${clave ? '' : '&clave=1'}">${clave ? 'Ver la edición del alumno' : 'Ver la edición del docente'}</a>` : ''}
+  <a href="${q({ enc: !encuadernar })}" title="Margen grande del lado del lomo, alternado en páginas pares e impares, para anillar. Imprimí doble faz." style="${encuadernar ? 'background:#1a73e8;color:#fff' : ''}">Encuadernar${encuadernar ? ': sí' : ''}</a>
+  ${editable ? `<a href="${q({ clave: !clave })}">${clave ? 'Ver la edición del alumno' : 'Ver la edición del docente'}</a>` : ''}
   <button type="button" onclick="window.print()" style="background:#1a73e8;border-color:#1a73e8">Imprimir / guardar PDF</button>
   <span style="opacity:.7">En «Destino» elegí «Guardar como PDF»; márgenes: ninguno; activá «Gráficos de fondo».</span></div>`;
 }
@@ -319,7 +330,7 @@ router.get('/:id/versiones/:vid/ver', async (req, res) => {
       <span style="opacity:.85">Desde esta versión hasta hoy: ${resumen}</span>
       <a href="/cuadernillos/${x.c._id}/versiones/${v._id}/ver${clave ? '' : '?clave=1'}">${clave ? 'Edición del alumno' : 'Edición del docente'}</a>
       <button type="button" onclick="window.print()">Imprimir</button></div>`;
-    res.set('Cache-Control', 'no-store').send(R.documento(piezas, { clave, plantilla: x.c.plantilla, css: css(x.c.plantilla), script: script(), escuela: res.locals.school ? res.locals.school.name : '', barra: barraV }));
+    res.set('Cache-Control', 'no-store').send(R.documento(piezas, { clave, plantilla: x.c.plantilla, css: css(x.c.plantilla), script: script(), escuela: res.locals.school ? res.locals.school.name : '', logo: logoEscuela(), barra: barraV }));
   } catch (err) { logDeRuta(err, res); res.status(500).send('Error del servidor'); }
 });
 
@@ -423,7 +434,7 @@ router.post('/:id/publicar', async (req, res) => {
     if (!x) return;
     if (!x.course) return res.status(400).json({ error: 'Los cuadernillos de la biblioteca no se publican: cada docente publica su copia.' });
     const piezas = S.paraAlumno(x.c.piezas);
-    const html = R.documento(piezas, { clave: false, plantilla: x.c.plantilla, css: css(x.c.plantilla), script: script(), escuela: res.locals.school ? res.locals.school.name : '',
+    const html = R.documento(piezas, { clave: false, plantilla: x.c.plantilla, css: css(x.c.plantilla), script: script(), escuela: res.locals.school ? res.locals.school.name : '', logo: logoEscuela(),
       barra: '<div class="cbarra" style="position:sticky;top:0;z-index:9;text-align:center;background:#202124;padding:10px"><style>@media print{.cbarra{display:none}}</style><button type="button" onclick="window.print()" style="background:#1a73e8;color:#fff;border:0;border-radius:16px;padding:8px 16px;font:600 14px Inter,sans-serif;cursor:pointer">Imprimir / guardar PDF</button></div>' });
     const dir = path.join(ARCHIVOS, String(x.c.school), 'cuadernillos', String(x.c._id));
     fs.mkdirSync(dir, { recursive: true });

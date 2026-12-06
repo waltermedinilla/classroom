@@ -303,6 +303,32 @@ const NOVEDADES = [
     ],
   },
   {
+    // Bloques nuevos, logo y «Encuadernar» (specs/cuadernillo-ia.spec.md, Ampliación 3).
+    id: 'cuadernillo-bloques-encuadernar',
+    desde: '2026-12-06',
+    hasta: null,
+    titulo: 'Columnas, línea de tiempo y encuadernar',
+    para: 'Docentes con Ideas y la opción Cuadernillos',
+    roles: ['teacher', 'jefe', 'jefetaller', 'directivo', 'admin'],
+    modulo: 'ideas',
+    opcion: 'cuadernillo',
+    pantalla: /^\/cuadernillos\/[0-9a-f]{24}\/?$/,
+    pasos: [
+      {
+        donde: '#ceHojas',
+        titulo: 'Tres bloques nuevos',
+        texto: 'Con el **+** entre dos partes ahora podés agregar **Columnas** (2 o 3 tarjetas lado a lado), una **Línea de tiempo** '
+             + '(horizontal para los pasos de una clase, vertical para una historia) y una **Lista para tildar**.',
+      },
+      {
+        donde: '#ceClave',
+        titulo: 'Para imprimir y anillar',
+        texto: 'Al abrir el PDF, tocá **Encuadernar**: el margen grande queda del lado del lomo en cada hoja (alternado en pares e impares) '
+             + 'para pasar el anillo. Imprimí doble faz. El logo de la escuela va en la carátula y de fondo en el índice y en cada capítulo.',
+      },
+    ],
+  },
+  {
     // Base de conocimiento (specs/base-conocimiento.spec.md): la primera vez que se abre la página.
     id: 'base-conocimiento',
     desde: '2026-12-05',

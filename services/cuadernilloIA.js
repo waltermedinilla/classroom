@@ -21,7 +21,12 @@ Formas de los ejercicios (campo "items"):
 - desarrollo: [{"pregunta": "...", "respuesta": "respuesta esperada o resolución"}]
 Bloques posibles: texto {texto}, subtitulo {texto}, definicion {termino, texto}, clave {texto}, cuidado {texto}, dato {texto},
 ejemplo {titulo, pasos: [...], resultado}, formula {expresion, donde: [[símbolo, significado]]}, tabla {titulo, columnas: [...], filas: [[...]]},
-diagrama {id: uno de [${B.CATALOGO.map(c => c.id).join(', ')}], epigrafe}.`;
+diagrama {id: uno de [${B.CATALOGO.map(c => c.id).join(', ')}], epigrafe},
+columnas {titulo, items: [{titulo, texto}]} (2 o 3 tarjetas lado a lado: comparar, roles, antes y después),
+linea {titulo, modo: "horizontal"|"vertical", hitos: [{fecha, titulo, texto}]} (línea de tiempo: horizontal para los pasos
+de una clase o de un proceso, hasta 6 hitos cortos; vertical para una historia o una secuencia larga),
+checklist {titulo, items: ["...", "..."]} (lista para tildar: controles antes de encender, materiales, «¡Lo logramos!»).
+Usá columnas, línea de tiempo y checklist solo cuando el tema lo pida, no en todos los capítulos.`;
 
 const ACCIONES_TEXTO = {
   simplificar: 'Reescribilo más simple y corto, con palabras de todos los días, sin perder lo importante.',

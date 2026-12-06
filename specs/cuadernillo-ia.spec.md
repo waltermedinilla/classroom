@@ -347,3 +347,20 @@ plan; si no se escriben claves de materias, se usa el nombre de la materia.
   aplica el superadministrador?
 - **E2.** ¿Los docentes también pueden usar «Ejercicios desde un documento» en su copia (cuenta contra
   su tope diario de Ideas)? Recomendado: sí.
+
+## Ampliación 3 — Columnas, línea de tiempo, lista para tildar, logo y encuadernar (implementado, dic 2026)
+
+Pedido por Walter tomando como modelo el «Taller de robótica con Arduino» (que tenía buenas ideas, pero sin páginas, sin
+números ni márgenes y con cajas cortadas entre hojas).
+
+- **Bloques nuevos** (`services/cuadernillo.js`, `render.js`, `editor.js`, contrato de la IA en `cuadernilloIA.js`):
+  `columnas` {titulo, items:[{titulo, texto}]} (2 o 3), `linea` {titulo, modo: horizontal|vertical, hitos:[{fecha,
+  titulo, texto}]} (2 a 8) y `checklist` {titulo, items}. La IA los usa solo cuando el tema lo pide. Se agregan desde el
+  «+» del editor y se editan con un formulario de renglones. Estilos para las tres plantillas. No hay un bloque de código
+  general: cada cuadernillo es de un tema; los programas van en el ejercicio «¿Qué muestra la pantalla?».
+- **Logo de la escuela** (`public/Logo.jpg`, embebido como data URI): en la carátula, chiquito en el encabezado de cada
+  página y, en gris y muy suave, de fondo en el índice y en la página donde empieza cada capítulo.
+- **Encuadernar** (`?encuadernar=1`, botón en la barra del PDF): margen de 25 mm del lado del lomo, alternado (impar a
+  la izquierda, par a la derecha) para el anillado; el número de página queda siempre del lado de afuera. Para imprimir
+  doble faz.
+- Novedad guiada `cuadernillo-bloques-encuadernar`. Prueba CU-11.
