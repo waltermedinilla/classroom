@@ -91,6 +91,29 @@
       </div>
     </div>
 
+    <%# Relojes de control de personal (specs/control-personal-zkteco.spec.md). Solo si hay alguno. %>
+    <% if ((locals.relojes && relojes.length) || (locals.relojesDesconocidos && relojesDesconocidos.length)) { %>
+    <section style="background:var(--surface);border-radius:16px;box-shadow:var(--sombra-suave);padding:16px 18px;margin-bottom:18px;overflow-x:auto">
+      <h3 style="font-size:15px;margin:0 0 10px;display:flex;gap:8px;align-items:center"><span class="material-symbols-outlined" style="color:var(--primary)">fingerprint</span>Relojes de control de personal</h3>
+      <% if (relojes.length) { %>
+      <table style="width:100%;border-collapse:collapse;font-size:13.5px">
+        <thead><tr style="text-align:left;font-size:11.5px;color:var(--text-secondary);text-transform:uppercase"><th style="padding:6px">Escuela</th><th style="padding:6px">Reloj</th><th style="padding:6px">Vía</th><th style="padding:6px">Estado</th><th style="padding:6px">Hoy</th><th style="padding:6px">Hora</th></tr></thead>
+        <tbody>
+        <% relojes.forEach(r => { %><tr style="border-top:1px solid var(--border)">
+          <td style="padding:7px 6px"><b><%= r.school ? r.school.name : '—' %></b></td><td style="padding:7px 6px"><%= r.nombre %></td>
+          <td style="padding:7px 6px"><%= r.via === 'adms' ? 'ADMS' : 'Programa' %></td>
+          <td style="padding:7px 6px;color:<%= r.sinContacto ? '#b45309' : '#137333' %>">● <%= r.sinContacto ? 'Sin contacto' : 'Conectado' %></td>
+          <td style="padding:7px 6px"><%= porReloj[String(r._id)] || 0 %> fichadas</td>
+          <td style="padding:7px 6px;color:<%= r.desfase ? '#b45309' : 'inherit' %>"><%= r.desfase ? (r.desfaseSeg < 0 ? '−' : '+') + Math.round(Math.abs(r.desfaseSeg) / 60) + ' min' : 'ok' %></td></tr><% }) %>
+        </tbody></table>
+      <% } %>
+      <% relojesDesconocidos.forEach(d => { %>
+        <div style="display:flex;gap:10px;align-items:center;background:#fef4ea;color:#8a4b00;border-radius:12px;padding:9px 14px;font-size:13px;margin-top:10px">
+          <span class="material-symbols-outlined">gpp_maybe</span><div><b>Reloj desconocido</b> intentó conectarse (nº de serie <%= d.serie %>, desde <%= d.ip || '—' %>, <%= d.veces %> <%= d.veces === 1 ? 'vez' : 'veces' %>). No se guardó nada.</div></div>
+      <% }) %>
+    </section>
+    <% } %>
+
     <div class="filter-bar">
       <form method="GET" action="/superadmin/schools" class="filter-form">
         <div class="input-group" style="flex:1">

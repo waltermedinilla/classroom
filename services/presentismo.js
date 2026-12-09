@@ -100,7 +100,10 @@ function estadoDelDia({ fecha, hoy, ahoraHHMM = '00:00', horario, marca = null, 
   // Una marca manual vale aunque ese día "no le corresponda" (vino igual: se registra).
   if (marca && marca.entrada) {
     const tarde = horario ? Math.max(0, aMin(marca.entrada) - aMin(horario.inicio)) : 0;
-    return { ...base, estado: 'establecimiento', entrada: marca.entrada, salida: marca.salida || null, fuente: 'manual',
+    // fuente: 'reloj' si la entrada vino de la fichada (specs/control-personal-zkteco.spec.md), 'manual'
+    // si la cargó o corrigió la Secretaria. relojEntrada/relojSalida: lo que marcó el reloj igual.
+    return { ...base, estado: 'establecimiento', entrada: marca.entrada, salida: marca.salida || null, fuente: marca.fuente === 'reloj' ? 'reloj' : 'manual',
+      relojEntrada: marca.relojEntrada || null, relojSalida: marca.relojSalida || null,
       tardeMin: tarde > tolerancia ? tarde : 0, motivo: marca.motivo || '' };
   }
   if (marca && marca.ausente) return { ...base, estado: 'ausente', motivo: marca.motivo || '' };

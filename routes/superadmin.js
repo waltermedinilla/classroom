@@ -106,7 +106,16 @@ router.get('/schools', async (req, res) => {
         return { ...s.toObject(), userCount: users, courseCount: courses };
       })
     );
-    res.render('superadmin/schools', { schools: schoolsWithStats, search: search || '' });
+    // Relojes de control de personal de todas las escuelas y los desconocidos (specs/control-personal-zkteco.spec.md).
+    const R = require('../services/reloj');
+    const relojes = (await require('../models/Reloj').find({ activo: true }).populate('school', 'name').sort({ ultimoContacto: -1 }).lean())
+      .map(r => ({ ...r, claveHash: undefined, sinContacto: R.sinContacto(r.ultimoContacto), desfase: R.desfaseTexto(r.desfaseSeg) }));
+    const hoyR = R.ahoraLocal().slice(0, 10);
+    const porReloj = relojes.length ? Object.fromEntries((await require('../models/FichadaReloj').aggregate([
+      { $match: { fecha: hoyR, reloj: { $in: relojes.map(r => r._id) } } }, { $group: { _id: '$reloj', n: { $sum: 1 } } },
+    ])).map(x => [String(x._id), x.n])) : {};
+    const relojesDesconocidos = await require('../models/RelojIntento').find({}).sort({ ultimo: -1 }).limit(5).lean();
+    res.render('superadmin/schools', { schools: schoolsWithStats, search: search || '', relojes, porReloj, relojesDesconocidos });
   } catch (err) {
     logDeRuta(err, res);
     res.status(500).send('Error del servidor');

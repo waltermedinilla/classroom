@@ -20,7 +20,7 @@
   <span class="t">Hoy, <%= l.fechaCorta %></span>
   <% if (l.horario) { %><span class="s">Horario <b><%= l.horario.inicio %> – <%= l.horario.fin %></b></span><% } %>
   <% if (l.estado !== 'licencia') { %>
-    <span class="s">Entrada <b><%= l.entrada || '—' %></b><%= l.fuente === 'virtual' ? ' (virtual)' : (l.entrada ? ' (establecimiento)' : '') %></span>
+    <span class="s">Entrada <b><%= l.entrada || '—' %></b><% if (l.fuente === 'reloj') { %> <span class="material-symbols-outlined" style="font-size:16px;vertical-align:-3px;color:var(--primary)" title="Del reloj" aria-label="del reloj">fingerprint</span><% } else { %><%= l.fuente === 'virtual' ? ' (virtual)' : (l.entrada ? ' (establecimiento)' : '') %><% } %></span>
     <span class="s">Salida <b><%= l.salida || '—' %></b></span>
   <% } %>
   <span class="chip">

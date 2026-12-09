@@ -137,6 +137,11 @@ const MODULOS = [
                + 'persona ve su línea del día (entrada y salida). Habilita el rol Celador.',
     secciones:   ['secretaria_presentismo'],
     alcance:     'escuela',
+    opciones: [
+      { id: 'reloj', label: 'Reloj de control (ZKTeco)',
+        descripcion: 'Las entradas y salidas llegan del reloj de la escuela (specs/control-personal-zkteco.spec.md). '
+                   + 'El directivo registra el reloj desde Presentismo → Reloj.' },
+    ],
   },
   {
     // Ideas con IA (specs/ideas-con-ia.spec.md) + motor de documentos (specs/motor-documentos.spec.md).

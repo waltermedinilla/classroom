@@ -24,8 +24,13 @@ const { loadPreceptorScope } = require('../middleware/preceptor');
 const { requireSecretaria }  = require('../middleware/secretaria');
 const { logAudit }           = require('../middleware/audit');
 const { logDeRuta }          = require('../middleware/route-log');
+const Reloj             = require('../models/Reloj');
+const FichadaReloj      = require('../models/FichadaReloj');
+const { opcionActiva }  = require('../config/modulos');
 const P = require('../services/presentismo');
 const D = require('../services/presentismoDatos');
+const R  = require('../services/reloj');
+const RI = require('../services/relojIngesta');
 const L = require('../services/libroTemas');
 
 const oid = (id) => new mongoose.Types.ObjectId(String(id));
@@ -110,8 +115,10 @@ panel.get('/', async (req, res) => {
     const licenciasDia = licencias.map(l => ({ ...l, suplencias: sups.filter(s => String(s.licencia) === String(l._id)),
       tieneMaterias: conMaterias.has(String(l.persona._id)) }));
 
+    const conReloj = opcionActiva(res.locals.school, 'presentismo', 'reloj');
+    const reloj = conReloj ? await resumenReloj(school) : null;
     res.render('secretaria/presentismo', {
-      activePage: 'presentismo', fecha, hoy, filas, rol, licenciasDia,
+      activePage: 'presentismo', fecha, hoy, filas, rol, licenciasDia, conReloj, reloj,
       resumen: P.resumen(filas), personas, roles: [...new Set(personas.map(p => p.role))],
       etiqueta: P.ETIQUETA_ESTADO, etiquetaLicencia: P.ETIQUETA_LICENCIA, tiposLicencia: P.TIPOS_LICENCIA,
       fechaCorta: L.fechaCorta, ahora: P.horaEscuela(),
@@ -331,6 +338,115 @@ panel.get('/persona/:id', async (req, res) => {
       puedeMarcar: puedeMarcar(res.locals.user), puedeVirtual: ROLES_VIRTUAL.includes(res.locals.user.role), hoy,
     });
   } catch (err) { logDeRuta(err, res); res.status(500).send('Error del servidor'); }
+});
+
+// ── Reloj de control de personal (specs/control-personal-zkteco.spec.md) ─────────────────────
+
+const ROLES_REGISTRAN_RELOJ = ['directivo', 'admin'];
+const conRelojOpc = (res) => opcionActiva(res.locals.school, 'presentismo', 'reloj');
+
+// Lo que se muestra del reloj principal de la escuela (el más reciente en hablar) y los sin dueño.
+async function resumenReloj(school) {
+  const relojes = await Reloj.find({ school, activo: true }).sort({ ultimoContacto: -1 }).lean();
+  const sinDueno = await FichadaReloj.aggregate([
+    { $match: { school: oid(school), persona: null } },
+    { $sort: { fechaHora: -1 } },
+    { $group: { _id: '$pin', n: { $sum: 1 }, ultimas: { $push: '$fechaHora' } } },
+    { $sort: { _id: 1 } }, { $limit: 100 },
+  ]);
+  return {
+    relojes: relojes.map(r => ({ ...r, sinContacto: R.sinContacto(r.ultimoContacto), desfase: R.desfaseTexto(r.desfaseSeg), claveHash: undefined })),
+    sinDueno: sinDueno.map(x => ({ pin: x._id, n: x.n, ultimas: x.ultimas.slice(0, 3) })),
+  };
+}
+
+// GET /secretaria/presentismo/reloj — estado del reloj, fichadas sin dueño, últimas fichadas.
+panel.get('/reloj', async (req, res) => {
+  try {
+    if (!conRelojOpc(res)) return res.status(404).send('No encontrado');
+    const school = res.locals.user.school;
+    if (!school) return res.render('secretaria/no-scope', { motivo: 'sin-escuela' });
+    const hoy = L.hoyEscuela();
+    const [info, ultimas, hoyN, personas, pines, vinculadosPin] = await Promise.all([
+      resumenReloj(school),
+      FichadaReloj.find({ school }).sort({ fechaHora: -1 }).limit(15).populate('persona', 'name').lean(),
+      FichadaReloj.countDocuments({ school, fecha: hoy }),
+      D.personalVisible(school, alcance(req, res)),
+      FichadaReloj.distinct('pin', { school, fecha: { $gte: L.sumarDias(hoy, -30) } }),
+      FichadaReloj.distinct('pin', { school, fecha: { $gte: L.sumarDias(hoy, -30) }, persona: { $ne: null } }),
+    ]);
+    res.render('secretaria/presentismo-reloj', {
+      activePage: 'presentismo', ...info, ultimas, hoyN, personas, pines: pines.length, vinculados: vinculadosPin.length,
+      puedeMarcar: puedeMarcar(res.locals.user), puedeRegistrar: ROLES_REGISTRAN_RELOJ.includes(res.locals.user.role),
+      verificacion: R.verificacionTexto, servidor: req.get('host') || 'sanjose.escuela.site', claveNueva: null,
+    });
+  } catch (err) { logDeRuta(err, res); res.status(500).send('Error del servidor'); }
+});
+
+// POST /secretaria/presentismo/reloj/vincular — { pin, persona }
+panel.post('/reloj/vincular', async (req, res) => {
+  if (!conRelojOpc(res)) return res.status(404).json({ error: 'No disponible' });
+  if (!puedeMarcar(res.locals.user)) return res.status(403).json({ error: 'No tenés permiso.' });
+  if (sinEscuela(res)) return;
+  try {
+    const b = req.body || {};
+    const pin = R.pinLimpio(b.pin);
+    if (!pin) return res.status(400).json({ error: 'Falta el número.' });
+    const p = await personaVisible(req, res, b.persona);
+    if (!p) return res.status(403).json({ error: 'Esa persona no está a tu cargo.' });
+    const dias = await RI.vincular(res.locals.user.school, pin, p._id, res.locals.user._id);
+    logAudit(req, 'reloj.vincular', [{ type: 'user', id: p._id, name: p.name }], { pin, dias });
+    res.json({ ok: true, dias });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo vincular' }); }
+});
+
+// POST /secretaria/presentismo/reloj/registrar — { nombre, serie, via } (directivo / admin)
+panel.post('/reloj/registrar', async (req, res) => {
+  if (!conRelojOpc(res)) return res.status(404).json({ error: 'No disponible' });
+  if (!ROLES_REGISTRAN_RELOJ.includes(res.locals.user.role)) return res.status(403).json({ error: 'Lo registra el directivo o el administrador.' });
+  if (sinEscuela(res)) return;
+  try {
+    const b = req.body || {};
+    const serie = R.serieLimpia(b.serie);
+    const nombre = str(b.nombre).trim().slice(0, 60) || 'Reloj';
+    const via = b.via === 'programa' ? 'programa' : 'adms';
+    if (serie.length < 4) return res.status(400).json({ error: 'Revisá el número de serie (Menú → Información del sistema).' });
+    const otro = await Reloj.findOne({ serie }).lean();
+    if (otro && String(otro.school) !== String(res.locals.user.school)) return res.status(409).json({ error: 'Ese número de serie ya está registrado en otra escuela.' });
+    const clave = via === 'programa' ? R.generarClave() : null;
+    const set = { school: res.locals.user.school, nombre, via, activo: true, por: res.locals.user._id };
+    if (clave) set.claveHash = R.hashClave(clave);
+    await Reloj.updateOne({ serie }, { $set: set }, { upsert: true });
+    logAudit(req, 'reloj.registrar', [], { serie, nombre, via });
+    res.json({ ok: true, clave });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo registrar' }); }
+});
+
+// POST /secretaria/presentismo/reloj/:id/clave — nueva clave para el programa (la vieja deja de andar).
+panel.post('/reloj/:id/clave', async (req, res) => {
+  if (!conRelojOpc(res)) return res.status(404).json({ error: 'No disponible' });
+  if (!ROLES_REGISTRAN_RELOJ.includes(res.locals.user.role)) return res.status(403).json({ error: 'No tenés permiso.' });
+  try {
+    if (!valido(req.params.id)) return res.status(404).json({ error: 'No existe' });
+    const clave = R.generarClave();
+    const r = await Reloj.updateOne({ _id: req.params.id, school: res.locals.user.school }, { $set: { claveHash: R.hashClave(clave), via: 'programa' } });
+    if (!r.matchedCount) return res.status(404).json({ error: 'No existe' });
+    logAudit(req, 'reloj.clave', [], { reloj: req.params.id });
+    res.json({ ok: true, clave });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+
+// POST /secretaria/presentismo/reloj/:id/quitar — deja de aceptar sus fichadas (no borra las guardadas).
+panel.post('/reloj/:id/quitar', async (req, res) => {
+  if (!conRelojOpc(res)) return res.status(404).json({ error: 'No disponible' });
+  if (!ROLES_REGISTRAN_RELOJ.includes(res.locals.user.role)) return res.status(403).json({ error: 'No tenés permiso.' });
+  try {
+    if (!valido(req.params.id)) return res.status(404).json({ error: 'No existe' });
+    const r = await Reloj.updateOne({ _id: req.params.id, school: res.locals.user.school }, { $set: { activo: false } });
+    if (!r.matchedCount) return res.status(404).json({ error: 'No existe' });
+    logAudit(req, 'reloj.quitar', [], { reloj: req.params.id });
+    res.json({ ok: true });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
 });
 
 module.exports = { mio, panel };

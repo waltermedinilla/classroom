@@ -399,6 +399,27 @@ const NOVEDADES = [
       },
     ],
   },
+  {
+    // Reloj de control de personal (specs/control-personal-zkteco.spec.md). Solo con la opción prendida.
+    id: 'reloj-zkteco',
+    desde: '2026-12-09',
+    hasta: null,
+    titulo: 'Las entradas llegan del reloj',
+    para: 'Secretaria, Directivo y Admin con el reloj',
+    roles: ['secretaria', 'directivo', 'admin'],
+    modulo: 'presentismo',
+    opcion: 'reloj',
+    pantalla: /^\/secretaria\/presentismo\/?$/,
+    pasos: [
+      {
+        donde: '#rlSegReloj',
+        titulo: 'Las entradas llegan del reloj',
+        texto: 'Cuando el reloj de la entrada está conectado, la entrada y la salida de cada persona llegan solas: las '
+             + 'marca la **huella** al lado de la hora. Lo que corregís a mano manda. En **Reloj** ves si está conectado, '
+             + 'si tiene la hora corrida y las **fichadas sin dueño**, para elegir una vez de quién es cada número.',
+      },
+    ],
+  },
 ];
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;

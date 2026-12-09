@@ -34,7 +34,7 @@
         <% dias.forEach(d => { %>
           <div class="pm-fila">
             <b><%= fechaCorta(d.fecha) %></b>
-            <span class="pm-s">Entrada <b style="color:var(--text)"><%= d.entrada || '—' %></b></span>
+            <span class="pm-s">Entrada <b style="color:var(--text)"><%= d.entrada || '—' %></b><% if (d.fuente === 'reloj') { %> <span class="material-symbols-outlined" style="font-size:15px;vertical-align:-3px;color:var(--primary)" title="Del reloj" aria-label="del reloj">fingerprint</span><% } %></span>
             <span class="pm-s">Salida <b style="color:var(--text)"><%= d.salida || '—' %></b></span>
             <span class="pm-chip <%= d.tardeMin ? 'tarde' : d.estado %>"><%= d.tardeMin ? 'Tarde · ' + d.tardeMin + ' min' : (d.estado === 'licencia' ? 'Licencia · ' + etiquetaLicencia[d.licencia.tipo] : etiqueta[d.estado]) %></span>
           </div>

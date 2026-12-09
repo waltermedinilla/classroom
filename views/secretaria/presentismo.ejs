@@ -41,6 +41,7 @@
       }
     </style>
 
+    <% if (locals.conReloj) { %><%- include('_reloj-seg', { seg: 'dia', sinDuenoN: reloj ? reloj.sinDueno.length : 0 }) %><% } %>
     <div class="sd-barra">
       <div>
         <h1 style="font-size:20px;margin:0">Presentismo del día</h1>
@@ -63,10 +64,25 @@
       <div class="sd-cont"><div class="n" style="color:#5f6368"><%= resumen.sinRegistro %></div><div class="t">sin registro</div></div>
       <% if (resumen.ausente) { %><div class="sd-cont"><div class="n" style="color:#b3261e"><%= resumen.ausente %></div><div class="t">ausentes</div></div><% } %>
     </div>
+    <% const _rl = locals.reloj && reloj.relojes[0]; %>
+    <% if (_rl && !_rl.sinContacto) { %>
+    <div class="sd-aviso" style="background:#e6f4ea;color:#0d652d;border-color:#ceead6">
+      <span class="material-symbols-outlined" style="font-size:18px;vertical-align:-4px">fingerprint</span>
+      <b><%= _rl.nombre %> conectado</b> · las entradas con <span class="material-symbols-outlined rl-h" style="color:inherit">fingerprint</span> vienen del reloj.
+      Lo que corregís a mano manda. <b>Sin registro</b> no es ausente: pasa a ausente solo si lo confirmás.
+    </div>
+    <% } else if (_rl) { %>
+    <div class="sd-aviso" style="background:#fef4ea;color:#8a4b00;border-color:#fde3c4">
+      <span class="material-symbols-outlined" style="font-size:18px;vertical-align:-4px">sync_problem</span>
+      <b><%= _rl.nombre %> sin contacto</b> desde <%= _rl.ultimoContacto ? new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(_rl.ultimoContacto)) : 'que se registró' %>.
+      Mientras tanto, la presencia se marca a mano desde acá.
+    </div>
+    <% } else { %>
     <div class="sd-aviso" style="background:#e8f0fe;color:#174ea6;border-color:#d2e3fc">
       El reloj todavía no está conectado: la presencia en el establecimiento se marca a mano desde acá.
       <b>Sin registro</b> no es ausente: pasa a ausente solo si lo confirmás.
     </div>
+    <% } %>
 
     <% const faltan = licenciasDia.filter(l => l.tieneMaterias && !l.suplencias.length); %>
     <% if (licenciasDia.length) { %>
@@ -108,18 +124,19 @@
                 <% (f.avisos || []).forEach(a => { %><div><span class="pr-chip aviso">Avisó: <%= a.texto %></span></div><% }) %></td>
               <td data-l="Rol"><%= roleNames[p.role] || p.role %></td>
               <td data-l="Horario"><%= f.horario ? f.horario.inicio + ' – ' + f.horario.fin : '—' %></td>
-              <td data-l="Entrada"><%= f.entrada || '—' %><%= f.fuente === 'virtual' ? ' (virtual)' : '' %></td>
+              <td data-l="Entrada"><%= f.entrada || '—' %><%= f.fuente === 'virtual' ? ' (virtual)' : '' %><% if (f.entrada && f.fuente === 'reloj') { %> <span class="material-symbols-outlined rl-h" title="Del reloj">fingerprint</span><% } else if (f.entrada && f.fuente === 'manual' && f.relojEntrada) { %> <span class="material-symbols-outlined rl-h mano" title="Corregido a mano">edit</span><% } %></td>
               <td data-l="Salida"><%= f.salida || '—' %></td>
               <td data-l="Estado">
                 <span class="pr-chip <%= f.tardeMin ? 'tarde' : f.estado %>"><%= f.tardeMin ? 'Llegó tarde · ' + f.tardeMin + ' min' : (f.estado === 'licencia' ? 'Licencia · ' + etiquetaLicencia[f.licencia.tipo] : etiqueta[f.estado]) %></span>
                 <% if (f.asignadoVirtual) { %><span class="sd-mats">virtual asignado</span><% } %>
                 <% if (f.motivo) { %><div class="sd-mats"><%= f.motivo %></div><% } %>
+                <% if (f.fuente === 'manual' && f.relojEntrada && (f.relojEntrada !== f.entrada || (f.relojSalida || null) !== (f.salida || null))) { %><div class="sd-mats">Corregido a mano · el reloj marcó <%= f.relojEntrada %><%= f.relojSalida ? ' – ' + f.relojSalida : '' %></div><% } %>
               </td>
               <td><span class="pr-acc">
                 <% if (puedeMarcar && f.estado !== 'licencia') { %>
                   <% if (!f.entrada || f.fuente === 'virtual') { %><button type="button" data-marcar="entrada">Marcar presente</button><% } %>
-                  <% if (f.entrada && f.fuente === 'manual' && !f.salida) { %><button type="button" data-marcar="salida">Marcar salida</button><% } %>
-                  <% if (f.entrada && f.fuente === 'manual') { %><button type="button" data-marcar="corregir" data-entrada="<%= f.entrada %>" data-salida="<%= f.salida || '' %>">Corregir</button><% } %>
+                  <% if (f.entrada && (f.fuente === 'manual' || f.fuente === 'reloj') && !f.salida) { %><button type="button" data-marcar="salida">Marcar salida</button><% } %>
+                  <% if (f.entrada && (f.fuente === 'manual' || f.fuente === 'reloj')) { %><button type="button" data-marcar="corregir" data-entrada="<%= f.entrada %>" data-salida="<%= f.salida || '' %>">Corregir</button><% } %>
                   <% if (f.estado === 'sinRegistro') { %><button type="button" data-ausente="1">Confirmar ausente</button><% } %>
                   <% if (f.estado === 'ausente') { %><button type="button" data-ausente="deshacer">Deshacer ausente</button><% } %>
                 <% } %>

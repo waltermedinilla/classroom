@@ -244,6 +244,11 @@ app.use(rateLimitStats.registrarPaso);
 
 // ── Body parsers y cookies ───────────────────────────────────────────────────
 app.use(express.static('public'));
+// Reloj de control de personal (specs/control-personal-zkteco.spec.md). Va ANTES de urlencoded: el
+// reloj manda texto plano con tabulaciones y no tiene que pasar por ningún otro parser ni sesión.
+const relojRoutes = require('./routes/reloj');
+app.use('/iclock', relojRoutes.adms);
+app.use('/reloj', relojRoutes.programa);
 app.use(express.urlencoded({ extended: true }));
 
 // ── Webhook de deploy automático ─────────────────────────────────────────────

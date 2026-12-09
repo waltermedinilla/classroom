@@ -1,0 +1,203 @@
+<%# Presentismo → Reloj (specs/control-personal-zkteco.spec.md): estado del reloj, fichadas sin dueño,
+    últimas fichadas y, para directivo/admin, registrar el reloj. Todo lo que viene de la base se
+    imprime escapado. %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reloj - Presentismo - Classroom</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('../partials/header') %>
+  <main class="main-content">
+    <%- include('../partials/secretaria-nav', { activePage }) %>
+    <%- include('_estilos') %>
+    <style>
+      .rl-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; margin-bottom:14px; }
+      .rl-card { background:var(--surface); border-radius:16px; box-shadow:var(--sombra-suave); padding:16px 18px; min-width:0; }
+      .rl-card h3 { font-size:15px; margin:0 0 10px; display:flex; gap:8px; align-items:center; }
+      .rl-big { font-size:22px; font-weight:700; } .rl-sub { font-size:12.5px; color:var(--text-secondary); }
+      .rl-ok { color:#137333; } .rl-wa { color:#b45309; }
+      [data-theme="dark"] .rl-ok { color:#81c995; } [data-theme="dark"] .rl-wa { color:#fdd663; }
+      .rl-aviso { display:flex; gap:10px; align-items:center; background:#fef4ea; color:#8a4b00; border-radius:12px; padding:10px 14px; font-size:13.5px; margin-bottom:14px; }
+      [data-theme="dark"] .rl-aviso { background:#3a2a12; color:#fdd663; }
+      .rl-tabla { width:100%; border-collapse:collapse; font-size:13.5px; }
+      .rl-tabla th { text-align:left; font-size:11.5px; text-transform:uppercase; color:var(--text-secondary); padding:8px; border-bottom:1px solid var(--border); }
+      .rl-tabla td { padding:9px 8px; border-bottom:1px solid var(--border); vertical-align:middle; }
+      .rl-sel { font:inherit; font-size:13px; padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); max-width:100%; }
+      .rl-btn { font:inherit; font-size:13px; padding:6px 14px; border-radius:16px; border:1px solid var(--border); background:var(--surface); color:var(--primary); cursor:pointer; white-space:nowrap; }
+      .rl-btn.pri { background:var(--primary); color:#fff; border-color:var(--primary); }
+      .rl-dos { display:grid; grid-template-columns:minmax(0, 1.3fr) minmax(0, 1fr); gap:14px; }
+      .rl-dlg { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; z-index:2000; padding:16px; }
+      .rl-dlg[hidden] { display:none; }
+      .rl-dlg > div { background:var(--surface); color:var(--text); border-radius:18px; padding:22px 24px; width:min(520px, 100%); max-height:90vh; overflow:auto; }
+      .rl-in { font:inherit; font-size:14px; width:100%; box-sizing:border-box; padding:9px 12px; border:1px solid var(--border); border-radius:10px; margin:4px 0 12px; background:var(--surface); color:var(--text); }
+      .rl-op { display:flex; gap:10px; align-items:flex-start; border:2px solid var(--border); border-radius:12px; padding:10px 12px; margin-bottom:8px; font-size:13.5px; cursor:pointer; }
+      .rl-op:has(input:checked) { border-color:var(--primary); background:color-mix(in srgb, var(--primary) 10%, transparent); }
+      .rl-pasos { background:var(--bg); border-radius:12px; padding:10px 14px; font-size:13px; line-height:1.7; }
+      .rl-clave { font-family:monospace; font-size:14px; background:var(--bg); padding:10px 12px; border-radius:10px; word-break:break-all; user-select:all; }
+      @media (max-width: 760px) {
+        .rl-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+        .rl-big { font-size:18px; white-space:nowrap; }
+        .rl-dos { grid-template-columns:1fr; }
+        .rl-tabla.sd thead { display:none; }
+        .rl-tabla.sd tr { display:block; padding:8px 0; border-bottom:1px solid var(--border); }
+        .rl-tabla.sd td { display:block; border:0; padding:3px 4px; }
+      }
+    </style>
+
+    <%- include('_reloj-seg', { seg: 'reloj', sinDuenoN: sinDueno.length }) %>
+    <% const rl = relojes[0]; const fmtF = (d) => d ? new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(d)) : '—'; %>
+
+    <div class="sd-barra" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+      <div>
+        <h1 style="font-size:20px;margin:0"><%= rl ? rl.nombre : 'Reloj de control de personal' %></h1>
+        <div class="rl-sub"><%= rl ? 'ZKTeco · nº de serie ' + rl.serie + ' · ' + (rl.via === 'adms' ? 'el reloj manda solo (ADMS)' : 'programa en la escuela') : 'Todavía no hay ningún reloj registrado.' %></div>
+      </div>
+      <% if (puedeRegistrar) { %><button type="button" class="rl-btn pri" id="rlAbrirRegistrar"><span class="material-symbols-outlined" style="font-size:17px;vertical-align:-3px">add</span> <%= rl ? 'Registrar otro reloj' : 'Registrar el reloj' %></button><% } %>
+    </div>
+
+    <% if (!rl) { %>
+      <div class="rl-card">
+        <p style="margin:0 0 6px"><b>Cuando el reloj esté conectado</b>, las entradas y salidas del personal llegan solas a la línea del día.</p>
+        <p class="rl-sub" style="margin:0"><%= puedeRegistrar ? 'Registralo con el botón de arriba: te decimos qué poner en el menú del reloj.' : 'Lo registra el directivo o el administrador.' %></p>
+      </div>
+    <% } else { %>
+      <div class="rl-grid">
+        <div class="rl-card"><div class="rl-sub">Estado</div>
+          <% if (rl.sinContacto) { %><div class="rl-big rl-wa">● Sin contacto</div><% } else { %><div class="rl-big rl-ok">● Conectado</div><% } %>
+          <div class="rl-sub">último contacto <%= fmtF(rl.ultimoContacto) %></div></div>
+        <div class="rl-card"><div class="rl-sub">Fichadas de hoy</div><div class="rl-big"><%= hoyN %></div><div class="rl-sub">última <%= fmtF(rl.ultimaFichada) %></div></div>
+        <div class="rl-card"><div class="rl-sub">Personas vinculadas</div><div class="rl-big"><%= vinculados %> de <%= pines %></div><div class="rl-sub">números que ficharon en 30 días</div></div>
+        <div class="rl-card"><div class="rl-sub">Hora del reloj</div>
+          <% if (rl.desfaseSeg == null) { %><div class="rl-big">—</div><div class="rl-sub">sin datos todavía</div>
+          <% } else if (rl.desfase) { %><div class="rl-big rl-wa"><%= rl.desfaseSeg < 0 ? '−' : '+' %><%= Math.round(Math.abs(rl.desfaseSeg) / 60) %> min</div><div class="rl-sub"><%= rl.desfaseSeg < 0 ? 'atrasa' : 'adelanta' %></div>
+          <% } else { %><div class="rl-big rl-ok">En hora</div><div class="rl-sub">diferencia menor a 5 min</div><% } %></div>
+      </div>
+      <% if (rl.desfase) { %>
+        <div class="rl-aviso"><span class="material-symbols-outlined">schedule</span><div><b><%= rl.desfase %>.</b> Ponelo en hora desde su menú (Sistema → Fecha y hora). La plataforma no le cambia la hora sola.</div></div>
+      <% } %>
+      <% if (rl.ipCambio) { %>
+        <div class="rl-aviso"><span class="material-symbols-outlined">swap_horiz</span><div>El reloj se conectó desde otra dirección de internet el <%= fmtF(rl.ipCambio) %>. Suele pasar si cambió el proveedor o el router de la escuela; si no, avisale al administrador.</div></div>
+      <% } %>
+    <% } %>
+
+    <div class="rl-dos">
+      <section class="rl-card">
+        <h3><span class="material-symbols-outlined" style="color:#ea4335">person_search</span>Fichadas sin dueño <% if (sinDueno.length) { %><span class="rl-badge"><%= sinDueno.length %></span><% } %></h3>
+        <% if (!sinDueno.length) { %>
+          <p class="rl-sub" style="margin:0">Todas las fichadas tienen a quién corresponder.</p>
+        <% } else { %>
+          <p class="rl-sub" style="margin:-4px 0 10px">El número no coincide con el DNI de nadie. Elegí una vez a quién corresponde y sus fichadas se cargan solas.</p>
+          <table class="rl-tabla sd"><thead><tr><th>Nº en el reloj</th><th>Fichadas</th><th>¿De quién es?</th></tr></thead><tbody>
+          <% sinDueno.forEach(x => { %>
+            <tr data-pin="<%= x.pin %>"><td><b><%= x.pin %></b></td>
+              <td><%= x.ultimas.map(fh => fh.slice(8, 10) + '/' + fh.slice(5, 7) + ' ' + fh.slice(11, 16)).join(' · ') %><%= x.n > 3 ? ' y ' + (x.n - 3) + ' más' : '' %></td>
+              <td><% if (puedeMarcar) { %><div style="display:flex;gap:6px;flex-wrap:wrap"><select class="rl-sel" aria-label="Persona para el número <%= x.pin %>"><option value="">Elegir persona…</option>
+                <% personas.forEach(p => { %><option value="<%= p._id %>"><%= p.name %></option><% }) %></select>
+                <button type="button" class="rl-btn" data-vincular>Vincular</button></div><% } else { %><span class="rl-sub">Lo vincula la Secretaria.</span><% } %></td></tr>
+          <% }) %>
+          </tbody></table>
+        <% } %>
+      </section>
+      <section class="rl-card">
+        <h3><span class="material-symbols-outlined" style="color:var(--primary)">fingerprint</span>Últimas fichadas</h3>
+        <% if (!ultimas.length) { %><p class="rl-sub" style="margin:0">Todavía no llegó ninguna.</p><% } else { %>
+        <table class="rl-tabla"><tbody>
+          <% ultimas.forEach(f => { %><tr><td style="white-space:nowrap"><%= f.fecha === ultimas[0].fecha ? f.fechaHora.slice(11, 16) : f.fechaHora.slice(8, 10) + '/' + f.fechaHora.slice(5, 7) + ' ' + f.fechaHora.slice(11, 16) %></td>
+            <td><% if (f.persona) { %><%= f.persona.name %><% } else { %><span class="rl-wa">nº <%= f.pin %> sin dueño</span><% } %></td>
+            <td class="rl-sub"><%= verificacion(f.verificacion) %></td></tr><% }) %>
+        </tbody></table><% } %>
+      </section>
+    </div>
+
+    <% if (puedeRegistrar && relojes.length) { %>
+    <section class="rl-card" style="margin-top:14px">
+      <h3><span class="material-symbols-outlined">settings</span>Relojes registrados</h3>
+      <table class="rl-tabla sd"><thead><tr><th>Nombre</th><th>Nº de serie</th><th>Cómo se conecta</th><th></th></tr></thead><tbody>
+        <% relojes.forEach(r => { %><tr data-id="<%= r._id %>"><td><b><%= r.nombre %></b></td><td><%= r.serie %></td><td><%= r.via === 'adms' ? 'El reloj manda solo (ADMS)' : 'Programa en la escuela' %></td>
+          <td><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><% if (r.via === 'programa') { %><button type="button" class="rl-btn" data-clave>Nueva clave</button><% } %><button type="button" class="rl-btn" data-quitar style="color:#b3261e">Quitar</button></div></td></tr><% }) %>
+      </tbody></table>
+    </section>
+    <% } %>
+    <p class="sd-ayuda" id="rlEstado" role="status"></p>
+
+    <% if (puedeRegistrar) { %>
+    <div class="rl-dlg" id="rlDlg" hidden><div role="dialog" aria-modal="true" aria-labelledby="rlDlgT">
+      <h3 id="rlDlgT" style="margin:0 0 14px;font-size:18px">Registrar un reloj</h3>
+      <label class="rl-sub" for="rlNombre">Nombre</label><input class="rl-in" id="rlNombre" maxlength="60" placeholder="Entrada principal">
+      <label class="rl-sub" for="rlSerie">Número de serie (Menú → Información del sistema)</label><input class="rl-in" id="rlSerie" maxlength="40" placeholder="CJDE203460123">
+      <div class="rl-sub" style="margin-bottom:6px">¿Cómo se conecta?</div>
+      <label class="rl-op"><input type="radio" name="rlVia" value="adms" checked><div><b>El reloj manda solo (ADMS)</b><div class="rl-sub">Si en Comunicación aparece "ADMS" o "Cloud Server".</div></div></label>
+      <label class="rl-op"><input type="radio" name="rlVia" value="programa"><div><b>Programa en una PC o Raspberry de la escuela</b><div class="rl-sub">Si el reloj no tiene ADMS. Se genera una clave para el programa.</div></div></label>
+      <div class="rl-pasos" id="rlPasos"><b>En el reloj:</b> Menú → Comunicación → ADMS<br>Servidor: <b><%= servidor %></b> · Puerto: <b>443</b> (si no deja, 80) · Nombre de dominio: <b>Sí</b></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button type="button" class="rl-btn" data-cerrar>Cancelar</button><button type="button" class="rl-btn pri" id="rlRegistrar">Registrar</button></div>
+    </div></div>
+    <div class="rl-dlg" id="rlDlgClave" hidden><div role="dialog" aria-modal="true" aria-labelledby="rlClaveT">
+      <h3 id="rlClaveT" style="margin:0 0 10px;font-size:18px">Clave del programa</h3>
+      <p class="rl-sub" style="margin:0 0 10px">Copiala ahora en la configuración del programa de la escuela: <b>no se vuelve a mostrar</b>. Si se pierde, generá una nueva.</p>
+      <div class="rl-clave" id="rlClave"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px"><button type="button" class="rl-btn" id="rlCopiar">Copiar</button><button type="button" class="rl-btn pri" data-cerrar-recargar>Listo</button></div>
+    </div></div>
+    <% } %>
+
+    <script>
+      (function () {
+        var est = document.getElementById('rlEstado');
+        async function enviar(url, body) {
+          var r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+          var d = await r.json().catch(function () { return {}; });
+          if (!r.ok) throw new Error(d.error || 'No se pudo.');
+          return d;
+        }
+        var falla = function (e) { est.textContent = e.message; };
+        document.querySelectorAll('[data-vincular]').forEach(function (b) {
+          b.onclick = function () {
+            var tr = b.closest('tr'), sel = tr.querySelector('select');
+            if (!sel.value) { est.textContent = 'Elegí a quién corresponde el número ' + tr.getAttribute('data-pin') + '.'; sel.focus(); return; }
+            b.disabled = true;
+            enviar('/secretaria/presentismo/reloj/vincular', { pin: tr.getAttribute('data-pin'), persona: sel.value })
+              .then(function () { location.reload(); }).catch(function (e) { b.disabled = false; falla(e); });
+          };
+        });
+        var dlg = document.getElementById('rlDlg'), dlgClave = document.getElementById('rlDlgClave');
+        var abrir = document.getElementById('rlAbrirRegistrar');
+        if (abrir) abrir.onclick = function () { dlg.hidden = false; document.getElementById('rlNombre').focus(); };
+        document.querySelectorAll('[data-cerrar]').forEach(function (b) { b.onclick = function () { b.closest('.rl-dlg').hidden = true; }; });
+        document.querySelectorAll('[data-cerrar-recargar]').forEach(function (b) { b.onclick = function () { location.reload(); }; });
+        document.querySelectorAll('input[name="rlVia"]').forEach(function (r) {
+          r.onchange = function () { document.getElementById('rlPasos').hidden = r.value !== 'adms' || !r.checked; };
+        });
+        function mostrarClave(c) { document.getElementById('rlClave').textContent = c; dlg.hidden = true; dlgClave.hidden = false; }
+        var reg = document.getElementById('rlRegistrar');
+        if (reg) reg.onclick = function () {
+          var via = (document.querySelector('input[name="rlVia"]:checked') || {}).value;
+          reg.disabled = true;
+          enviar('/secretaria/presentismo/reloj/registrar', { nombre: document.getElementById('rlNombre').value, serie: document.getElementById('rlSerie').value, via: via })
+            .then(function (d) { if (d.clave) mostrarClave(d.clave); else location.reload(); })
+            .catch(function (e) { reg.disabled = false; falla(e); dlg.hidden = true; });
+        };
+        var copiar = document.getElementById('rlCopiar');
+        if (copiar) copiar.onclick = function () { try { navigator.clipboard.writeText(document.getElementById('rlClave').textContent); copiar.textContent = 'Copiada'; } catch (e) {} };
+        document.querySelectorAll('[data-clave]').forEach(function (b) {
+          b.onclick = function () {
+            if (!confirm('¿Generar una clave nueva? La anterior deja de funcionar y hay que cambiarla en el programa de la escuela.')) return;
+            enviar('/secretaria/presentismo/reloj/' + b.closest('tr').getAttribute('data-id') + '/clave').then(function (d) { mostrarClave(d.clave); }).catch(falla);
+          };
+        });
+        document.querySelectorAll('[data-quitar]').forEach(function (b) {
+          b.onclick = function () {
+            if (!confirm('¿Quitar este reloj? Sus fichadas ya guardadas se conservan, pero deja de aceptar nuevas.')) return;
+            enviar('/secretaria/presentismo/reloj/' + b.closest('tr').getAttribute('data-id') + '/quitar').then(function () { location.reload(); }).catch(falla);
+          };
+        });
+      })();
+    </script>
+  </main>
+  <%- include('../partials/footer') %>
+</body>
+</html>

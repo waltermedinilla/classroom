@@ -1,0 +1,14 @@
+<%# Selector "Del día | Reloj" de Presentismo (specs/control-personal-zkteco.spec.md). Solo con la opción del reloj. %>
+<style>
+  .rl-seg { display:inline-flex; gap:4px; background:var(--surface); padding:4px; border-radius:12px; box-shadow:var(--sombra-suave); margin:0 0 14px; }
+  .rl-seg a { padding:7px 16px; border-radius:9px; font-size:14px; font-weight:500; color:var(--text-secondary); text-decoration:none; display:inline-flex; gap:6px; align-items:center; }
+  .rl-seg a.on { background:var(--primary); color:#fff; }
+  .rl-seg .material-symbols-outlined { font-size:18px; }
+  .rl-badge { background:#ea4335; color:#fff; border-radius:10px; font-size:11px; padding:0 6px; font-weight:700; }
+  .rl-h { font-size:16px !important; vertical-align:-3px; color:var(--primary); }
+  .rl-h.mano { color:#8430ce; }
+</style>
+<nav class="rl-seg" aria-label="Presentismo">
+  <a href="/secretaria/presentismo" class="<%= seg === 'dia' ? 'on' : '' %>"><span class="material-symbols-outlined">today</span>Del día</a>
+  <a href="/secretaria/presentismo/reloj" class="<%= seg === 'reloj' ? 'on' : '' %>" id="rlSegReloj"><span class="material-symbols-outlined">fingerprint</span>Reloj<% if (sinDuenoN) { %> <span class="rl-badge" title="Fichadas sin dueño"><%= sinDuenoN %></span><% } %></a>
+</nav>

@@ -11,6 +11,10 @@ const presenciaDiaSchema = new Schema({
   entrada: { type: String, default: null },   // 'HH:MM'
   salida:  { type: String, default: null },
   fuente:  { type: String, enum: ['manual', 'reloj'], default: 'manual' },
+  // Lo que marcó el reloj ese día (specs/control-personal-zkteco.spec.md). Se guarda siempre, aunque
+  // la Secretaria haya corregido a mano: así se ve "el reloj marcó 07:34" al lado de su corrección.
+  relojEntrada: { type: String, default: null },
+  relojSalida:  { type: String, default: null },
   ausente: { type: Boolean, default: false },  // "Ausente" confirmado por secretaría
   motivo:  { type: String, default: '', maxlength: 200 },
   por:     { type: Schema.Types.ObjectId, ref: 'User', default: null },

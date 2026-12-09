@@ -83,6 +83,9 @@ const ArmadorTrabajo      = require('../models/ArmadorTrabajo');
 const ArmadorPiloto       = require('../models/ArmadorPiloto');
 const DcpTemario          = require('../models/DcpTemario');
 const BancoEjercicio      = require('../models/BancoEjercicio');
+const Reloj               = require('../models/Reloj');
+const FichadaReloj        = require('../models/FichadaReloj');
+const RelojVinculo        = require('../models/RelojVinculo');
 const InglesUnidad        = require('../models/InglesUnidad');
 const InglesMiniatura     = require('../models/InglesMiniatura');
 const InglesProgreso      = require('../models/InglesProgreso');
@@ -325,6 +328,9 @@ const COLLECTIONS = [
   { name: 'dcptemarios',        model: DcpTemario,        optional: true },   // temarios del DCP (pueden estar corregidos a mano)
   { name: 'bancoimagens',       model: BancoImagen,       optional: true },
   { name: 'bancoejercicios',    model: BancoEjercicio,    optional: true },   // ejercicios sacados de los libros
+  { name: 'relojs',             model: Reloj,             optional: true },   // relojes de control de personal (sin claves en claro)
+  { name: 'fichadarelojs',      model: FichadaReloj,      optional: true },   // fichadas del reloj
+  { name: 'relojvinculos',      model: RelojVinculo,      optional: true },   // número del reloj → persona
   { name: 'inglesunidads',      model: InglesUnidad,      optional: true },   // Inglés: unidades de las docentes
   { name: 'inglesminiaturas',   model: InglesMiniatura,   optional: true },   // Inglés: banco de miniaturas
   { name: 'inglesprogresos',    model: InglesProgreso,    optional: true },   // Inglés: XP, racha, insignias
@@ -346,6 +352,9 @@ const COLLECTIONS = [
 // sin esta lista, la única forma de pasar el test sería agregar todo, y el olvido
 // volvería a colarse disfrazado de decisión.
 const EXCLUIDAS_DEL_BACKUP = {
+  // Relojes desconocidos que intentaron conectarse: un aviso que vence solo a los 30 días.
+  relojintentos: 'avisos de relojes desconocidos; vencen solos a los 30 días',
+
   // Inglés: lecciones a medio hacer (specs/ingles-ia-voz.spec.md). Vencen solas a los 7 días y lo
   // que importa (XP, racha, insignias) ya está en inglesprogresos.
   inglesintentos: 'lecciones de Inglés en curso; vencen solas a los 7 días',

@@ -182,6 +182,7 @@ const schoolSchema = new Schema({
     // Presentismo del personal (specs/presentismo.spec.md).
     presentismo: {
       enabled: { type: Boolean, default: false },
+      reloj:   { type: Boolean, default: false },   // opción: reloj ZKTeco (specs/control-personal-zkteco.spec.md)
     },
 
     // Ideas con IA (specs/ideas-con-ia.spec.md): dos ejes (escuela + docentes) y los topes que

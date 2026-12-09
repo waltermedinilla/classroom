@@ -315,6 +315,11 @@ const ACTIONS = {
   'ingles.unidad':              { label: 'cambió una unidad de Inglés',            icon: 'translate',    color: '#1a73e8', category: 'content' },
   'ingles.ajustes':             { label: 'cambió los ajustes de Inglés de una materia', icon: 'tune',     color: '#1a73e8', category: 'content' },
   'ingles.materia':             { label: 'marcó si una materia es de Inglés',      icon: 'translate',    color: '#1a73e8', category: 'content' },
+  // Reloj de control de personal (specs/control-personal-zkteco.spec.md).
+  'reloj.registrar':            { label: 'registró un reloj de control de personal', icon: 'fingerprint', color: '#1a73e8', category: 'secretaria' },
+  'reloj.clave':                { label: 'generó una clave nueva para el programa del reloj', icon: 'key',  color: '#1a73e8', category: 'secretaria' },
+  'reloj.quitar':               { label: 'quitó un reloj de control de personal', icon: 'fingerprint',    color: '#c5221f', category: 'secretaria' },
+  'reloj.vincular':             { label: 'vinculó un número del reloj con una persona', icon: 'link',      color: '#1a73e8', category: 'secretaria' },
   // Base de conocimiento (specs/base-conocimiento.spec.md).
   'base.ajustes':               { label: 'cambió los ajustes de la base de conocimiento', icon: 'tune',     color: '#1a73e8', category: 'system' },
   'base.libro':                 { label: 'sumó un libro a la base de una escuela', icon: 'menu_book',    color: '#1a73e8', category: 'system' },
