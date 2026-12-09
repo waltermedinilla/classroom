@@ -223,7 +223,9 @@
   // ── Tareas ──
   function tabTareas(p) {
     p.appendChild(el('div', { class: 'ar-barra' }, [el('p', { text: 'Cada tarea es un modelo de la IA con un trabajo fijo y tus indicaciones. Por ejemplo: «un modelo de visión que saque y etiquete las imágenes de los libros» u «otro que arme el cuadernillo según el DCP».' }),
-      btn('Nueva tarea', 'add', function () { editarTarea(null); }, 'pri')]));
+      el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, [
+        D.conexiones.some(function (c) { return c.proveedor === 'opencode_go'; }) ? btn('Modelos recomendados', 'auto_awesome', recomendados) : null,
+        btn('Nueva tarea', 'add', function () { editarTarea(null); }, 'pri')])]));
     if (!D.tareas.length) return p.appendChild(el('div', { class: 'ar-vacio', text: D.conexiones.length ? 'Todavía no hay tareas. Creá la primera.' : 'Primero cargá una conexión con tu clave.' }));
     var g = el('div', { class: 'ar-grid' });
     D.tareas.forEach(function (t) {
@@ -240,6 +242,32 @@
     p.appendChild(g);
   }
 
+  // Los mejores modelos de OpenCode Go para cada tarea (config/armadorRecomendados.js).
+  async function recomendados() {
+    var c = D.conexiones.filter(function (x) { return x.proveedor === 'opencode_go'; })[0];
+    var f = el('div'), cerrar = function () { $('arDlg').hidden = true; };
+    f.appendChild(el('p', { class: 'ar-ayuda', text: 'Buscando qué modelos tiene tu cuenta de OpenCode Go…' }));
+    dialogo('Modelos recomendados · OpenCode Go', f, [btn('Cancelar', null, cerrar)]);
+    var r;
+    try { r = await api('/superadmin/armador/recomendados?conexion=' + c.id); } catch (e) { f.textContent = e.message; return; }
+    f.textContent = '';
+    f.appendChild(el('p', { class: 'ar-ayuda', text: 'Elegidos el 9/12/2026 entre los modelos de Go que no guardan lo que se les manda y funcionan con la plataforma. Para cada tarea se usa el mejor que tu cuenta tenga habilitado' + (r.verificado ? ' (verificado recién).' : ' (no se pudo consultar la cuenta: se proponen igual).') + ' Se cambia solo el modelo: tus indicaciones quedan.' }));
+    var tb = el('tbody');
+    r.tareas.forEach(function (x) {
+      var T = TIPOS[x.tipo] || TIPOS.libre;
+      tb.appendChild(el('tr', {}, [
+        el('td', {}, [el('b', { text: T.t }), el('div', { class: 'ar-meta', text: x.actual ? 'Hoy: ' + x.actual.modelo : 'Hoy: no hay tarea (se crea)' })]),
+        el('td', {}, [x.modelo ? el('span', { class: 'ar-chip ok', text: x.modelo }) : el('span', { class: 'ar-chip no', text: 'Ninguno habilitado' }), x.precio ? el('div', { class: 'ar-meta', text: 'US$ ' + x.precio[0] + ' / ' + x.precio[1] + ' por millón' }) : null]),
+        el('td', { class: 'ar-meta', style: 'white-space:normal;min-width:240px;line-height:1.4', text: x.porque })]));
+    });
+    f.appendChild(el('div', { class: 'ar-scroll' }, [el('table', { class: 'ar-tabla' }, [el('thead', {}, [el('tr', {}, ['Tarea', 'Modelo', 'Por qué'].map(function (h) { return el('th', { text: h }); }))]), tb])]));
+    f.appendChild(el('p', { class: 'ar-meta', style: 'margin-top:8px', text: 'Base de conocimiento: ' + r.embeddings.modelo + ' (si todavía no tiene modelo). ' + r.embeddings.porque }));
+    dialogo('Modelos recomendados · OpenCode Go', f, [btn('Cancelar', null, cerrar), btn('Usar estos modelos', 'check', async function (ev) {
+      ev.currentTarget.disabled = true;
+      try { var x = await api('/superadmin/armador/recomendados', { conexion: c.id }); cerrar(); await cargar(); toast('Listo: ' + x.hechos.join(' · ')); }
+      catch (e) { toast(e.message); ev.currentTarget.disabled = false; }
+    }, 'pri')]);
+  }
   function editarTarea(t, alGuardar) {
     if (!D.conexiones.length) { if (!irA('conexiones')) pintar(); return toast('Primero cargá una conexión.'); }
     t = t || { tipo: 'imagenes', conexion: D.conexiones[0].id, temperatura: 0.4, maxTokens: 6000, topeUsd: 1, activa: true, precioEntrada: 0, precioSalida: 0 };

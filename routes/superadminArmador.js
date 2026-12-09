@@ -263,6 +263,60 @@ router.post('/tareas/:id/borrar', async (req, res) => {
   catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo borrar' }); }
 });
 
+// ── Modelos recomendados de OpenCode Go (config/armadorRecomendados.js) ──────────────────────
+// GET: qué modelo usaría cada tarea según lo que la cuenta tiene habilitado. POST: lo aplica —
+// cambia el modelo (y los precios) de la tarea principal de cada tipo o la crea si no hay, sin tocar
+// sus indicaciones; y deja el Redactor y la Controladora del piloto y el modelo de la base si faltaban.
+const REC = require('../config/armadorRecomendados');
+async function planRecomendado(c) {
+  let disp = (c.modelos || []).map(m => m.id);
+  const r = await CL.listarModelos(c).catch(() => ({ ok: false }));
+  if (r.ok) { disp = r.modelos.map(m => m.id); c.modelos = r.modelos; await c.save().catch(() => {}); }
+  const plan = REC.plan(disp);
+  const piloto = await require('../models/ArmadorPiloto').findOne({ clave: 'global' }).lean();
+  const actuales = {};
+  for (const tipo of Object.keys(plan)) {
+    const fija = tipo === 'cuadernillo' ? piloto && piloto.tareaRedactor : tipo === 'control_dcp' ? piloto && piloto.tareaControl : null;
+    actuales[tipo] = (fija && await Tarea.findById(fija).lean()) || await Tarea.findOne({ tipo, activa: true }).sort({ createdAt: 1 }).lean();
+  }
+  return { plan, actuales, piloto, verificado: !!r.ok };
+}
+router.get('/recomendados', async (req, res) => {
+  try {
+    const c = valido(req.query.conexion) && await Conexion.findById(req.query.conexion);
+    if (!c) return res.status(400).json({ error: 'Elegí la conexión de OpenCode Go.' });
+    const { plan, actuales, verificado } = await planRecomendado(c);
+    res.json({ verificado, embeddings: REC.EMBEDDINGS, tareas: Object.entries(plan).map(([tipo, p]) => ({ tipo, nombre: p.nombre, modelo: p.modelo, precio: p.precio, porque: p.porque,
+      actual: actuales[tipo] ? { nombre: actuales[tipo].nombre, modelo: actuales[tipo].modelo } : null })) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo armar la recomendación' }); }
+});
+router.post('/recomendados', async (req, res) => {
+  try {
+    const c = valido(req.body && req.body.conexion) && await Conexion.findById(req.body.conexion);
+    if (!c) return res.status(400).json({ error: 'Elegí la conexión de OpenCode Go.' });
+    if (!c.claveCifrada) return res.status(400).json({ error: 'La conexión no tiene clave.' });
+    const { plan, actuales } = await planRecomendado(c);
+    const PROMPTS = require('../config/armadorPrompts');
+    const hechos = [], ids = {};
+    for (const [tipo, p] of Object.entries(plan)) {
+      if (!p.modelo) continue;
+      const datos = { conexion: c._id, modelo: p.modelo, precioEntrada: p.precio[0], precioSalida: p.precio[1] };
+      let t = actuales[tipo] && await Tarea.findById(actuales[tipo]._id);
+      if (t) { const antes = t.modelo; Object.assign(t, datos, { activa: true }); await t.save(); hechos.push(`${t.nombre}: ${antes === p.modelo ? 'ya usaba' : `${antes} →`} ${p.modelo}`); }
+      else { t = await Tarea.create({ ...datos, nombre: p.nombre, tipo, prompt: PROMPTS[tipo] || '', temperatura: p.temperatura, maxTokens: p.maxTokens, topeUsd: p.topeUsd, creadoPor: res.locals.user._id }); hechos.push(`${p.nombre} (nueva): ${p.modelo}`); }
+      ids[tipo] = t._id;
+    }
+    const Piloto = require('../models/ArmadorPiloto');
+    const pil = await Piloto.findOne({ clave: 'global' });
+    if (pil) { if (!pil.tareaRedactor && ids.cuadernillo) pil.tareaRedactor = ids.cuadernillo; if (!pil.tareaControl && ids.control_dcp) pil.tareaControl = ids.control_dcp; await pil.save(); }
+    const BA = require('../models/BaseAjustes');
+    const base = await BA.findOne({ clave: 'global' });
+    if (base && !base.modelo) { base.conexion = c._id; base.modelo = REC.EMBEDDINGS.modelo; base.precio = REC.EMBEDDINGS.precio; await base.save(); hechos.push(`Base de conocimiento: ${REC.EMBEDDINGS.modelo}`); }
+    logAudit(req, 'armador.recomendados', [], { conexion: c.nombre, hechos });
+    res.json({ ok: true, hechos });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudieron aplicar' }); }
+});
+
 // ── Archivos de trabajo ──────────────────────────────────────────────────────────────────────
 const subida = multer({
   storage: multer.diskStorage({ destination: (req, file, cb) => { fs.mkdirSync(DIR_FUENTES, { recursive: true }); cb(null, DIR_FUENTES); },

@@ -310,6 +310,7 @@ const ACTIONS = {
   'armador.material':           { label: 'procesó el material de un profe como libro', icon: 'content_cut', color: '#1a73e8', category: 'system' },
   'armador.libroMateria':       { label: 'asignó un libro a una materia',           icon: 'menu_book',    color: '#1a73e8', category: 'system' },
   'armador.notaQuitada':        { label: 'quitó una nota de actualidad',            icon: 'newspaper',    color: '#1a73e8', category: 'system' },
+  'armador.recomendados':       { label: 'aplicó los modelos recomendados de OpenCode Go', icon: 'auto_awesome', color: '#1a73e8', category: 'system' },
   'armador.sitio':              { label: 'cambió los sitios de confianza',          icon: 'public',       color: '#1a73e8', category: 'system' },
   'armador.piloto':             { label: 'cambió el piloto automático del Armador IA', icon: 'smart_toy', color: '#1a73e8', category: 'system' },
   'armador.temario':            { label: 'corrigió el temario del DCP de una materia', icon: 'checklist', color: '#1a73e8', category: 'system' },
