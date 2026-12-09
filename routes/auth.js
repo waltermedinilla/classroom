@@ -69,11 +69,13 @@ const createToken = (userId, rol = null) => {
 // Si ya tiene sesión VÁLIDA (checkUser la verificó), redirige directo al inicio.
 // Se chequea res.locals.user y no la cookie: una cookie con token vencido dispararía
 // un bucle infinito /login → / → /login (el navegador muestra ERR_TOO_MANY_REDIRECTS).
-router.get('/login', (req, res) => {
+router.get('/login', async (req, res) => {
   if (res.locals.user) return res.redirect('/');
+  // Tema Navidad: gorrito también en el logo de la escuela (specs/navidad-gorritos-guirnalda.spec.md).
+  const gorrito = await require('../services/temaActivo').navidadEnLogin();
   // Con una espera en curso el formulario se muestra igual, pero con el aviso arriba: que
   // no lo descubra recién después de tipear la contraseña.
-  res.render('login', { maintenancePending: getPendingState(), olvideActivo: require('../services/olvideContrasena').disponible() });
+  res.render('login', { maintenancePending: getPendingState(), olvideActivo: require('../services/olvideContrasena').disponible(), gorrito });
 });
 
 // GET /register — muestra el formulario de registro

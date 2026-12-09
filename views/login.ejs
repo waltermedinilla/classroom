@@ -13,7 +13,7 @@
   <div class="auth-container">
     <div class="auth-card">
       <div class="auth-logo">
-        <svg viewBox="0 0 390 135" xmlns="http://www.w3.org/2000/svg" style="width:100%;display:block;margin-bottom:6px">
+        <svg viewBox="0 0 390 135" xmlns="http://www.w3.org/2000/svg" style="width:100%;display:block;margin-bottom:6px<%= typeof gorrito !== 'undefined' && gorrito ? ';overflow:visible;margin-top:22px' : '' %>">
           <defs>
             <clipPath id="lc"><circle cx="68" cy="68" r="60"/></clipPath>
             <linearGradient id="tg" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -27,6 +27,10 @@
           <text x="152" y="54" font-family="'Segoe UI',Arial,sans-serif" font-size="35" font-weight="800" fill="url(#tg)">San José</text>
           <text x="152" y="96" font-family="'Segoe UI',Arial,sans-serif" font-size="35" font-weight="800" fill="url(#tg)">Conecta</text>
           <line x1="152" y1="108" x2="378" y2="108" stroke="#74acdf" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
+          <% if (typeof gorrito !== 'undefined' && gorrito) { %>
+          <%# Gorrito navideño sobre el logo (tema Navidad activo). %>
+          <image class="logo-gorrito" href="/img/temas/navidad-gorro.webp" x="-14" y="-46" width="118" height="106" transform="rotate(6 45 7)" style="filter:drop-shadow(0 2px 2px rgba(0,0,0,.2))"/>
+          <% } %>
         </svg>
         <p class="auth-subtitle">Inicia sesión para continuar.</p>
       </div>
