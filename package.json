@@ -1,6 +1,6 @@
 {
   "name": "classroom-escuela",
-  "version": "1.0.188",
+  "version": "1.0.189",
   "description": "Google Classroom clone with Node.js, Express, MongoDB and vanilla JS",
   "main": "server.js",
   "scripts": {
