@@ -66,13 +66,19 @@
                   <span style="font-size:11px;color:var(--text-secondary)"><%= sTheme.startDate || theme.defaultStart %> → <%= sTheme.endDate || theme.defaultEnd %></span>
                   <button class="btn btn-outline" style="font-size:11px;padding:3px 10px"
                     onclick="openConfig('<%= s._id %>','<%= slug %>')">Configurar</button>
+                  <% if (sTheme.status !== 'accepted') { %>
+                  <button class="btn btn-primary" style="font-size:11px;padding:3px 10px" title="Activarlo ya, sin esperar que la escuela lo acepte"
+                    onclick="activateTheme('<%= s._id %>','<%= slug %>')"><span class="material-symbols-outlined" style="font-size:14px">bolt</span> Activar ya</button>
+                  <% } %>
                   <button class="btn btn-outline" style="font-size:11px;padding:3px 10px;border-color:#ea4335;color:#ea4335"
                     onclick="revokeTheme('<%= s._id %>','<%= slug %>')">Revocar</button>
                 <% } else { %>
-                  <button class="btn btn-primary" style="font-size:11px;padding:3px 12px"
+                  <button class="btn btn-outline" style="font-size:11px;padding:3px 12px"
                     onclick="openConfig('<%= s._id %>','<%= slug %>')">
                     <span class="material-symbols-outlined" style="font-size:14px">send</span> Ofrecer
                   </button>
+                  <button class="btn btn-primary" style="font-size:11px;padding:3px 10px" title="Activarlo ya, sin esperar que la escuela lo acepte"
+                    onclick="activateTheme('<%= s._id %>','<%= slug %>')"><span class="material-symbols-outlined" style="font-size:14px">bolt</span> Activar ya</button>
                 <% } %>
               </div>
             </div>
@@ -197,7 +203,11 @@
       });
       const btn = document.getElementById('saveBtn');
       btn.disabled = true; btn.textContent = '...';
-      const res = await fetch('/superadmin/themes/offer', {
+      // Si el tema ya está en la escuela, se guarda la configuración SIN tocar su estado: antes iba
+      // siempre a /offer y un tema aceptado volvía a «Ofrecido» (y dejaba de verse) al cambiarle la fecha.
+      const _sch = SCHOOLS_DATA.find(s => String(s._id) === String(_modalSchoolId));
+      const _ya  = _sch?.themes?.some(t => t.slug === _modalSlug);
+      const res = await fetch(_ya ? '/superadmin/themes/config' : '/superadmin/themes/offer', {
         method:'POST',
         headers:{'Content-Type':'application/json'},
         body: JSON.stringify({
@@ -213,6 +223,11 @@
       else { btn.textContent = 'Error'; setTimeout(()=>{ btn.textContent='Guardar'; }, 2000); }
     }
 
+    // Activar sin esperar la aceptación de la escuela.
+    async function activateTheme(schoolId, slug) {
+      const res = await fetch('/superadmin/themes/activate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schoolId, slug }) });
+      if (res.ok) location.reload(); else alert('No se pudo activar el tema');
+    }
     async function revokeTheme(schoolId, slug) {
       if (!confirm('¿Quitar este tema de la escuela?')) return;
       const res = await fetch('/superadmin/themes/revoke', {

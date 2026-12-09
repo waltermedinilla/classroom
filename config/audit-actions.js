@@ -191,6 +191,7 @@ const ACTIONS = {
   'school.create':          { label: 'creó una escuela',         icon: 'domain_add',         color: '#1a73e8', category: 'school' },
   'school.edit':            { label: 'editó una escuela',        icon: 'edit',               color: '#1a73e8', category: 'school' },
   'school.delete':          { label: 'eliminó una escuela',      icon: 'domain_disabled',    color: '#ea4335', category: 'school' },
+  'theme.activate':         { label: 'activó un tema en una escuela', icon: 'palette',      color: '#9334e6', category: 'school' },
   'school.invite_generate': { label: 'generó enlace de invitación', icon: 'link',            color: '#137333', category: 'school' },
   'school.invite_revoke':   { label: 'revocó enlace de invitación', icon: 'link_off',        color: '#ea8600', category: 'school' },
   // Ajustes de la escuela que edita el ADMIN desde /admin/tasks (a diferencia del resto

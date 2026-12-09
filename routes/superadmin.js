@@ -879,6 +879,29 @@ router.post('/themes/offer', async (req, res) => {
   }
 });
 
+// Activar un tema directamente, sin esperar que la escuela lo acepte (Walter, 2026-12-09: el
+// superadmin no tiene escuela propia y no siempre hay un administrador que entre a aceptarlo).
+router.post('/themes/activate', async (req, res) => {
+  try {
+    const { schoolId, slug } = req.body;
+    if (!THEMES[slug]) return res.status(400).json({ error: 'Tema no válido' });
+    const school = await School.findById(schoolId);
+    if (!school) return res.status(404).json({ error: 'Escuela no encontrada' });
+    let t = school.themes.find(x => x.slug === slug);
+    if (!t) {
+      school.themes.push({ slug, status: 'accepted', offeredBy: res.locals.user._id, startDate: THEMES[slug].defaultStart || null,
+        endDate: THEMES[slug].defaultEnd || null, config: buildConfig(slug, {}) });
+    } else t.status = 'accepted';
+    await school.save();
+    invalidateSchool(schoolId);
+    logAudit(req, 'theme.activate', [], { school: String(school._id), slug });
+    res.json({ ok: true });
+  } catch (e) {
+    logDeRuta(e, res);
+    res.status(500).json({ error: 'Error del servidor' });
+  }
+});
+
 // Actualizar configuración de un tema ya ofrecido/aceptado
 router.post('/themes/config', async (req, res) => {
   try {
