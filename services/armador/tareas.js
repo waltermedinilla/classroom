@@ -679,8 +679,10 @@ ${tx.trim() ? `\nComienzo del libro:\n${tx.slice(0, 12000)}` : '\n(No tiene text
   const yo = await Fuente.findById(f.doc._id).lean();
   const otros = await Fuente.find({ _id: { $ne: yo._id } }).select('nombre paginas ficha.titulo createdAt').lean();
   const igual = otros.filter(o => FU.parecido(yo, o)).sort((a, b) => a.createdAt - b.createdAt)[0];
-  await Fuente.updateOne({ _id: yo._id }, { $set: { parecidoA: igual ? igual._id : null } });
-  ctx.trabajo.resultado.texto = `Ficha de «${datos.titulo}»: ${datos.etiquetas.join(', ') || 'sin etiquetas'}${igual ? `. Parece el mismo libro que «${(igual.ficha && igual.ficha.titulo) || igual.nombre}»` : ''}.`;
+  // Si es el mismo libro que otro, se saca el que sobra (services/armador/repetidos).
+  const rep = igual ? await require('./repetidos').resolver(yo._id, igual._id) : null;
+  if (!rep) await Fuente.updateOne({ _id: yo._id }, { $set: { parecidoA: igual ? igual._id : null } });
+  ctx.trabajo.resultado.texto = `Ficha de «${datos.titulo}»: ${datos.etiquetas.join(', ') || 'sin etiquetas'}${rep ? `. Era el mismo libro que «${rep.queda}»: se sacó ${rep.sacadoId === String(yo._id) ? 'este archivo' : `«${rep.sacado}»`}` : igual ? `. Parece el mismo libro que «${(igual.ficha && igual.ficha.titulo) || igual.nombre}» (los dos ya se usaron: no se sacó ninguno)` : ''}.`;
 }
 
 module.exports = { ficha, evaluar, temario, imagenes, capturas, cuadernillo, ejercicios, control_dcp: controlDcp, completar, libre, Parar, textoDcp, textoFuentes, conImagenesDelBanco };

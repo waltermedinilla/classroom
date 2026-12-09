@@ -23,6 +23,7 @@ const { logAudit }          = require('../middleware/audit');
 const { logDeRuta }         = require('../middleware/route-log');
 const { cifrar }  = require('../services/armador/cifrado');
 const CL   = require('../services/armador/cliente');
+const REP  = require('../services/armador/repetidos');
 const PDF  = require('../services/armador/pdf');
 const cola = require('../services/armador/cola');
 const PIL  = require('../services/armador/piloto');
@@ -348,7 +349,7 @@ async function lanzarFicha(fuentes, user) {
 router.post('/fuentes', subida.array('archivos', 10), async (req, res) => {
   try {
     if (!req.files || !req.files.length) return res.status(400).json({ error: 'Elegí archivos PDF, Word, imágenes o texto (hasta 200 MB cada uno).' });
-    const creadas = [], repetidas = [];
+    const creadas = [], repetidas = [], sacados = [];
     for (const f of req.files) {
       const archivo = Buffer.from(f.originalname, 'latin1').toString('utf8').slice(0, 200);
       // Un archivo idéntico (mismo contenido) no se guarda dos veces.
@@ -359,14 +360,16 @@ router.post('/fuentes', subida.array('archivos', 10), async (req, res) => {
       let paginas = 0;
       if (tipo === 'pdf') paginas = await PDF.paginas(f.path).catch(() => 0);
       const nueva = await Fuente.create({ nombre: FU.limpiarNombre(archivo), archivo, hash, url: `archivos/armador/fuentes/${f.filename}`, mime: f.mimetype, tipo, paginas, bytes: f.size, subidoPor: res.locals.user._id });
-      // Mismo libro en otro archivo (otra edición o escaneo): se avisa, no se frena.
+      // Mismo libro en otro archivo (otra edición o escaneo): se saca el que sobra (services/armador/repetidos).
       const otros = await Fuente.find({ _id: { $ne: nueva._id } }).select('nombre paginas ficha.titulo createdAt').lean();
       const igual = otros.filter(o => FU.parecido(nueva, o)).sort((a, b) => a.createdAt - b.createdAt)[0];
-      if (igual) await Fuente.updateOne({ _id: nueva._id }, { $set: { parecidoA: igual._id } });
+      const r = igual ? await REP.resolver(nueva._id, igual._id) : null;
+      if (r) { sacados.push(r); if (r.sacadoId === String(nueva._id)) { repetidas.push(r.queda); continue; } }
+      else if (igual) await Fuente.updateOne({ _id: nueva._id }, { $set: { parecidoA: igual._id } });
       creadas.push(nueva);
     }
     const fichas = creadas.length ? await lanzarFicha(creadas, res.locals.user._id) : 0;
-    logAudit(req, 'armador.fuentes', [], { n: creadas.length, repetidas: repetidas.length });
+    logAudit(req, 'armador.fuentes', [], { n: creadas.length, repetidas: repetidas.length, sacados: sacados.map(x => x.sacado) });
     res.json({ ok: true, n: creadas.length, repetidas, fichas });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudieron subir' }); }
 });
@@ -439,10 +442,13 @@ router.post('/fuentes/etiquetar', async (req, res) => {
       if (f.hash && vistos.has(f.hash)) { repetidos++; if (String(f.parecidoA || '') !== String(vistos.get(f.hash))) { f.parecidoA = vistos.get(f.hash); await f.save(); } }
       else if (f.hash) vistos.set(f.hash, f._id);
     }
+    // Los repetidos que ya estaban marcados se sacan (salvo que los dos tengan trabajo hecho).
+    let sacados = 0;
+    for (const f of await Fuente.find({ parecidoA: { $ne: null } }).select('parecidoA').lean()) if (await REP.resolver(f._id, f.parecidoA)) sacados++;
     const faltan = todas.filter(f => !f.ficha || !['lista', 'pendiente'].includes(f.ficha.estado));
     const n = await lanzarFicha(faltan, res.locals.user._id);
     if (faltan.length && !n) return res.status(400).json({ error: 'Para armar las fichas hace falta una tarea de texto activa (por ejemplo el Redactor o el Controlador).' });
-    res.json({ ok: true, fichas: n, repetidos });
+    res.json({ ok: true, fichas: n, repetidos, sacados });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
 });
 router.post('/fuentes/:id/borrar', async (req, res) => {

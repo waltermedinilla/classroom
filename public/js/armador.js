@@ -523,7 +523,7 @@
     // Los que se subieron antes de las fichas (o cuya ficha falló): un botón para ponerlos al día.
     var faltan = D.fuentes.filter(function (f) { return !f.ficha || ['lista', 'pendiente'].indexOf(f.ficha.estado) < 0; }).length;
     if (faltan) p.appendChild(el('div', { class: 'ar-aviso' }, [el('span', { text: faltan === 1 ? '1 archivo no tiene ficha todavía.' : faltan + ' archivos no tienen ficha todavía.' }),
-      btn('Etiquetar los que faltan', 'sell', async function (ev) { var b2 = ev.currentTarget; b2.disabled = true; try { var r = await api('/superadmin/armador/fuentes/etiquetar', {}); toast((r.fichas === 1 ? 'Armando 1 ficha' : 'Armando ' + r.fichas + ' fichas') + (r.repetidos ? ' · ' + r.repetidos + ' repetido(s) exacto(s)' : '') + '.'); if (window.ciBarra) window.ciBarra(); cargar(); } catch (e) { toast(e.message); b2.disabled = false; } }, 'peq')]));
+      btn('Etiquetar los que faltan', 'sell', async function (ev) { var b2 = ev.currentTarget; b2.disabled = true; try { var r = await api('/superadmin/armador/fuentes/etiquetar', {}); toast((r.fichas === 1 ? 'Armando 1 ficha' : 'Armando ' + r.fichas + ' fichas') + (r.sacados ? ' · se sacaron ' + r.sacados + ' libro(s) repetido(s)' : '') + '.'); if (window.ciBarra) window.ciBarra(); cargar(); } catch (e) { toast(e.message); b2.disabled = false; } }, 'peq')]));
     var lst = el('div', { class: 'ar-libros' });
     // Elegir varios libros y lanzarles varias tareas de una vez.
     var elegidos = {};
