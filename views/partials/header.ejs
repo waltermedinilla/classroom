@@ -74,11 +74,6 @@ const _activeTheme = (function() {
       color:#fff!important; padding:4px 16px; border-radius:20px; font-weight:600;
     }
     body.theme-active .header { background: #1a0a2e!important; }
-    <% } else if (_slug === 'navidad') { %>
-    body.theme-active .header-school-name {
-      background: linear-gradient(90deg,#c0392b,#27ae60);
-      color:#fff!important; padding:4px 16px; border-radius:20px; font-weight:600;
-    }
     <% } else if (_slug === 'primavera') { %>
     body.theme-active .header-school-name {
       background: linear-gradient(90deg,#ff69b4,#90ee90);
@@ -121,19 +116,28 @@ const _activeTheme = (function() {
   }
   <% } %>
 
-  <%- /* ── Luces navideñas ── */ %>
-  <% if (_cfg.lights?.enabled !== false && _slug === 'navidad') { %>
-  body.theme-active .header::after {
-    content:'🎄🎅🤶⭐🎁🔔🕯️🎄';
-    position:absolute; bottom:-20px; left:0; width:100%;
-    font-size:18px; letter-spacing:12px; pointer-events:none;
-    animation:lightsBlink 2s ease-in-out infinite;
+  <%- /* ── Navidad: gorrito en cada perfil y guirnalda bajo el nombre (specs/navidad-gorritos-guirnalda.spec.md) ── */ %>
+  <% if (_slug === 'navidad' && _cfg.gorritos?.enabled !== false) { %>
+  body.theme-active .avatar, body.theme-active .avatar-lg, body.theme-active .avatar-huge { position: relative; overflow: visible !important; }
+  body.theme-active .avatar::after, body.theme-active .avatar-lg::after, body.theme-active .avatar-huge::after {
+    content: ''; position: absolute; left: -30%; top: -44%; width: 116%; height: 104%;
+    background: url('/img/temas/navidad-gorro.webp') no-repeat center / contain; transform: rotate(6deg);
+    pointer-events: none; z-index: 3; filter: drop-shadow(0 1px 1px rgba(0,0,0,.18));
   }
-  @keyframes lightsBlink {
-    0%,100%{ opacity:1; } 50%{ opacity:.4; }
-  }
-  body.theme-active .header { position:relative; overflow:visible; }
   <% } %>
+  <% if (_slug === 'navidad' && _cfg.guirnalda?.enabled !== false) { %>
+  body.theme-active .header { overflow: visible; }
+  body.theme-active .header::after {
+    content: ''; position: absolute; left: 50%; transform: translateX(-50%); top: 100%; margin-top: -4px;
+    width: 480px; height: 53px; background: url('/img/temas/navidad-guirnalda.svg') no-repeat center top / 100% auto;
+    pointer-events: none; z-index: 101;
+  }
+  @media (max-width: 600px) { body.theme-active .header::after { left: 0; right: 0; width: auto; transform: none; height: 44px; } }
+  <% } %>
+  <%- /* En el celular el botón del tema empujaba el encabezado y cortaba el círculo del perfil. */ %>
+  @media (max-width: 480px) { #themeModeBtn { width: 28px !important; height: 28px !important; font-size: 15px !important; border-width: 2px !important; }
+    body.theme-active .header { padding: 0 10px; } body.theme-active .header-right { gap: 2px; } }
+  @media print { body.theme-active .avatar::after, body.theme-active .avatar-lg::after, body.theme-active .avatar-huge::after, body.theme-active .header::after { display: none; } }
 </style>
 
 <% if (_cfg.flags?.enabled !== false && (_slug === 'mundial-argentina' || _slug === 'dia-bandera' || _slug === 'independencia')) { %>

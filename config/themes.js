@@ -42,7 +42,7 @@ const THEMES = {
 
   'navidad': {
     name: 'Navidad',
-    description: 'Magia navideña para fin de año',
+    description: 'Gorrito navideño en cada perfil y una guirnalda bajo el nombre de la plataforma',
     preview: '🎄',
     dateHint: '25 de diciembre',
     defaultStart: '12-18',
@@ -55,8 +55,10 @@ const THEMES = {
           confettiSpeed: { type: 'select', options: ['slow','normal','fast'], labels: ['Lenta','Normal','Rápida'], default: 'slow', label: 'Velocidad' },
         },
       },
-      navColors: { label: 'Colores navideños en el nav', params: {} },
-      lights:    { label: 'Luces parpadeantes', params: {} },
+      // Gorrito y guirnalda (specs/navidad-gorritos-guirnalda.spec.md): reemplazan a los colores en el
+      // nombre y a la tira de emojis de antes.
+      gorritos:  { label: 'Gorritos en los perfiles', params: {} },
+      guirnalda: { label: 'Guirnalda en el encabezado', params: {} },
     },
   },
 
