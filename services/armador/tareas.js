@@ -42,6 +42,12 @@ async function textoFuentes(ctx, maxChars = 40000) {
 const TM = require('./temario');
 const textoDcp = (ctx, planMateria, school) => TM.textoDcp(ctx.modelos, planMateria, school);
 
+// Material del profe (specs/cuadernillo-fuentes.spec.md): lo que sale de un archivo traído de las actividades
+// de un docente queda marcado en el banco, con su materia del plan y el nombre del docente para la cita.
+const origenDe = (fuente) => (fuente && fuente.origen && fuente.origen.url
+  ? { origen: 'docente', planMateria: fuente.origen.planMateria || '', autor: t(fuente.origen.autor, 80) }
+  : { origen: 'libro', planMateria: '', autor: '' });
+
 async function guardarImagen(ctx, buf, { tipo, titulo, descripcion, tags, fuente, pagina }) {
   const hash = crypto.createHash('sha1').update(buf).digest('hex');
   const ya = await ctx.modelos.BancoImagen.findOne({ hash }).select('_id').lean();
@@ -57,7 +63,7 @@ async function guardarImagen(ctx, buf, { tipo, titulo, descripcion, tags, fuente
   const meta = opt.width ? { width: opt.width, height: opt.height } : await sharp(opt.buffer).metadata();
   const doc = await ctx.modelos.BancoImagen.create({ url: `/archivos/banco/${nombre}`, ancho: meta.width, alto: meta.height, tipo, titulo: t(titulo, 140), descripcion: t(descripcion, 600),
     tags: (Array.isArray(tags) ? tags : []).map(x => t(x, 40).toLowerCase()).filter(Boolean).slice(0, 12), fuente: { id: fuente._id, nombre: fuente.nombre, pagina: pagina || 0 },
-    trabajo: ctx.trabajo._id, hash, creadoPor: ctx.trabajo.lanzadoPor });
+    trabajo: ctx.trabajo._id, hash, creadoPor: ctx.trabajo.lanzadoPor, ...origenDe(fuente) });
   ctx.trabajo.resultado.imagenes.push(doc._id);
   return doc;
 }
@@ -148,23 +154,30 @@ Te muestro páginas numeradas. Marcá las PARTES que valga la pena guardar como 
 Para cada una dá la región como fracción de la página (x, y, ancho w, alto h, entre 0 y 1, desde arriba a la izquierda).
 Respondé SOLO un JSON: {"capturas":[{"pagina":N,"x":0.1,"y":0.2,"w":0.8,"h":0.3,"titulo":"...","descripcion":"...","tags":["..."]}]}
 Si en una página no hay nada importante, no la incluyas.`;
+// Una página como imagen: de un PDF se dibuja; una foto (p. ej. de una hoja o del pizarrón) es su única página.
+async function paginaDe(f, n, dpi) {
+  if (f.doc.tipo === 'imagen') { if (n !== 1) throw new Error('una foto tiene una sola página'); return sharp(rutaDe(f.doc.url)).rotate().png().toBuffer(); }
+  return PDF.pagina(rutaDe(f.doc.url), n, dpi);
+}
 async function regiones(ctx, f, max, tipo, problemas = []) {
   let guardadas = 0;
   const malas = [];
   // Con cantidad «todo» se recorre el rango entero; si no, como mucho 80 páginas por archivo.
-  const desde = f.desde || 1, hasta = max === Infinity ? (f.hasta || f.doc.paginas || desde) : Math.min(f.hasta || f.doc.paginas || desde, desde + 79);
+  const desde = f.desde || 1, tope = f.doc.tipo === 'imagen' ? 1 : (f.hasta || f.doc.paginas || desde);
+  const hasta = max === Infinity ? tope : Math.min(tope, desde + 79);
   for (let p = desde; p <= hasta && guardadas < max; p += 3) {
     ctx.check();
     const nums = [p, p + 1, p + 2].filter(n => n <= hasta);
     const imgs = [], ok = [];
     // Una página que no se puede dibujar se saltea (y se avisa al final); las demás siguen.
-    for (const n of nums) { try { imgs.push(await sharp(await PDF.pagina(rutaDe(f.doc.url), n, 70)).jpeg({ quality: 70 }).toBuffer()); ok.push(n); } catch (e) { malas.push(n); } }
+    for (const n of nums) { try { imgs.push(await sharp(await paginaDe(f, n, 70)).jpeg({ quality: 70 }).toBuffer()); ok.push(n); } catch (e) { malas.push(n); } }
     if (!ok.length) continue;
-    const r = await ctx.iaSuave([{ role: 'system', content: SIS_CAPTURAS + ctx.extra }, { role: 'user', content: [{ type: 'text', text: `Libro: «${f.doc.nombre}». Páginas: ${ok.join(', ')} (en ese orden).` }, ...imgs.map(b => imgMsg(b))] }]);
+    const foco = ctx.trabajo.parametros && ctx.trabajo.parametros.foco ? `\nPedido: ${t(ctx.trabajo.parametros.foco, 600)}` : '';
+    const r = await ctx.iaSuave([{ role: 'system', content: SIS_CAPTURAS + ctx.extra }, { role: 'user', content: [{ type: 'text', text: `Libro: «${f.doc.nombre}». Páginas: ${ok.join(', ')} (en ese orden).${foco}` }, ...imgs.map(b => imgMsg(b))] }]);
     for (const c of (r.capturas || [])) {
       if (guardadas >= max || !ok.includes(Number(c.pagina))) continue;
       let buf = null;
-      try { buf = await recorte(await PDF.pagina(rutaDe(f.doc.url), Number(c.pagina), 170), c); } catch (e) { continue; }
+      try { buf = await recorte(await paginaDe(f, Number(c.pagina), 170), c); } catch (e) { continue; }
       if (buf && await guardarImagen(ctx, buf, { tipo, ...c, fuente: f.doc, pagina: Number(c.pagina) })) guardadas++;
     }
     ctx.avance(Math.min(95, Math.round((p - desde + 3) / (hasta - desde + 1) * 100)));
@@ -177,8 +190,8 @@ async function capturas(ctx) {
   let n = 0;
   const problemas = [];
   for (const f of ctx.fuentes) {
-    if (f.doc.tipo !== 'pdf' || n >= max) continue;
-    ctx.paso(`Revisar «${f.doc.nombre}» (págs. ${f.desde || 1}–${f.hasta || f.doc.paginas})`);
+    if (!['pdf', 'imagen'].includes(f.doc.tipo) || n >= max) continue;
+    ctx.paso(`Revisar «${f.doc.nombre}» (págs. ${f.desde || 1}–${f.hasta || f.doc.paginas || 1})`);
     // Si un archivo falla, se sigue con el próximo.
     try { n += await regiones(ctx, f, max - n, 'captura', problemas); }
     catch (e) { if (e instanceof Parar || ctx.trabajo._cancelar || (e && e.constructor && e.constructor.name === 'Tope')) throw e; problemas.push(`«${f.doc.nombre}»: ${String(e.message || e).slice(0, 140)} (se siguió con el resto)`); }
@@ -190,6 +203,8 @@ async function capturas(ctx) {
 const CONTRATO = `${CI.SISTEMA}
 Además podés usar: subtitulo {texto}; conceptos {items:[{termino, texto}]} (2 a 4);
 imagen del banco {tipo:"imagen", banco:"ID"} (solo con los ID que te paso, si vienen al caso);
+recorte del material del profe {tipo:"recorte", banco:"ID"}: muestra TAL CUAL un ejercicio o una figura que dio la o el
+docente de la materia (solo con los ID marcados «DEL MATERIAL DEL PROFE»); ponelo donde encaje, con una consigna tuya si hace falta;
 actividad {titulo, ejercicios:[{tipo, items:[...]}]} con 2 a 4 ejercicios variados y SUS RESPUESTAS.
 Cada capítulo: empezá explicando, alterná texto con recuadros (definición, idea clave, cuidado, dato), incluí al menos
 un ejemplo resuelto con números verificables y un dibujo del banco si hay uno que corresponda, y terminá con una actividad.
@@ -228,19 +243,19 @@ ${fuentes ? `\nArchivos de apoyo:\n${fuentes}` : ''}`;
   // buscados con el título y los temas de ESE capítulo (antes era una sola búsqueda para toda la materia).
   ctx.paso('Buscar material para cada capítulo');
   const material = [], usadas = new Set();
-  let nImg = 0, nCapt = 0, nFrag = 0, nEj = 0;
+  let nImg = 0, nCapt = 0, nFrag = 0, nEj = 0, nProfe = 0;
   for (let i = 0; i < caps.length; i++) {
     const temasCap = asign[i].map(c => porCod.get(c).texto);
     const consulta = t([caps[i].titulo, ...(caps[i].temas || []), ...temasCap].join(' '), 400);
-    const mat = await materialCapitulo(ctx, tr.destino.school, consulta, usadas);
-    nImg += mat.imagenes; nCapt += mat.capturas; nFrag += mat.fragmentos; nEj += mat.nEjercicios;
+    const mat = await materialCapitulo(ctx, tr.destino.school, consulta, usadas, P.materialDocente ? tr.destino.planMateria : '');
+    nImg += mat.imagenes; nCapt += mat.capturas; nFrag += mat.fragmentos; nEj += mat.nEjercicios; nProfe += mat.delProfe;
     material.push(mat);
   }
   const pl = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
-  const resumenMat = `${pl(nImg, 'imagen', 'imágenes')}, ${pl(nCapt, 'captura', 'capturas')}, ${pl(nEj, 'ejercicio', 'ejercicios')} de los libros y ${pl(nFrag, 'fragmento', 'fragmentos')} de la base`;
+  const resumenMat = `${P.materialDocente ? `${pl(nProfe, 'recorte', 'recortes')} del material del profe, ` : ''}${pl(nImg, 'imagen', 'imágenes')}, ${pl(nCapt, 'captura', 'capturas')}, ${pl(nEj, 'ejercicio', 'ejercicios')} de los libros y ${pl(nFrag, 'fragmento', 'fragmentos')} de la base`;
   const pasoMat = tr.pasos.find(x => x.texto === 'Buscar material para cada capítulo');
   if (pasoMat) { pasoMat.texto = `Buscar material para cada capítulo: ${resumenMat}`; tr.markModified('pasos'); }
-  tr.resultado.material = material.map((x, i) => ({ capitulo: i + 1, imagenes: x.imagenes, capturas: x.capturas, ejercicios: x.nEjercicios, fragmentos: x.fragmentos }));
+  tr.resultado.material = material.map((x, i) => ({ capitulo: i + 1, imagenes: x.imagenes, capturas: x.capturas, ejercicios: x.nEjercicios, fragmentos: x.fragmentos, delProfe: x.delProfe }));
 
   const pasosCap = caps.map((c, i) => `Capítulo ${i + 1} · ${t(c.titulo, 60)}`);
   ctx.agregarPasos([...pasosCap, 'Cierre: autoevaluación, glosario y mapa']);
@@ -250,7 +265,7 @@ ${fuentes ? `\nArchivos de apoyo:\n${fuentes}` : ''}`;
     ctx.paso(pasosCap[i]);
     const temasCap = asign[i].map(c => `${c} ${porCod.get(c).texto}`);
     const r = await ctx.ia([{ role: 'system', content: CONTRATO + ctx.extra }, { role: 'user', content: `${base}\n\nÍndice: ${caps.map((c, k) => `${k + 1}. ${c.titulo}`).join(' / ')}.
-${temasCap.length ? `Temas del DCP que TIENE que cubrir este capítulo (todos, con ejemplos y actividad):\n${temasCap.map(x => '- ' + x).join('\n')}\n` : ''}${material[i].lista ? `Imágenes y capturas del banco que vienen al caso (ID: título [etiquetas]) — usá las que correspondan con {tipo:"imagen", banco:"ID"}:\n${material[i].lista}\n` : ''}${material[i].texto ? `\nMaterial de la base de conocimiento de la escuela para este capítulo (usalo como fuente, sin copiar textual):\n${material[i].texto}\n` : ''}${material[i].ejercicios ? `\nEjercicios de los libros sobre estos temas (podés usarlos en la actividad, tal cual o adaptados, con el mismo formato):\n${material[i].ejercicios}\n` : ''}
+${temasCap.length ? `Temas del DCP que TIENE que cubrir este capítulo (todos, con ejemplos y actividad):\n${temasCap.map(x => '- ' + x).join('\n')}\n` : ''}${material[i].profe ? `MATERIAL QUE DIO EL PROFE DE LA MATERIA para estos temas: usalo PRIMERO (es lo que los chicos ya vieron en clase). Las figuras y ejercicios recortados mostralos con {tipo:"recorte", banco:"ID"}; los ejercicios transcriptos podés usarlos en la actividad:\n${material[i].profe}\n` : ''}${material[i].lista ? `Imágenes y capturas del banco que vienen al caso (ID: título [etiquetas]) — usá las que correspondan con {tipo:"imagen", banco:"ID"}:\n${material[i].lista}\n` : ''}${material[i].texto ? `\nMaterial de la base de conocimiento de la escuela para este capítulo (usalo como fuente, sin copiar textual):\n${material[i].texto}\n` : ''}${material[i].ejercicios ? `\nEjercicios de los libros sobre estos temas (podés usarlos en la actividad, tal cual o adaptados, con el mismo formato):\n${material[i].ejercicios}\n` : ''}
 Escribí el capítulo ${i + 1}: «${caps[i].titulo}» (temas: ${(caps[i].temas || []).join(', ')}), unas ${Math.round(paginas / caps.length)} páginas. Devolvé {"bloques":[...]}.` }]);
     const bloques = (Array.isArray(r.bloques) ? r.bloques : []).map(b => (b && b.tipo === 'imagen' && b.banco ? { ...b, banco: String(b.banco) } : b));
     capitulos.push({ titulo: caps[i].titulo, intro: caps[i].intro || '', bloques: await conImagenesDelBanco(ctx, bloques) });
@@ -271,14 +286,34 @@ Escribí el capítulo ${i + 1}: «${caps[i].titulo}» (temas: ${(caps[i].temas |
 
 // Material para un capítulo: imágenes y capturas del banco que coinciden con sus temas (sin repetir las
 // de capítulos anteriores) y fragmentos de la base de conocimiento de la escuela (specs/base-conocimiento).
-async function materialCapitulo(ctx, school, consulta, usadas) {
-  const out = { lista: '', texto: '', ejercicios: '', imagenes: 0, capturas: 0, fragmentos: 0, nEjercicios: 0 };
+async function materialCapitulo(ctx, school, consulta, usadas, planMateria = '') {
+  const out = { lista: '', texto: '', ejercicios: '', profe: '', imagenes: 0, capturas: 0, fragmentos: 0, nEjercicios: 0, delProfe: 0 };
+  // Primero, el material del profe de ESTA materia (specs/cuadernillo-fuentes.spec.md): recortes y ejercicios.
+  if (planMateria) {
+    const filtro = { origen: 'docente', planMateria };
+    const [rec, ejsP] = await Promise.all([
+      ctx.modelos.BancoImagen.find({ ...filtro, $text: { $search: consulta }, _id: { $nin: [...usadas] } }, { score: { $meta: 'textScore' } })
+        .select('titulo tags autor fuente').sort({ score: { $meta: 'textScore' } }).limit(3).lean().catch(() => []),
+      ctx.modelos.BancoEjercicio.find({ ...filtro, $text: { $search: consulta } }, { score: { $meta: 'textScore' } }).select('ejercicio tema fuente autor')
+        .sort({ score: { $meta: 'textScore' } }).limit(3).lean().catch(() => []),
+    ]);
+    // Si el texto no coincide, igual es material de ESTA materia: se ofrece lo que todavía no se usó.
+    if (!rec.length) rec.push(...await ctx.modelos.BancoImagen.find({ ...filtro, _id: { $nin: [...usadas] } }).select('titulo tags autor fuente').sort({ createdAt: 1 }).limit(2).lean().catch(() => []));
+    if (!ejsP.length) ejsP.push(...await ctx.modelos.BancoEjercicio.find(filtro).select('ejercicio tema fuente autor').sort({ createdAt: 1 }).limit(2).lean().catch(() => []));
+    rec.forEach(i => usadas.add(i._id));
+    out.delProfe = rec.length + ejsP.length;
+    out.profe = [
+      ...rec.map(i => `${i._id}: DEL MATERIAL DEL PROFE ${i.autor || ''} — ${i.titulo} («${i.fuente.nombre}», p. ${i.fuente.pagina}) [${(i.tags || []).join(', ')}]`),
+      ...ejsP.map(e => `- Ejercicio del profe (de «${e.fuente.nombre}», p. ${e.fuente.pagina}): ${JSON.stringify({ tipo: e.ejercicio.tipo, consigna: e.ejercicio.consigna, items: e.ejercicio.items }).slice(0, 1200)}`),
+    ].join('\n');
+  }
   // Ejercicios que trajeron los libros (banco de ejercicios) sobre los temas del capítulo.
-  const ejs = await ctx.modelos.BancoEjercicio.find({ $text: { $search: consulta } }, { score: { $meta: 'textScore' } }).select('ejercicio tema fuente')
+  // El material de un profe solo entra por su materia (arriba), nunca como «libro» de otra.
+  const ejs = await ctx.modelos.BancoEjercicio.find({ $text: { $search: consulta }, origen: { $ne: 'docente' } }, { score: { $meta: 'textScore' } }).select('ejercicio tema fuente')
     .sort({ score: { $meta: 'textScore' } }).limit(4).lean().catch(() => []);
   out.nEjercicios = ejs.length;
   out.ejercicios = ejs.map(e => `- ${e.tema || e.ejercicio.tipo} (de «${e.fuente.nombre}», p. ${e.fuente.pagina}): ${JSON.stringify({ tipo: e.ejercicio.tipo, consigna: e.ejercicio.consigna, items: e.ejercicio.items }).slice(0, 1200)}`).join('\n');
-  const imgs = await ctx.modelos.BancoImagen.find({ $text: { $search: consulta }, _id: { $nin: [...usadas] } }, { score: { $meta: 'textScore' } })
+  const imgs = await ctx.modelos.BancoImagen.find({ $text: { $search: consulta }, origen: { $ne: 'docente' }, _id: { $nin: [...usadas] } }, { score: { $meta: 'textScore' } })
     .select('titulo tags tipo').sort({ score: { $meta: 'textScore' } }).limit(8).lean().catch(() => []);
   imgs.forEach(i => { usadas.add(i._id); if (i.tipo === 'captura') out.capturas++; else out.imagenes++; });
   out.lista = imgs.map(i => `${i._id}: ${i.tipo === 'captura' ? '[captura] ' : ''}${i.titulo} [${(i.tags || []).join(', ')}]`).join('\n');
@@ -294,11 +329,19 @@ async function materialCapitulo(ctx, school, consulta, usadas) {
 }
 
 // {tipo:'imagen', banco:'<id>'} → bloque imagen con la URL del banco (si el id existe).
+// {tipo:'recorte', banco:'<id>'} → bloque recorte (solo con material del profe), con la cita armada acá.
 async function conImagenesDelBanco(ctx, bloques) {
-  const ids = bloques.filter(b => b && b.tipo === 'imagen' && /^[0-9a-f]{24}$/.test(String(b.banco || ''))).map(b => b.banco);
-  const docs = ids.length ? await ctx.modelos.BancoImagen.find({ _id: { $in: ids } }).select('url ancho alto titulo').lean() : [];
+  const ids = bloques.filter(b => b && (b.tipo === 'imagen' || b.tipo === 'recorte') && /^[0-9a-f]{24}$/.test(String(b.banco || ''))).map(b => b.banco);
+  const docs = ids.length ? await ctx.modelos.BancoImagen.find({ _id: { $in: ids } }).select('url ancho alto titulo origen autor fuente').lean() : [];
   const por = new Map(docs.map(d => [String(d._id), d]));
   return bloques.map(b => {
+    if (b && b.tipo === 'recorte') {
+      const d = por.get(String(b.banco || ''));
+      if (!d) return null;
+      if (d.origen !== 'docente') return { tipo: 'imagen', url: d.url, ancho: d.ancho, alto: d.alto, epigrafe: b.epigrafe || d.titulo, tamano: 'M' };
+      const cita = [d.fuente && d.fuente.nombre, d.autor ? `Prof. ${d.autor}` : '', d.fuente && d.fuente.pagina ? `pág. ${d.fuente.pagina}` : ''].filter(Boolean).join(' · ');
+      return { tipo: 'recorte', url: d.url, ancho: d.ancho, alto: d.alto, titulo: t(b.titulo, 80) || 'Del material de tu profe', consigna: t(b.consigna || b.texto, 600), cita };
+    }
     if (!b || b.tipo !== 'imagen') return b;
     const d = por.get(String(b.banco || ''));
     return d ? { tipo: 'imagen', url: d.url, ancho: d.ancho, alto: d.alto, epigrafe: b.epigrafe || d.titulo, tamano: 'M' } : null;
@@ -331,7 +374,7 @@ async function ejerciciosDeLibro(ctx) {
           if (f.doc.tipo === 'pdf') { const fin = Math.min(hasta, p + PASO - 1); for (let n = p; n <= fin; n++) tx += `\n[Página ${n}]\n` + await PDF.texto(rutaDe(f.doc.url), n, n); }
           else tx = await textoFuentes({ fuentes: [f] }, 40000);
         } catch (e) { problemas.push(`«${f.doc.nombre}»: no se pudo leer el texto de las págs. ${p}–${Math.min(hasta, p + PASO - 1)}`); continue; }
-        if (tx.replace(/\[Página \d+\]|\s/g, '').length < 200) continue;   // página de imágenes o en blanco
+        if (tx.replace(/\[Página \d+\]|\s/g, '').length < (f.doc.origen && f.doc.origen.url ? 60 : 200)) continue;   // página de imágenes o en blanco (un TP del profe puede ser corto)
         const r = await ctx.iaSuave([{ role: 'system', content: SIS_EJ_LIBRO + ctx.extra }, { role: 'user', content: `Libro: «${f.doc.nombre}».\n${tx.slice(0, 30000)}` }]);
         for (const e of (Array.isArray(r.ejercicios) ? r.ejercicios : [])) {
           if (guardados >= max) break;
@@ -341,7 +384,7 @@ async function ejerciciosDeLibro(ctx) {
           const hash = crypto.createHash('sha1').update(ej.tipo + plano).digest('hex');
           if (await ctx.modelos.BancoEjercicio.exists({ hash })) { repetidos++; continue; }
           await ctx.modelos.BancoEjercicio.create({ tipo: ej.tipo, ejercicio: ej, tema: t(e.tema, 140), tags: (Array.isArray(e.etiquetas) ? e.etiquetas : []).map(x => t(x, 40).toLowerCase()).filter(Boolean).slice(0, 6),
-            texto: t(plano.replace(/[{}"[\]]/g, ' '), 3000), fuente: { id: f.doc._id, nombre: f.doc.nombre, pagina: Number(e.pagina) || p }, trabajo: tr._id, hash });
+            texto: t(plano.replace(/[{}"[\]]/g, ' '), 3000), fuente: { id: f.doc._id, nombre: f.doc.nombre, pagina: Number(e.pagina) || p }, trabajo: tr._id, hash, ...origenDe(f.doc) });
           guardados++;
         }
         ctx.avance(Math.min(95, Math.round((Math.min(hasta, p + PASO - 1) - desde + 1) / (hasta - desde + 1) * 100)));
@@ -487,6 +530,45 @@ async function temario(ctx) {
   tr.resultado.texto = `Temario de ${PLAN.nombreConEspecialidad(pm)}: ${tem.ejes.length} ejes y ${n} temas.`;
 }
 
+// ── Material del profe: evaluarlo antes de recortarlo (specs/cuadernillo-fuentes.spec.md) ───────
+const SIS_EVALUAR = `Sos coordinador pedagógico de una escuela técnica de Mendoza. Te paso un archivo que una o un docente
+usó en sus clases (guía, trabajo práctico, evaluación, apunte) y el temario oficial de la materia. Decidí si sirve como
+material para el cuadernillo de la materia: tiene que ser legible, de ESTA materia y aportar consignas, ejercicios,
+explicaciones o figuras útiles. Indicá con qué códigos del temario se relaciona y su calidad de 1 (mala) a 5 (muy buena).
+Respondé SOLO JSON: {"sirve":true,"motivo":"una oración","codigos":["1.1"],"calidad":4,"tieneEjercicios":true,"tieneFiguras":false}`;
+async function evaluar(ctx) {
+  const MD = require('./materialDocente');
+  const Fuente = require('../../models/ArmadorFuente');
+  const P = ctx.trabajo.parametros || {};
+  const lanzar = [];
+  for (const f of ctx.fuentes) {
+    ctx.check();
+    ctx.paso(`Evaluar «${f.doc.nombre}»`);
+    const pm = (f.doc.origen && f.doc.origen.planMateria) || ctx.trabajo.destino.planMateria;
+    const m = PLAN.MATERIAS[pm];
+    const tem = m ? await TM.obtener(ctx, pm, ctx.trabajo.destino.school || (f.doc.origen && f.doc.origen.school)).catch(() => null) : null;
+    let tx = '';
+    try { tx = await textoFuentes({ fuentes: [{ ...f, hasta: Math.min(f.hasta || f.doc.paginas || 1, 12) }] }, 14000); } catch (e) { tx = ''; }
+    const sinTexto = tx.replace(/^###.*$/m, '').trim().length < 80;
+    let r;
+    if (sinTexto && ['pdf', 'imagen'].includes(f.doc.tipo)) {
+      // Escaneo o foto: la evaluación se hace mirando la primera página.
+      let img = null;
+      try { img = await sharp(await paginaDe(f, 1, 80)).jpeg({ quality: 70 }).toBuffer(); } catch (e) { img = null; }
+      r = img ? await ctx.iaSuave([{ role: 'system', content: SIS_EVALUAR }, { role: 'user', content: [{ type: 'text', text: `Materia: ${m ? m.nombre : pm}.\nTemario:\n${tem ? TM.texto(tem).slice(0, 6000) : '(sin temario)'}\nArchivo: «${f.doc.nombre}» (escaneo o foto, te muestro la primera página).` }, imgMsg(img)] }]) : { sirve: false, motivo: 'No se pudo leer el archivo.' };
+    } else {
+      r = await ctx.iaSuave([{ role: 'system', content: SIS_EVALUAR }, { role: 'user', content: `Materia: ${m ? m.nombre : pm}.\nTemario:\n${tem ? TM.texto(tem).slice(0, 6000) : '(sin temario)'}\nArchivo: «${f.doc.nombre}»${f.doc.origen && f.doc.origen.actividad ? ` (actividad «${f.doc.origen.actividad}»)` : ''}.\n${tx.slice(0, 14000)}` }], { maxTokens: 1200 });
+    }
+    const ev = MD.normalizarEvaluacion(r);
+    await Fuente.updateOne({ _id: f.doc._id }, { $set: { 'origen.evaluacion': ev } });
+    if (ev.estado === 'util') lanzar.push({ doc: f.doc, ev });
+  }
+  // Lo que sirve se recorta como un libro: capturas (ejercicios y figuras) y, si tiene texto, ejercicios.
+  const nuevos = lanzar.length ? await MD.lanzarRecortes(lanzar.map(x => x.doc), { user: ctx.trabajo.lanzadoPor, school: ctx.trabajo.destino.school, planMateria: ctx.trabajo.destino.planMateria, para: P.para }) : [];
+  const desc = ctx.fuentes.length - lanzar.length;
+  ctx.trabajo.resultado.texto = `${lanzar.length} ${lanzar.length === 1 ? 'archivo sirve' : 'archivos sirven'}${desc ? `, ${desc} ${desc === 1 ? 'descartado' : 'descartados'}` : ''}.${nuevos.length ? ` Se mandaron a recortar (${nuevos.length} ${nuevos.length === 1 ? 'trabajo' : 'trabajos'}).` : ''}`;
+}
+
 // ── Ficha de un libro (Libros y archivos): de qué trata, etiquetas y especialidades ─────────────
 async function ficha(ctx) {
   // Si falla, la ficha queda con error (y no «Etiquetando…» para siempre).
@@ -510,7 +592,8 @@ async function fichaCuerpo(ctx) {
 ${tx.trim() ? `\nComienzo del libro:\n${tx.slice(0, 12000)}` : '\n(No tiene texto: es un escaneo. Guiate por el nombre del archivo y decilo en el resumen.)'}` }], { maxTokens: 1500 });
   const datos = { estado: 'lista', titulo: t(r.titulo, 200) || FU.limpiarNombre(f.doc.nombre), autor: t(r.autor, 200), resumen: t(r.resumen, 400),
     etiquetas: (Array.isArray(r.etiquetas) ? r.etiquetas : []).map(x => t(x, 40).toLowerCase()).filter(Boolean).slice(0, 8),
-    sectores: (Array.isArray(r.sectores) ? r.sectores : []).map(String).filter(x => PLAN.SECTORES[x]).slice(0, 6), error: '', fecha: new Date() };
+    sectores: (Array.isArray(r.sectores) ? r.sectores : []).map(String).filter(x => PLAN.SECTORES[x]).slice(0, 6),
+    materias: (Array.isArray(r.materias) ? r.materias : []).map(String).filter(x => PLAN.MATERIAS[x]).slice(0, 8), error: '', fecha: new Date() };
   await Fuente.updateOne({ _id: f.doc._id }, { $set: { ficha: datos } });
   // Con el título real a mano se busca otra vez si es el mismo libro que otro archivo.
   const yo = await Fuente.findById(f.doc._id).lean();
@@ -520,4 +603,4 @@ ${tx.trim() ? `\nComienzo del libro:\n${tx.slice(0, 12000)}` : '\n(No tiene text
   ctx.trabajo.resultado.texto = `Ficha de «${datos.titulo}»: ${datos.etiquetas.join(', ') || 'sin etiquetas'}${igual ? `. Parece el mismo libro que «${(igual.ficha && igual.ficha.titulo) || igual.nombre}»` : ''}.`;
 }
 
-module.exports = { ficha, temario, imagenes, capturas, cuadernillo, ejercicios, control_dcp: controlDcp, completar, libre, Parar, textoDcp, textoFuentes, conImagenesDelBanco };
+module.exports = { ficha, evaluar, temario, imagenes, capturas, cuadernillo, ejercicios, control_dcp: controlDcp, completar, libre, Parar, textoDcp, textoFuentes, conImagenesDelBanco };

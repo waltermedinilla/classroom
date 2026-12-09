@@ -632,13 +632,19 @@ router.post('/temarios-sacar', async (req, res) => {
 });
 
 // ── Banco de imágenes ────────────────────────────────────────────────────────────────────────
-const bancoVista = (i) => ({ id: String(i._id), url: i.url, ancho: i.ancho, alto: i.alto, tipo: i.tipo, titulo: i.titulo, descripcion: i.descripcion, tags: i.tags, fuente: i.fuente, creado: i.createdAt });
+const bancoVista = (i) => ({ id: String(i._id), url: i.url, ancho: i.ancho, alto: i.alto, tipo: i.tipo, titulo: i.titulo, descripcion: i.descripcion, tags: i.tags, fuente: i.fuente, creado: i.createdAt, origen: i.origen || 'libro', autor: i.autor || '' });
 router.get('/banco', async (req, res) => {
   try {
     const q = str(req.query.q).trim().slice(0, 80);
     const filtro = q ? { $or: [{ tags: q.toLowerCase() }, { titulo: new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }] } : {};
-    const lista = await BancoImagen.find(filtro).sort({ createdAt: -1 }).limit(200).lean();
-    res.json({ imagenes: lista.map(bancoVista) });
+    // Filtro por origen (specs/cuadernillo-fuentes.spec.md): de libros, del material del profe o (fase 2) notas.
+    const origen = ['libro', 'docente', 'web'].includes(req.query.origen) ? req.query.origen : '';
+    if (origen === 'libro') filtro.origen = { $nin: ['docente', 'web'] }; else if (origen) filtro.origen = origen;
+    const [lista, porOrigen] = await Promise.all([BancoImagen.find(filtro).sort({ createdAt: -1 }).limit(200).lean(),
+      BancoImagen.aggregate([{ $group: { _id: '$origen', n: { $sum: 1 } } }])]);
+    const cuentas = { libro: 0, docente: 0, web: 0 };
+    porOrigen.forEach(x => { cuentas[x._id === 'docente' || x._id === 'web' ? x._id : 'libro'] += x.n; });
+    res.json({ imagenes: lista.map(bancoVista), cuentas });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
 });
 // Recomprimir las imágenes que ya estaban en el banco con el preset «banco» (el mismo criterio que las

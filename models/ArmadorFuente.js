@@ -23,13 +23,22 @@ const fuenteSchema = new Schema({
     resumen:   { type: String, default: '' },
     etiquetas: { type: [String], default: [] },
     sectores:  { type: [String], default: [] },     // especialidades del plan donde sirve (claves de config/dcpMaterias)
+    materias:  { type: [String], default: [] },     // materias del plan que SUGIERE la IA (specs/cuadernillo-fuentes.spec.md)
     error:     { type: String, default: '' },
     fecha:     { type: Date, default: null },
   },
   parecidoA: { type: Schema.Types.ObjectId, ref: 'ArmadorFuente', default: null },
   // Si se trajo de lo que subió un docente (adjunto de una actividad): de dónde salió.
-  origen: { url: { type: String, default: '' }, autor: { type: String, default: '' }, curso: { type: String, default: '' }, actividad: { type: String, default: '' } },   // «parece el mismo libro que…»
+  origen: { url: { type: String, default: '' }, autor: { type: String, default: '' }, curso: { type: String, default: '' }, actividad: { type: String, default: '' },
+    // Material del profe (specs/cuadernillo-fuentes.spec.md): de qué escuela y materia del plan, y la evaluación de la IA.
+    school: { type: Schema.Types.ObjectId, ref: 'School', default: null }, planMateria: { type: String, default: '' },
+    evaluacion: { estado: { type: String, enum: ['', 'pendiente', 'util', 'descartado'], default: '' }, motivo: { type: String, default: '' },
+      codigos: { type: [String], default: [] }, calidad: { type: Number, default: 0 }, fecha: { type: Date, default: null } } },
+  // Materias del plan (config/dcpMaterias) a las que el superadmin asignó este libro.
+  materias: { type: [String], default: [] },
 }, { timestamps: true });
 fuenteSchema.index({ hash: 1 });
+fuenteSchema.index({ materias: 1 });
+fuenteSchema.index({ 'origen.url': 1 });
 
 module.exports = mongoose.model('ArmadorFuente', fuenteSchema);

@@ -25,6 +25,7 @@ const PLAN  = require('../config/dcpMaterias');
 const PIL   = require('../services/armador/piloto');
 const BI    = require('../services/base/indice');
 const ideas = require('./superadminIdeas');
+const MD    = require('../services/armador/materialDocente');
 
 const router = express.Router();
 router.use(requireAuth, requireSuperAdmin);
@@ -240,12 +241,71 @@ router.post('/armar', async (req, res) => {
     if (!t) return res.status(400).json({ error: 'Creá primero una tarea «Armar cuadernillo» (Configuración → Tareas).' });
     const con = await ArmadorConexion.findById(t.conexion).lean();
     if (!con || !con.claveCifrada) return res.status(400).json({ error: 'La conexión de esa tarea no tiene clave.' });
-    const tr = await ArmadorTrabajo.create({ tarea: t._id, tareaFoto: { nombre: t.nombre, tipo: t.tipo, modelo: t.modelo, conexion: con.nombre },
-      destino: { school: escuela, planMateria }, parametros: { paginas: piloto.paginas || 20, plantilla: piloto.plantilla || 'revista', enfoque: 'equilibrado' }, lanzadoPor: res.locals.user._id });
+    // Con qué armarlo (specs/cuadernillo-fuentes.spec.md): los libros de la materia y el material del profe.
+    const conLibros = req.body.libros !== false, conProfe = req.body.materialDocente !== false;
+    const libros = conLibros ? await ArmadorFuente.find({ materias: planMateria }).select('nombre paginas').limit(6).lean() : [];
+    const id = new mongoose.Types.ObjectId();
+    // Se crea esperándose a sí mismo: así la cola no lo toma antes de anotar qué tiene que esperar.
+    const tr = await ArmadorTrabajo.create({ _id: id, espera: [id], tarea: t._id, tareaFoto: { nombre: t.nombre, tipo: t.tipo, modelo: t.modelo, conexion: con.nombre },
+      fuentes: libros.map(f => ({ fuente: f._id, nombre: f.nombre, desde: 1, hasta: Math.min(f.paginas || 1, 60) })),
+      destino: { school: escuela, planMateria }, parametros: { paginas: piloto.paginas || 20, plantilla: piloto.plantilla || 'revista', enfoque: 'equilibrado', materialDocente: conProfe }, lanzadoPor: res.locals.user._id });
+    let traidos = 0, aEvaluar = 0;
+    try {
+      if (conProfe) {
+        const disp = (await MD.listar(escuela, planMateria)).filter(d => !d.traido).slice(0, 30);
+        const r = disp.length ? await MD.traer(disp.map(d => d.url), { user: res.locals.user._id, school: escuela, planMateria }) : { creadas: [] };
+        traidos = r.creadas.length;
+        const pendientes = await ArmadorFuente.find({ 'origen.school': escuela, 'origen.planMateria': planMateria, 'origen.evaluacion.estado': { $in: ['', 'pendiente'] } });
+        aEvaluar = pendientes.length;
+        if (pendientes.length) await MD.lanzarEvaluar(pendientes, { user: res.locals.user._id, school: escuela, planMateria, para: tr._id });
+      }
+    } finally { await ArmadorTrabajo.updateOne({ _id: id }, { $pull: { espera: id } }); }
     require('../services/armador/cola').despertar();
-    logAudit(req, 'armador.trabajo', [], { tarea: t.nombre, tipo: t.tipo, planMateria });
-    res.json({ ok: true, trabajo: String(tr._id) });
+    logAudit(req, 'armador.trabajo', [], { tarea: t.nombre, tipo: t.tipo, planMateria, libros: libros.length, materialDocente: conProfe, traidos });
+    res.json({ ok: true, trabajo: String(tr._id), libros: libros.length, traidos, aEvaluar });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo lanzar' }); }
+});
+
+// ── Libros y material de cada materia (specs/cuadernillo-fuentes.spec.md) ─────────────────────────
+router.get('/materias/fuentes', async (req, res) => {
+  try {
+    const { escuela } = await ideas.escuelaElegida(req);
+    if (!escuela) return res.json({ materias: {} });
+    const sectores = (((escuela.modules || {}).ideas || {}).sectores || []).filter(x => PLAN.SECTORES[x]);
+    const ids = sectores.flatMap(x => PLAN.SECTORES[x].materias.map(m => m.id));
+    res.json({ materias: await MD.resumenEscuela(escuela._id, ids) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo cargar' }); }
+});
+router.get('/materias/material', async (req, res) => {
+  try {
+    const { escuela, planMateria } = req.query;
+    if (!valido(escuela) || !PLAN.MATERIAS[planMateria]) return res.status(400).json({ error: 'Datos no válidos' });
+    res.json(await MD.resumen(new mongoose.Types.ObjectId(escuela), planMateria));
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo cargar' }); }
+});
+// «Procesar como libro»: traer los adjuntos elegidos (o todos), evaluarlos y recortar lo que sirve.
+router.post('/materias/material/procesar', async (req, res) => {
+  try {
+    const { escuela, planMateria } = req.body || {};
+    if (!valido(escuela) || !PLAN.MATERIAS[planMateria]) return res.status(400).json({ error: 'Datos no válidos' });
+    const urls = Array.isArray(req.body.urls) ? req.body.urls.map(String).slice(0, 30) : (await MD.listar(escuela, planMateria)).filter(d => !d.traido).slice(0, 30).map(d => d.url);
+    const r = await MD.traer(urls, { user: res.locals.user._id, school: escuela, planMateria });
+    const pendientes = await ArmadorFuente.find({ 'origen.school': escuela, 'origen.planMateria': planMateria, 'origen.evaluacion.estado': { $in: ['', 'pendiente'] } });
+    const tr = pendientes.length ? await MD.lanzarEvaluar(pendientes, { user: res.locals.user._id, school: escuela, planMateria }) : null;
+    if (pendientes.length && !tr) return res.status(400).json({ error: 'Para evaluar el material hace falta una tarea de texto activa (por ejemplo el Redactor).' });
+    logAudit(req, 'armador.material', [], { planMateria, traidos: r.creadas.length, repetidos: r.repetidas.length });
+    res.json({ ok: true, traidos: r.creadas.length, repetidos: r.repetidas, problemas: r.problemas, evaluando: pendientes.length });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo procesar' }); }
+});
+// Confirmar (o quitar) un libro de una materia: la ficha lo sugiere, el superadmin decide.
+router.post('/materias/libro', async (req, res) => {
+  try {
+    const { libro, planMateria, quitar } = req.body || {};
+    if (!valido(libro) || !PLAN.MATERIAS[planMateria]) return res.status(400).json({ error: 'Datos no válidos' });
+    await ArmadorFuente.updateOne({ _id: libro }, quitar ? { $pull: { materias: planMateria } } : { $addToSet: { materias: planMateria } });
+    logAudit(req, 'armador.libroMateria', [], { libro, planMateria, quitar: !!quitar });
+    res.json({ ok: true });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
 });
 
 router.SECCIONES = SECCIONES;

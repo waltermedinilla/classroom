@@ -306,6 +306,8 @@ const ACTIONS = {
   'armador.tarea':              { label: 'guardó una tarea del Armador IA',        icon: 'task_alt',     color: '#1a73e8', category: 'system' },
   'armador.fuentes':            { label: 'subió archivos de trabajo al Armador IA', icon: 'upload_file', color: '#1a73e8', category: 'system' },
   'armador.trabajo':            { label: 'lanzó un trabajo del Armador IA',        icon: 'play_circle',  color: '#1a73e8', category: 'system' },
+  'armador.material':           { label: 'procesó el material de un profe como libro', icon: 'content_cut', color: '#1a73e8', category: 'system' },
+  'armador.libroMateria':       { label: 'asignó un libro a una materia',           icon: 'menu_book',    color: '#1a73e8', category: 'system' },
   'armador.piloto':             { label: 'cambió el piloto automático del Armador IA', icon: 'smart_toy', color: '#1a73e8', category: 'system' },
   'armador.temario':            { label: 'corrigió el temario del DCP de una materia', icon: 'checklist', color: '#1a73e8', category: 'system' },
   'armador.banco.comprimir':    { label: 'recomprimió el banco de imágenes',       icon: 'compress',     color: '#1a73e8', category: 'system' },

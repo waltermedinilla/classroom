@@ -614,18 +614,26 @@
 
   // ── Banco de imágenes ──
   function tarjetaImagen(i) {
+    var ORIG = { docente: ['Del material del profe', 'az'], web: ['Nota de actualidad', 'am'] }[i.origen];
     return el('button', { type: 'button', class: 'ar-img', onclick: function () { editarImagen(i); } }, [el('img', { src: i.url, alt: i.titulo, loading: 'lazy' }),
-      el('div', {}, [el('b', { text: i.titulo || '(sin título)' }), el('small', { text: (i.fuente && i.fuente.nombre ? i.fuente.nombre + (i.fuente.pagina ? ' · p. ' + i.fuente.pagina : '') : i.tipo) })])]);
+      el('div', {}, [ORIG ? chip(ORIG[0], ORIG[1]) : null, el('b', { text: i.titulo || '(sin título)' }), el('small', { text: (i.fuente && i.fuente.nombre ? i.fuente.nombre + (i.autor ? ' · Prof. ' + i.autor : '') + (i.fuente.pagina ? ' · p. ' + i.fuente.pagina : '') : i.tipo) })])]);
   }
   function tabBanco(p) {
     var q = el('input', { class: 'ar-in', type: 'search', placeholder: 'Buscar por título o etiqueta…', style: 'max-width:340px' });
-    var g = el('div', { class: 'ar-banco' });
+    var g = el('div', { class: 'ar-banco' }), ORIGEN = '', chipsO = el('div', { class: 'ci-chips', style: 'margin:0 0 10px' });
     p.appendChild(el('div', { class: 'ar-barra' }, [q, el('p', { text: 'Los docentes las ven en el editor del cuadernillo, en «Agregar → Imagen guardada».' }),
       btn('Comprimir las que ya están', 'compress', async function (ev) { var b2 = ev.currentTarget; b2.disabled = true; try { var r = await api('/superadmin/armador/banco/comprimir', {}); toast(r.yaCorria ? 'Ya se está comprimiendo.' : 'Comprimiendo ' + r.imagenes + ' imágenes en segundo plano (WebP, como las subidas de docentes y alumnos).'); } catch (e) { toast(e.message); b2.disabled = false; } }, 'peq')]));
-    p.appendChild(g);
+    p.appendChild(chipsO); p.appendChild(g);
     var tm = null;
     async function buscar() {
-      var r = await api('/superadmin/armador/banco?q=' + encodeURIComponent(q.value.trim()));
+      var r = await api('/superadmin/armador/banco?q=' + encodeURIComponent(q.value.trim()) + '&origen=' + ORIGEN);
+      // Chips por origen: de libros, del material del profe y (fase 2) notas de actualidad.
+      chipsO.textContent = '';
+      var k = r.cuentas || { libro: 0, docente: 0, web: 0 };
+      [['', 'Todas', k.libro + k.docente + k.web], ['libro', 'De libros', k.libro], ['docente', 'Del material del profe', k.docente], ['web', 'Notas de actualidad', k.web]].forEach(function (o) {
+        if (o[0] === 'web' && !o[2]) return;
+        chipsO.appendChild(el('button', { type: 'button', class: ORIGEN === o[0] ? 'on' : '', onclick: function () { ORIGEN = o[0]; buscar(); } }, [o[1] + ' (' + o[2] + ')']));
+      });
       g.textContent = '';
       if (!r.imagenes.length) g.appendChild(el('div', { class: 'ar-vacio', style: 'grid-column:1/-1', text: q.value ? 'No hay imágenes con eso.' : 'El banco está vacío. Lanzá una tarea de «Extraer imágenes» o «Guardar capturas».' }));
       r.imagenes.forEach(function (i) { g.appendChild(tarjetaImagen(i)); });

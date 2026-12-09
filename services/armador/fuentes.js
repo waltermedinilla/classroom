@@ -71,6 +71,8 @@ const SISTEMA = `Sos bibliotecario de escuelas técnicas secundarias de Mendoza 
 (tapa, índice, prólogo). Armá su ficha: título real (sin datos del sitio de descarga), autor o autores, de qué trata en una
 oración concreta (hasta 30 palabras), 3 a 8 etiquetas temáticas cortas en minúscula y en castellano, y en qué especialidades
 del plan sirve, eligiendo SOLO entre estas claves: ${Object.entries(PLAN.SECTORES).map(([k, v]) => `${k} (${v.nombre})`).join(', ')}.
-Respondé SOLO JSON: {"titulo":"...","autor":"...","resumen":"...","etiquetas":["..."],"sectores":["..."]}`;
+Además, en qué materias del plan serviría, eligiendo SOLO entre estas claves (como mucho 6, las que más correspondan):
+${Object.values(PLAN.MATERIAS).map(m => `${m.id} (${m.nombre}, ${m.anio}.°)`).join('; ')}.
+Respondé SOLO JSON: {"titulo":"...","autor":"...","resumen":"...","etiquetas":["..."],"sectores":["..."],"materias":["..."]}`;
 
 module.exports = { limpiarNombre, hashArchivo, parecido, unirRangos, rangosTexto, usoDe, SISTEMA };

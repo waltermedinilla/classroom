@@ -14,7 +14,7 @@ const PLANTILLAS = { revista: 'Revista', simple: 'Simple (blanco y negro)', tecn
 const COLORES = ['azul', 'rojo', 'amarillo', 'naranja', 'verde', 'violeta', 'gris'];
 // 'nota': Nota para el docente (tiempos, orientaciones, materiales). Solo sale en la edición del docente.
 // 'columnas': 2 o 3 tarjetas lado a lado; 'linea': línea de tiempo (horizontal o vertical); 'checklist': lista para tildar.
-const TIPOS_BLOQUE = ['texto', 'subtitulo', 'definicion', 'clave', 'cuidado', 'dato', 'ejemplo', 'formula', 'tabla', 'conceptos', 'diagrama', 'actividad', 'imagen', 'separador', 'nota', 'columnas', 'linea', 'checklist'];
+const TIPOS_BLOQUE = ['texto', 'subtitulo', 'definicion', 'clave', 'cuidado', 'dato', 'ejemplo', 'formula', 'tabla', 'conceptos', 'diagrama', 'actividad', 'imagen', 'separador', 'nota', 'columnas', 'linea', 'checklist', 'recorte'];
 const RECUADROS = ['definicion', 'clave', 'cuidado', 'dato'];
 const TIPOS_EJ = {
   vf: 'Verdadero o falso', completar: 'Completar', multiple: 'Opción múltiple', unir: 'Unir con flechas',
@@ -113,6 +113,12 @@ function normalizarBloque(b, { idViejo, imagenOk } = {}) {
       // Imágenes propias del cuadernillo o del banco de imágenes del Armador IA.
       if (!/^\/archivos\/([0-9a-f]{24}\/cuadernillos\/[0-9a-f]{24}|banco)\/[\w.-]+\.(webp|png|jpe?g)$/.test(url) || (imagenOk && !imagenOk(url))) return null;
       return { ...base, url, epigrafe: t(b.epigrafe, 240), ancho: Number(b.ancho) || 0, alto: Number(b.alto) || 0 };
+    }
+    case 'recorte': {
+      // Un ejercicio o figura del material que dio el profe, tal cual (specs/cuadernillo-fuentes.spec.md), con su cita.
+      const url = str(b.url);
+      if (!/^\/archivos\/banco\/[\w.-]+\.(webp|png|jpe?g)$/.test(url) || (imagenOk && !imagenOk(url))) return null;
+      return { ...base, url, titulo: t(b.titulo, 80) || 'Del material de tu profe', consigna: t(b.consigna, 600), cita: t(b.cita, 200), ancho: Number(b.ancho) || 0, alto: Number(b.alto) || 0 };
     }
     case 'separador': return { ...base, estilo: ['linea', 'puntos', 'espacio'].includes(b.estilo) ? b.estilo : 'linea' };
     case 'actividad': {

@@ -158,7 +158,7 @@
             } else if (m.estado === 'piloto' || m.estado === 'fila' || m.estado === 'frenada') {
               acc.appendChild(accion('Ver en el piloto', 'smart_toy', function () { irA('piloto'); }));
             } else {
-              if (d.puedeArmar) acc.appendChild(accion('Armar ahora', 'play_arrow', function () { hacer(function () { return api('/superadmin/ia/armar', { escuela: esc, planMateria: m.id }); }, 'Armándose: lo ves en Trabajos y después queda para revisar.'); }, 'pri'));
+              if (d.puedeArmar) acc.appendChild(accion('Armar ahora', 'play_arrow', function () { armar(m); }, 'pri'));
               acc.appendChild(accion('Importar', 'upload_file', function () { importar(m); }));
               var bp = accion('', m.preparando ? 'flag_circle' : 'flag', function () { hacer(function () { return api('/superadmin/ideas/plan/preparando', { escuela: esc, materia: m.id, on: !m.preparando }); }, m.preparando ? 'Ya no está en preparación.' : 'Marcada «en preparación»: el piloto la arma primero.'); }, m.preparando ? 'on' : '');
               bp.title = m.preparando ? 'Quitar «en preparación»' : 'Marcar «en preparación» (el piloto la arma primero)';
@@ -174,6 +174,8 @@
           cont.appendChild(el('p', { class: 'ar-ayuda', style: 'margin-top:8px', text: 'Recorrido: armado → controlado → completado → en la biblioteca.' }));
         };
         dibujarTabla();
+        var fuentesBox = el('div'); box.appendChild(fuentesBox);
+        tarjetaFuentes(fuentesBox);
       }
       // Cuadernillos de la biblioteca sin materia del plan (importados para otras materias).
       box.appendChild(el('h3', { class: 'ci-sub', text: 'Otros cuadernillos de la biblioteca' }));
@@ -193,6 +195,77 @@
       }
       box.appendChild(el('div', { style: 'margin-top:10px' }, [accion('Importar un cuadernillo (.json) sin materia del plan', 'upload_file', function () { importar(null); })]));
       box.appendChild(el('p', { id: 'ciEstado', class: 'ar-ayuda', role: 'status' }));
+    }
+    // ── Libros y material de cada materia (specs/cuadernillo-fuentes.spec.md) ──
+    var F2 = null;
+    async function tarjetaFuentes(cont) {
+      cont.textContent = '';
+      try { if (!F2) F2 = (await api('/superadmin/ia/materias/fuentes?escuela=' + esc)).materias; } catch (e) { cont.appendChild(el('p', { class: 'ar-ayuda', text: e.message })); return; }
+      var EV = { util: ['check_circle', 'az', 'Sirve: se recortó al banco'], pendiente: ['hourglass_top', 'am', 'Evaluándose'], descartado: ['block', '', 'Descartado'] };
+      var tb = el('tbody'), vacias = [];
+      var tiene = function (m) { var x = F2[m.id]; return !!(x && (x.libros.length || x.sugeridos.length || x.material.length || x.disponibles.length)); };
+      // Primero las materias con algo; las vacías van juntas al final, plegadas, para no hacer una lista eterna.
+      d.materias.filter(tiene).concat(d.materias.filter(function (m) { return !tiene(m); })).forEach(function (m) {
+        var x = F2[m.id] || { libros: [], sugeridos: [], material: [], disponibles: [], docentes: [] };
+        var libs = el('div', { class: 'ci-fu' });
+        x.libros.forEach(function (l) {
+          libs.appendChild(el('div', {}, [el('span', { class: 'ar-chip ok', title: 'Tocá para quitarlo de la materia' , style: 'cursor:pointer', onclick: function () { hacer(function () { F2 = null; return api('/superadmin/ia/materias/libro', { libro: l.id, planMateria: m.id, quitar: true }); }, 'Libro quitado de la materia.'); } }, [ic('menu_book'), l.titulo]),
+            el('div', { class: 'ar-meta', text: 'imágenes ' + l.imagenes + ' · capturas ' + l.capturas + ' · ejercicios ' + l.ejercicios })]));
+        });
+        x.sugeridos.forEach(function (l) {
+          libs.appendChild(el('button', { type: 'button', class: 'ar-chip ci-sug', title: 'La ficha lo sugiere para esta materia. Tocá para asignarlo.', onclick: function () { hacer(function () { F2 = null; return api('/superadmin/ia/materias/libro', { libro: l.id, planMateria: m.id }); }, 'Libro asignado a la materia.'); } }, [ic('add'), l.titulo]));
+        });
+        if (!x.libros.length && !x.sugeridos.length) libs.appendChild(el('span', { class: 'ar-chip no', text: 'Sin libro' }));
+        var mat = el('div', { class: 'ci-fu' });
+        x.material.forEach(function (f) { var e = EV[f.evaluacion] || EV.pendiente; mat.appendChild(el('span', { class: 'ar-chip ' + e[1], title: e[2] + (f.motivo ? ': ' + f.motivo : '') + (f.docente ? ' · Prof. ' + f.docente : '') + (f.capturas ? ' · ' + f.capturas + ' recortes' : '') + (f.ejercicios ? ' · ' + f.ejercicios + ' ejercicios' : '') }, [ic(e[0]), f.titulo])); });
+        x.disponibles.slice(0, 4).forEach(function (f) { mat.appendChild(el('span', { class: 'ar-chip ci-sin', title: 'Adjunto de «' + f.actividad + '»' + (f.docente ? ' · Prof. ' + f.docente : '') + '. Todavía no se procesó.' }, [ic('description'), f.nombre])); });
+        if (x.disponibles.length > 4) mat.appendChild(el('span', { class: 'ar-meta', text: '+' + (x.disponibles.length - 4) + ' más' }));
+        if (!x.material.length && !x.disponibles.length) mat.appendChild(el('span', { class: 'ar-meta', text: x.cursos && x.cursos.length ? 'No subió archivos' : 'No hay curso con ese nombre' }));
+        var pend = x.disponibles.length || x.material.some(function (f) { return f.evaluacion === 'pendiente'; });
+        var bt = x.disponibles.length ? accion('Procesar como libro', 'content_cut', function (ev) { ev.currentTarget.disabled = true; hacer(function () { F2 = null; return api('/superadmin/ia/materias/material/procesar', { escuela: esc, planMateria: m.id }); }, 'Trayendo y evaluando el material: lo que sirva se recorta al banco (lo ves en Trabajos).'); }) : (pend ? el('span', { class: 'ar-meta', text: 'Evaluándose…' }) : null);
+        var fila = el('tr', {}, [
+          el('td', {}, [el('b', { text: m.nombre }), el('div', { class: 'ar-meta', text: m.anio + '.°' + (x.docentes.length ? ' · ' + x.docentes.join(', ') : '') })]),
+          el('td', {}, [libs]), el('td', {}, [mat]), el('td', {}, [el('span', { class: 'ar-meta', text: '— (fase 2)' })]), el('td', {}, [bt])]);
+        if (!tiene(m)) { fila.hidden = true; vacias.push(fila); }
+        tb.appendChild(fila);
+      });
+      if (vacias.length) tb.appendChild(el('tr', {}, [el('td', { colspan: '5' }, [el('button', { type: 'button', class: 'ar-btn peq', onclick: function (ev) {
+        vacias.forEach(function (f) { f.hidden = false; }); ev.currentTarget.closest('tr').remove(); } }, [ic('expand_more'), 'Ver ' + vacias.length + ' materias sin libros ni material'])])]));
+      cont.appendChild(el('div', { class: 'ar-card ci-fuentes' }, [
+        el('h4', {}, [ic('auto_stories'), el('span', { text: 'Libros y material de cada materia' })]),
+        el('p', { class: 'ar-ayuda', text: 'Lo que el Redactor tiene para armar el cuadernillo de cada materia: los libros asignados y el material que dieron los docentes en sus actividades (nunca las entregas de los alumnos). Las notas de actualidad llegan en la fase 2.' }),
+        el('div', { class: 'ar-scroll' }, [el('table', { class: 'ar-tabla' }, [el('thead', {}, [el('tr', {}, ['Materia', 'Libros asignados', 'Material que dio la o el docente', 'Notas de actualidad', ''].map(function (h) { return el('th', { text: h }); }))]), tb])])]));
+    }
+    // «Armar ahora» con qué fuentes: libros de la materia y material del profe (notas y otras escuelas, más adelante).
+    function armar(m) {
+      var x = (F2 && F2[m.id]) || { libros: [], material: [], disponibles: [] };
+      var nProfe = x.material.length + x.disponibles.length;
+      var fondo = el('div', { class: 'ar-dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Armar el cuadernillo' });
+      var cerrarD = function () { fondo.remove(); };
+      var op = function (id, icono, titulo, det, on, off) {
+        var c = el('input', { type: 'checkbox', id: id, checked: on && !off, disabled: !!off });
+        return [c, el('label', { class: 'ci-op' + (off ? ' off' : ''), for: id }, [c, el('span', { class: 'ci-op-ic' }, [ic(icono)]), el('span', {}, [el('b', { text: titulo }), el('small', { text: det })])])];
+      };
+      var L = op('aLib', 'menu_book', 'Libros de la materia', x.libros.length ? x.libros.map(function (l) { return l.titulo; }).join(', ') : 'No tiene libros asignados: usa el banco general.', true, false);
+      var P = op('aProf', 'content_cut', 'Material que dio el profe', nProfe ? nProfe + ' archivo' + (nProfe > 1 ? 's' : '') + ': se evalúan y se recortan antes de armar (si hace falta, espera).' : 'No hay material de esta materia.', nProfe > 0, false);
+      var N = op('aNot', 'newspaper', 'Notas de actualidad', 'Llega en la fase 2.', false, true);
+      var O = op('aOtr', 'school', 'Material de otras escuelas', 'Más adelante.', false, true);
+      var err = el('div', { class: 'ar-err' });
+      var ok = el('button', { type: 'button', class: 'ar-btn pri', onclick: async function () {
+        ok.disabled = true;
+        try {
+          var r = await api('/superadmin/ia/armar', { escuela: esc, planMateria: m.id, libros: L[0].checked, materialDocente: P[0].checked });
+          cerrarD(); F2 = null;
+          estado('Armándose' + (r.aEvaluar ? ': primero se evalúan y recortan ' + r.aEvaluar + ' archivo' + (r.aEvaluar > 1 ? 's' : '') + ' del profe' : '') + '. Lo ves en Trabajos y después queda para revisar.');
+          await cargar();
+        } catch (e) { err.textContent = e.message; ok.disabled = false; }
+      } }, [ic('play_arrow'), 'Armar']);
+      fondo.appendChild(el('div', {}, [el('div', { class: 'ar-dlg-cab' }, [el('h3', { text: 'Armar «' + m.nombre + '»' }), el('button', { type: 'button', class: 'ar-btn peq', 'aria-label': 'Cerrar', onclick: cerrarD }, [ic('close')])]),
+        el('p', { class: 'ar-ayuda', text: 'El Redactor sigue el temario del DCP. Elegí con qué fuentes lo arma:' }),
+        el('div', { class: 'ci-ops' }, [L[1], P[1], N[1], O[1]]), err,
+        el('div', { class: 'ar-pie' }, [el('button', { type: 'button', class: 'ar-btn', onclick: cerrarD }, ['Cancelar']), ok])]));
+      fondo.onclick = function (ev) { if (ev.target === fondo) cerrarD(); };
+      document.body.appendChild(fondo);
     }
     try { await cargar(); } catch (e) { box.textContent = e.message; }
   }

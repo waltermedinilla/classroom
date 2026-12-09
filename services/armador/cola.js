@@ -85,7 +85,7 @@ async function correr(trabajo, { fetchImpl } = {}) {
     // El piloto puede pedirle a la tarea Redactor otra acción (completar lo que falta).
     // y cualquier tarea Redactor o Controlador puede sacar el temario del DCP de una materia.
     const pedida = trabajo.parametros && trabajo.parametros.accion;
-    const accion = ['completar', 'temario', 'ficha'].includes(pedida) ? pedida : tarea.tipo;
+    const accion = ['completar', 'temario', 'ficha', 'evaluar'].includes(pedida) ? pedida : tarea.tipo;
     const fn = T[accion];
     if (!fn) throw new T.Parar('Tipo de tarea desconocido.');
     await fn(ctx);
@@ -103,6 +103,9 @@ async function correr(trabajo, { fetchImpl } = {}) {
     await guardado;
     trabajo.fin = new Date(); trabajo.markModified('resultado');
     await trabajo.save();
+    // Los que lo esperaban ya pueden correr (con o sin lo que este dejó).
+    await M.ArmadorTrabajo.updateMany({ espera: trabajo._id }, { $pull: { espera: trabajo._id } }).catch(() => {});
+    if (await M.ArmadorTrabajo.exists({ estado: 'cola' }).catch(() => false)) setImmediate(() => despertar());
   }
   return trabajo;
 }
@@ -119,7 +122,7 @@ async function turno() {
   try {
     await huerfanos();
     while (enCurso < A_LA_VEZ()) {
-      const tr = await ArmadorTrabajo.findOneAndUpdate({ estado: 'cola', cancelar: false }, { $set: { estado: 'corriendo', inicio: new Date(), latido: new Date() } }, { sort: { createdAt: 1 }, new: true });
+      const tr = await ArmadorTrabajo.findOneAndUpdate({ estado: 'cola', cancelar: false, $or: [{ espera: { $exists: false } }, { espera: { $size: 0 } }] }, { $set: { estado: 'corriendo', inicio: new Date(), latido: new Date() } }, { sort: { createdAt: 1 }, new: true });
       if (!tr) break;
       if (await ArmadorTrabajo.countDocuments({ estado: 'corriendo' }) > A_LA_VEZ()) {   // el otro proceso llenó el lugar
         await ArmadorTrabajo.updateOne({ _id: tr._id, estado: 'corriendo' }, { $set: { estado: 'cola', inicio: null, latido: null } });
@@ -142,6 +145,12 @@ async function huerfanos() {
     if (t.cancelar) await ArmadorTrabajo.updateOne(filtro, { $set: { estado: 'cancelado', fin: new Date() } });
     else if (!(t.reintentos > 0)) await ArmadorTrabajo.updateOne(filtro, { $set: { estado: 'cola', inicio: null, latido: null, pasos: [], avance: 0, error: '' }, $inc: { reintentos: 1 } });
     else await ArmadorTrabajo.updateOne(filtro, { $set: { estado: 'error', error: 'Se interrumpió dos veces (el servidor se reinició). Reintentalo.', fin: new Date() } });
+  }  // Esperas colgadas: un trabajo esperado que ya terminó (o se borró) no puede frenar a nadie.
+  const esperando = await ArmadorTrabajo.find({ estado: 'cola', 'espera.0': { $exists: true } }).select('espera').lean();
+  for (const t of esperando) {
+    const vivos = new Set((await ArmadorTrabajo.find({ _id: { $in: t.espera }, estado: { $in: ['cola', 'corriendo'] } }).select('_id').lean()).map(x => String(x._id)));
+    const muertos = t.espera.filter(id => !vivos.has(String(id)));
+    if (muertos.length) await ArmadorTrabajo.updateOne({ _id: t._id }, { $pull: { espera: { $in: muertos } } });
   }
 }
 function despertar() { if (!buscando) setImmediate(() => turno()); }

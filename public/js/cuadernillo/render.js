@@ -58,6 +58,8 @@
       case 'tabla': return `<div class="tabla">${b.titulo ? `<div class="tt">${esc(b.titulo)}</div>` : ''}<table><tr>${b.columnas.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${b.filas.map(f => `<tr>${f.map((c, i) => `<td${i === 0 ? ' class="f0"' : ''}>${md(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
       case 'diagrama': return figura(B.dibujar(b.dibujo, b.datos), b.epigrafe);
       case 'imagen': return figura(`<img src="${esc(b.url)}" alt="${esc(b.epigrafe || 'Imagen')}"${b.ancho && b.alto ? ` width="${+b.ancho}" height="${+b.alto}"` : ''}>`, b.epigrafe);
+      // Recorte del material que dio el profe: la imagen tal cual, con tijera, consigna y de dónde salió.
+      case 'recorte': return `<div class="recorte"><div class="rct"><span class="tij">✂</span>${esc(b.titulo || 'Del material de tu profe')}</div>${b.consigna ? `<p>${md(b.consigna)}</p>` : ''}<img src="${esc(b.url)}" alt="${esc(b.titulo || 'Recorte')}"${b.ancho && b.alto ? ` width="${+b.ancho}" height="${+b.alto}"` : ''}>${b.cita ? `<div class="cita">${esc(b.cita)}</div>` : ''}</div>`;
       case 'separador': return `<div class="sep-${b.estilo}"></div>`;
       case 'columnas': return `${b.titulo ? `<div class="bt">${esc(b.titulo)}</div>` : ''}<div class="cols n${b.items.length}">${b.items.map(i => `<div class="col">${i.titulo ? `<b>${esc(i.titulo)}</b>` : ''}${i.texto ? `<p>${md(i.texto)}</p>` : ''}</div>`).join('')}</div>`;
       case 'linea': return `${b.titulo ? `<div class="bt">${esc(b.titulo)}</div>` : ''}<div class="linea ${b.modo}" style="--n:${b.hitos.length}">${b.hitos.map((h, i) => `<div class="hito"><span class="pt">${i + 1}</span><div class="hx">${h.fecha ? `<small>${esc(h.fecha)}</small>` : ''}${h.titulo ? `<b>${esc(h.titulo)}</b>` : ''}${h.texto ? `<p>${md(h.texto)}</p>` : ''}</div></div>`).join('')}</div>`;
@@ -183,10 +185,11 @@
   // Documento completo y autónomo (impresión y archivo publicado): CSS y paginador adentro.
   function documento(C, { clave = false, plantilla = 'revista', css = '', script = '', escuela = '', barra = '', logo = '', encuadernar = false } = {}) {
     const caps = C.capitulos.map(c => c.titulo);
-    return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(C.materia)} · ${esc(C.titulo)}${clave ? ' (clave)' : ''}</title><style>${css}</style></head>
+    return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(C.materia)} · ${esc(C.titulo)}${clave ? ' (clave)' : ''}</title><style>${css}@media screen and (max-width:760px){.pg{zoom:var(--aj,1)}}</style></head>
 <body class="pl-${plantilla}${clave ? ' con-clave' : ''}${encuadernar ? ' encuadernar' : ''}${logo ? ' con-logo' : ''}"${logo ? ` style="--logo:url('${logo}')"` : ''}>${barra}${portada(C, { escuela, logo })}${indice(C)}<div id="flujo">${piezasHTML(C, { clave })}</div>
 <script>${String(script).replace(/<\/(script)/gi, '<\\/$1')}</script><script>(function(){function go(){var r=CuadRender.paginar(document,{logo:${JSON.stringify(logo)},materia:${JSON.stringify(C.materia)},sector:${JSON.stringify(C.sector || '')},capitulos:${JSON.stringify(caps).replace(/</g, '\\u003c')}});var f=document.getElementById('flujo');if(f)f.remove();document.body.dataset.paginas=r.total;}
-if(document.fonts&&document.fonts.ready)document.fonts.ready.then(go);else window.addEventListener('load',go);})();</script></body></html>`;
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(go);else window.addEventListener('load',go);
+function aj(){var w=Math.min(window.innerWidth,(window.screen&&screen.width)||9999);document.documentElement.style.setProperty('--aj',Math.min(1,(w-8)/794).toFixed(3));}aj();window.addEventListener('resize',aj);})();</script></body></html>`;
   }
 
   return { esc, md, flujo, piezasHTML, portada, indice, paginar, documento, ejercicio, mezclar, TAM };

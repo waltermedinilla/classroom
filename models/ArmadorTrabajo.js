@@ -9,6 +9,9 @@ const trabajoSchema = new Schema({
   destino:   { school: { type: Schema.Types.ObjectId, ref: 'School', default: null }, planMateria: { type: String, default: '' },
                cuadernillo: { type: Schema.Types.ObjectId, ref: 'Cuadernillo', default: null } },
   parametros: { type: Schema.Types.Mixed, default: {} },
+  // Trabajos que tienen que terminar antes de que la cola tome este (p. ej. el cuadernillo espera a que se
+  // recorte el material del profe). Al terminar —bien o mal— cada uno se saca de esta lista.
+  espera:    [{ type: Schema.Types.ObjectId, ref: 'ArmadorTrabajo' }],
   estado:    { type: String, enum: ['cola', 'corriendo', 'listo', 'error', 'cancelado'], default: 'cola' },
   cancelar:  { type: Boolean, default: false },
   pasos:     [{ texto: String, estado: { type: String, enum: ['hecho', 'actual', 'pendiente', 'error'], default: 'pendiente' }, _id: false }],

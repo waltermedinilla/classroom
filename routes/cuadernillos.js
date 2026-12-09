@@ -95,6 +95,8 @@ router.get('/banco/buscar', async (req, res) => {
   try {
     const q = str(req.query.q).trim().slice(0, 60);
     const filtro = q ? { $or: [{ tags: norm(q) }, { titulo: new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }, { tags: q.toLowerCase() }] } : {};
+    // El material de un profe (recortes de sus actividades) no se ofrece a docentes de otras escuelas.
+    filtro.origen = { $ne: 'docente' };
     const lista = await BancoImagen.find(filtro).select('url ancho alto titulo fuente').sort({ createdAt: -1 }).limit(60).lean();
     res.json({ imagenes: lista.map(i => ({ url: i.url, ancho: i.ancho, alto: i.alto, titulo: i.titulo, fuente: i.fuente ? { nombre: i.fuente.nombre, pagina: i.fuente.pagina } : null })) });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo buscar' }); }

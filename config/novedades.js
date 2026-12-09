@@ -420,6 +420,28 @@ const NOVEDADES = [
       },
     ],
   },
+  {
+    // Cuadernillos con el material del profe (specs/cuadernillo-fuentes.spec.md): avisa que lo que el docente
+    // adjunta en sus actividades puede aparecer recortado, con su nombre, en el cuadernillo de la materia.
+    id: 'cuadernillo-material-profe',
+    desde: '2026-12-09',
+    hasta: null,
+    titulo: 'Tu material en el cuadernillo',
+    para: 'Docentes con Ideas y la opción Cuadernillos',
+    roles: ['teacher', 'jefe', 'jefetaller'],
+    modulo: 'ideas',
+    opcion: 'cuadernillo',
+    pantalla: /^\/courses\/[0-9a-f]{24}\/?$/,
+    pasos: [
+      {
+        donde: '.tab[data-tab="ideas"]',
+        titulo: 'Tu material en el cuadernillo',
+        texto: 'Los cuadernillos nuevos de tu materia usan **primero lo que vos diste en tus actividades** (guías, TP, '
+             + 'evaluaciones): los ejercicios y figuras aparecen **recortados tal cual, con tu nombre**. '
+             + 'Las entregas de los alumnos y tus archivos privados nunca se usan.',
+      },
+    ],
+  },
 ];
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
