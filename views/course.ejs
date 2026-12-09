@@ -23,8 +23,13 @@
       } else {
         _headerStyle = `--card-color: ${_h.color || '#1a73e8'}`;
       }
+      // Aspecto 2027 (services/temaMateria.js): sin portada personalizada, cada materia trae su
+      // color y su icono. Con portada personalizada se usa la suya; --m1 igual tiñe las solapas.
+      const _t = tema.temaPintado(course);
+      _headerStyle += `; --m1: ${_t.c1}; --m2: ${_t.c2}`;
     %>
-    <div class="course-header" style="<%= _headerStyle %>">
+    <div class="course-header<%= _t.personalizado ? '' : ' tema-auto' %><%= _t.oscurecer ? ' tema-oscurecer' : '' %>" style="<%= _headerStyle %>">
+      <span class="material-symbols-outlined portada-icono" aria-hidden="true"><%= _t.icono %></span>
       <div class="course-header-info">
         <h2><%= course.name %></h2>
         <% const _courseSubtitle = course.division?.name || ''; %>
@@ -86,7 +91,7 @@
     </script>
     <% } %>
 
-    <div class="tabs">
+    <div class="tabs" style="--m1: <%= _t.c1 %>">
       <button class="tab active" data-tab="stream">
         <span class="material-symbols-outlined">dynamic_feed</span>
         Novedades
@@ -877,7 +882,7 @@
     // —viaja en el backup y sobrevive a que le formateen la netbook a la docente—; el
     // localStorage es solo cache anti-parpadeo para pintar sin esperar un fetch.
     window.USER_MODO_CORRECCION = '<%= user.modoCorreccion || "planilla" %>';
-    window.COURSE_COLOR = '<%= (course.header && course.header.color) ? course.header.color : "#1a73e8" %>';
+    window.COURSE_COLOR = '<%= (course.header && course.header.color) ? course.header.color : _t.c1 %>';
     window.COURSE_COLOR2 = '<%= (course.header && course.header.color2) ? course.header.color2 : "" %>';
   </script>
   <script src="/js/devoluciones.js"></script>
@@ -908,7 +913,7 @@
   <% if (course.canManage(user)) { %>
   <script>
     const PRESET_COLORS = ['#1a73e8','#34a853','#ea4335','#fbbc04','#9334e6','#0d7377','#e91e63','#ff5722','#795548','#607d8b'];
-    const _INIT_COLOR  = '<%= (course.header && course.header.color)  ? course.header.color  : "#1a73e8" %>';
+    const _INIT_COLOR  = '<%= (course.header && course.header.color)  ? course.header.color  : _t.c1 %>';
     const _INIT_COLOR2 = '<%= (course.header && course.header.color2) ? course.header.color2 : "" %>';
     const _INIT_IMAGE  = '<%= (course.header && course.header.image)  ? course.header.image  : "" %>';
 

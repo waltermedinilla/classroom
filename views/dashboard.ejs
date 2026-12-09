@@ -27,7 +27,15 @@
 
   <main class="main-content">
     <div class="dashboard-topbar">
-      <h2>Tus clases</h2>
+      <%# Saludo (aspecto 2027). El nombre de pila sale de "APELLIDO, Nombre". %>
+      <% const _pila = locals.tema && locals.user ? tema.nombrePila(user.name) : ''; %>
+      <div class="hola">
+        <div class="hola-ilus"><span class="material-symbols-outlined">light_mode</span></div>
+        <div>
+          <h2><%= _pila ? 'Hola, ' + _pila : 'Tus clases' %></h2>
+          <p><span class="hola-fecha" data-hoy></span><span class="hola-resto"> · <%= rol === 'student' ? 'Estas son tus materias' : 'Tus materias' %></span></p>
+        </div>
+      </div>
       <div class="dashboard-actions">
         <% /* Unirse por código volvió el 2026-07-31, acotado a las materias del propio curso
               del alumno (ver services/joinByCode.js). Se había eliminado el 2026-07-30. La
@@ -232,8 +240,10 @@
           <%
             const subtitle = course.division?.name || '';
             const _h = course.header || {};
-            const _defaultColor = course.isOwner ? '#1a73e8' : '#34a853';
-            const _cardColor = _h.color || _defaultColor;
+            // Aspecto 2027: color e icono propios de cada materia (services/temaMateria.js), salvo
+            // que la o el docente haya personalizado la portada: entonces manda lo suyo.
+            const _t = tema.temaPintado(course);
+            const _cardColor = _t.c1;
             let _bannerStyle = '';
             if (_h.image) {
               _bannerStyle = `background: linear-gradient(${_cardColor}bb,${_cardColor}bb), url('${_h.image}') center/cover no-repeat;`;
@@ -241,17 +251,17 @@
               _bannerStyle = `background: linear-gradient(135deg, ${_h.color}, ${_h.color2});`;
             }
           %>
-          <a href="/courses/<%= course._id %>" class="course-card" style="--card-color: <%= _cardColor %>">
+          <a href="/courses/<%= course._id %>" class="course-card<%= _t.oscurecer ? ' tema-oscurecer' : '' %>" style="--card-color: <%= _cardColor %>; --m1: <%= _t.c1 %>; --m2: <%= _t.c2 %>">
             <div class="card-banner"<% if (_bannerStyle) { %> style="<%= _bannerStyle %>"<% } %>>
               <div class="card-banner-content">
                 <h4><%= course.name %></h4>
                 <% if (subtitle) { %><p><%= subtitle %></p><% } %>
               </div>
               <div class="card-banner-deco">
-                <span class="material-symbols-outlined"><%= course.isOwner ? 'school' : 'menu_book' %></span>
+                <span class="material-symbols-outlined"><%= _t.icono %></span>
               </div>
             </div>
-            <div class="card-body">
+            <div class="card-body" data-materia="<%= course.name %>" data-curso="<%= subtitle %>">
               <% if (course.isOwner) { %>
                 <div class="card-stat">
                   <span class="material-symbols-outlined">group</span>
@@ -446,5 +456,14 @@
 
   <%- include('partials/footer') %>
   <script src="/js/dashboard.js"></script>
+  <script>
+    // La fecha del saludo, en la zona de la escuela (public/js/fecha.js).
+    (function () {
+      var el = document.querySelector('[data-hoy]');
+      if (!el || !window.Fecha) return;
+      var t = window.Fecha.fechaLarga(new Date());
+      el.textContent = t.charAt(0).toUpperCase() + t.slice(1);
+    })();
+  </script>
 </body>
 </html>

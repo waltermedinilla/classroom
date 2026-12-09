@@ -381,6 +381,24 @@ const NOVEDADES = [
       },
     ],
   },
+  {
+    // Aspecto 2027 (2026-12-09): cada materia con su color y su icono por defecto.
+    id: 'aspecto-2027',
+    desde: '2026-12-09',
+    hasta: null,
+    titulo: 'Nuevo aspecto: un color para cada materia',
+    para: 'Docentes',
+    roles: ['teacher', 'jefe', 'jefetaller', 'directivo', 'admin'],
+    pantalla: /^\/courses\/[0-9a-f]{24}\/?$/,
+    pasos: [
+      {
+        donde: '.header-customize-btn',
+        titulo: 'Un color para cada materia',
+        texto: 'Ahora cada materia trae **su propio color y su icono**, y tus alumnos la reconocen de un vistazo, '
+             + 'también en el celular. Si preferís otro color o una foto, cambialo con **Personalizar**.',
+      },
+    ],
+  },
 ];
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;

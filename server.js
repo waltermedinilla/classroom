@@ -96,6 +96,8 @@ const tasksRoutes        = require('./routes/tasks');
 const rolesRoutes        = require('./routes/roles');
 
 const app  = express();
+// Aspecto 2027: color e icono de cada materia y el saludo, para las vistas (dashboard, course).
+app.locals.tema = require('./services/temaMateria');
 const PORT = process.env.PORT || 3000;
 
 // La conexión a MongoDB se establece más abajo, antes de app.listen()
