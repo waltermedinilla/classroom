@@ -86,6 +86,8 @@ const BancoEjercicio      = require('../models/BancoEjercicio');
 const Reloj               = require('../models/Reloj');
 const FichadaReloj        = require('../models/FichadaReloj');
 const RelojVinculo        = require('../models/RelojVinculo');
+const NotaWeb             = require('../models/NotaWeb');
+const NotaSitio           = require('../models/NotaSitio');
 const InglesUnidad        = require('../models/InglesUnidad');
 const InglesMiniatura     = require('../models/InglesMiniatura');
 const InglesProgreso      = require('../models/InglesProgreso');
@@ -331,6 +333,8 @@ const COLLECTIONS = [
   { name: 'relojs',             model: Reloj,             optional: true },   // relojes de control de personal (sin claves en claro)
   { name: 'fichadarelojs',      model: FichadaReloj,      optional: true },   // fichadas del reloj
   { name: 'relojvinculos',      model: RelojVinculo,      optional: true },   // número del reloj → persona
+  { name: 'notawebs',           model: NotaWeb,           optional: true },   // notas de actualidad (cita)
+  { name: 'notasitios',         model: NotaSitio,         optional: true },   // sitios de confianza
   { name: 'inglesunidads',      model: InglesUnidad,      optional: true },   // Inglés: unidades de las docentes
   { name: 'inglesminiaturas',   model: InglesMiniatura,   optional: true },   // Inglés: banco de miniaturas
   { name: 'inglesprogresos',    model: InglesProgreso,    optional: true },   // Inglés: XP, racha, insignias

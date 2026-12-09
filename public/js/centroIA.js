@@ -202,8 +202,14 @@
       cont.textContent = '';
       try { if (!F2) F2 = (await api('/superadmin/ia/materias/fuentes?escuela=' + esc)).materias; } catch (e) { cont.appendChild(el('p', { class: 'ar-ayuda', text: e.message })); return; }
       var EV = { util: ['check_circle', 'az', 'Sirve: se recortó al banco'], pendiente: ['hourglass_top', 'am', 'Evaluándose'], descartado: ['block', '', 'Descartado'] };
+      var notasDe = function (x) {
+        var c = el('div', { class: 'ci-fu' });
+        (x.notas || []).forEach(function (n) { c.appendChild(el('a', { class: 'ar-chip am', href: n.url, target: '_blank', rel: 'noopener', title: n.titulo }, [ic('newspaper'), n.sitio + (n.fecha ? ' · ' + window.Fecha.fechaCorta(n.fecha) : '')])); });
+        if (!c.childNodes.length) c.appendChild(el('span', { class: 'ar-meta', text: 'Se buscan al armar' }));
+        return c;
+      };
       var tb = el('tbody'), vacias = [];
-      var tiene = function (m) { var x = F2[m.id]; return !!(x && (x.libros.length || x.sugeridos.length || x.material.length || x.disponibles.length)); };
+      var tiene = function (m) { var x = F2[m.id]; return !!(x && (x.libros.length || x.sugeridos.length || x.material.length || x.disponibles.length || (x.notas || []).length)); };
       // Primero las materias con algo; las vacías van juntas al final, plegadas, para no hacer una lista eterna.
       d.materias.filter(tiene).concat(d.materias.filter(function (m) { return !tiene(m); })).forEach(function (m) {
         var x = F2[m.id] || { libros: [], sugeridos: [], material: [], disponibles: [], docentes: [] };
@@ -225,15 +231,15 @@
         var bt = x.disponibles.length ? accion('Procesar como libro', 'content_cut', function (ev) { ev.currentTarget.disabled = true; hacer(function () { F2 = null; return api('/superadmin/ia/materias/material/procesar', { escuela: esc, planMateria: m.id }); }, 'Trayendo y evaluando el material: lo que sirva se recorta al banco (lo ves en Trabajos).'); }) : (pend ? el('span', { class: 'ar-meta', text: 'Evaluándose…' }) : null);
         var fila = el('tr', {}, [
           el('td', {}, [el('b', { text: m.nombre }), el('div', { class: 'ar-meta', text: m.anio + '.°' + (x.docentes.length ? ' · ' + x.docentes.join(', ') : '') })]),
-          el('td', {}, [libs]), el('td', {}, [mat]), el('td', {}, [el('span', { class: 'ar-meta', text: '— (fase 2)' })]), el('td', {}, [bt])]);
+          el('td', {}, [libs]), el('td', {}, [mat]), el('td', {}, [notasDe(x)]), el('td', {}, [bt])]);
         if (!tiene(m)) { fila.hidden = true; vacias.push(fila); }
         tb.appendChild(fila);
       });
       if (vacias.length) tb.appendChild(el('tr', {}, [el('td', { colspan: '5' }, [el('button', { type: 'button', class: 'ar-btn peq', onclick: function (ev) {
-        vacias.forEach(function (f) { f.hidden = false; }); ev.currentTarget.closest('tr').remove(); } }, [ic('expand_more'), 'Ver ' + vacias.length + ' materias sin libros ni material'])])]));
+        vacias.forEach(function (f) { f.hidden = false; }); ev.currentTarget.closest('tr').remove(); } }, [ic('expand_more'), 'Ver ' + vacias.length + ' materias sin libros, material ni notas'])])]));
       cont.appendChild(el('div', { class: 'ar-card ci-fuentes' }, [
         el('h4', {}, [ic('auto_stories'), el('span', { text: 'Libros y material de cada materia' })]),
-        el('p', { class: 'ar-ayuda', text: 'Lo que el Redactor tiene para armar el cuadernillo de cada materia: los libros asignados y el material que dieron los docentes en sus actividades (nunca las entregas de los alumnos). Las notas de actualidad llegan en la fase 2.' }),
+        el('p', { class: 'ar-ayuda', text: 'Lo que el Redactor tiene para armar el cuadernillo de cada materia: los libros asignados y el material que dieron los docentes en sus actividades (nunca las entregas de los alumnos). Las notas de actualidad se buscan al armar, si elegís esa opción.' }),
         el('div', { class: 'ar-scroll' }, [el('table', { class: 'ar-tabla' }, [el('thead', {}, [el('tr', {}, ['Materia', 'Libros asignados', 'Material que dio la o el docente', 'Notas de actualidad', ''].map(function (h) { return el('th', { text: h }); }))]), tb])])]));
     }
     // «Armar ahora» con qué fuentes: libros de la materia y material del profe (notas y otras escuelas, más adelante).
@@ -248,13 +254,13 @@
       };
       var L = op('aLib', 'menu_book', 'Libros de la materia', x.libros.length ? x.libros.map(function (l) { return l.titulo; }).join(', ') : 'No tiene libros asignados: usa el banco general.', true, false);
       var P = op('aProf', 'content_cut', 'Material que dio el profe', nProfe ? nProfe + ' archivo' + (nProfe > 1 ? 's' : '') + ': se evalúan y se recortan antes de armar (si hace falta, espera).' : 'No hay material de esta materia.', nProfe > 0, false);
-      var N = op('aNot', 'newspaper', 'Notas de actualidad', 'Llega en la fase 2.', false, true);
+      var N = op('aNot', 'newspaper', 'Notas de actualidad', 'Hasta 3 notas de sitios de confianza, de los últimos 12 meses, con fuente y fecha. Suma unas 2 consultas a la IA.', false, false);
       var O = op('aOtr', 'school', 'Material de otras escuelas', 'Más adelante.', false, true);
       var err = el('div', { class: 'ar-err' });
       var ok = el('button', { type: 'button', class: 'ar-btn pri', onclick: async function () {
         ok.disabled = true;
         try {
-          var r = await api('/superadmin/ia/armar', { escuela: esc, planMateria: m.id, libros: L[0].checked, materialDocente: P[0].checked });
+          var r = await api('/superadmin/ia/armar', { escuela: esc, planMateria: m.id, libros: L[0].checked, materialDocente: P[0].checked, notas: N[0].checked });
           cerrarD(); F2 = null;
           estado('Armándose' + (r.aEvaluar ? ': primero se evalúan y recortan ' + r.aEvaluar + ' archivo' + (r.aEvaluar > 1 ? 's' : '') + ' del profe' : '') + '. Lo ves en Trabajos y después queda para revisar.');
           await cargar();

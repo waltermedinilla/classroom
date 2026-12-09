@@ -242,13 +242,13 @@ router.post('/armar', async (req, res) => {
     const con = await ArmadorConexion.findById(t.conexion).lean();
     if (!con || !con.claveCifrada) return res.status(400).json({ error: 'La conexión de esa tarea no tiene clave.' });
     // Con qué armarlo (specs/cuadernillo-fuentes.spec.md): los libros de la materia y el material del profe.
-    const conLibros = req.body.libros !== false, conProfe = req.body.materialDocente !== false;
+    const conLibros = req.body.libros !== false, conProfe = req.body.materialDocente !== false, conNotas = req.body.notas === true;
     const libros = conLibros ? await ArmadorFuente.find({ materias: planMateria }).select('nombre paginas').limit(6).lean() : [];
     const id = new mongoose.Types.ObjectId();
     // Se crea esperándose a sí mismo: así la cola no lo toma antes de anotar qué tiene que esperar.
     const tr = await ArmadorTrabajo.create({ _id: id, espera: [id], tarea: t._id, tareaFoto: { nombre: t.nombre, tipo: t.tipo, modelo: t.modelo, conexion: con.nombre },
       fuentes: libros.map(f => ({ fuente: f._id, nombre: f.nombre, desde: 1, hasta: Math.min(f.paginas || 1, 60) })),
-      destino: { school: escuela, planMateria }, parametros: { paginas: piloto.paginas || 20, plantilla: piloto.plantilla || 'revista', enfoque: 'equilibrado', materialDocente: conProfe }, lanzadoPor: res.locals.user._id });
+      destino: { school: escuela, planMateria }, parametros: { paginas: piloto.paginas || 20, plantilla: piloto.plantilla || 'revista', enfoque: 'equilibrado', materialDocente: conProfe, notas: conNotas }, lanzadoPor: res.locals.user._id });
     let traidos = 0, aEvaluar = 0;
     try {
       if (conProfe) {
@@ -261,7 +261,7 @@ router.post('/armar', async (req, res) => {
       }
     } finally { await ArmadorTrabajo.updateOne({ _id: id }, { $pull: { espera: id } }); }
     require('../services/armador/cola').despertar();
-    logAudit(req, 'armador.trabajo', [], { tarea: t.nombre, tipo: t.tipo, planMateria, libros: libros.length, materialDocente: conProfe, traidos });
+    logAudit(req, 'armador.trabajo', [], { tarea: t.nombre, tipo: t.tipo, planMateria, libros: libros.length, materialDocente: conProfe, notas: conNotas, traidos });
     res.json({ ok: true, trabajo: String(tr._id), libros: libros.length, traidos, aEvaluar });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo lanzar' }); }
 });

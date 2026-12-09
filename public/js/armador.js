@@ -620,26 +620,60 @@
   }
   function tabBanco(p) {
     var q = el('input', { class: 'ar-in', type: 'search', placeholder: 'Buscar por título o etiqueta…', style: 'max-width:340px' });
-    var g = el('div', { class: 'ar-banco' }), ORIGEN = '', chipsO = el('div', { class: 'ci-chips', style: 'margin:0 0 10px' });
+    var g = el('div', { class: 'ar-banco' }), ORIGEN = BANCO_ORIGEN, chipsO = el('div', { class: 'ci-chips', style: 'margin:0 0 10px' });
     p.appendChild(el('div', { class: 'ar-barra' }, [q, el('p', { text: 'Los docentes las ven en el editor del cuadernillo, en «Agregar → Imagen guardada».' }),
       btn('Comprimir las que ya están', 'compress', async function (ev) { var b2 = ev.currentTarget; b2.disabled = true; try { var r = await api('/superadmin/armador/banco/comprimir', {}); toast(r.yaCorria ? 'Ya se está comprimiendo.' : 'Comprimiendo ' + r.imagenes + ' imágenes en segundo plano (WebP, como las subidas de docentes y alumnos).'); } catch (e) { toast(e.message); b2.disabled = false; } }, 'peq')]));
     p.appendChild(chipsO); p.appendChild(g);
     var tm = null;
     async function buscar() {
       var r = await api('/superadmin/armador/banco?q=' + encodeURIComponent(q.value.trim()) + '&origen=' + ORIGEN);
-      // Chips por origen: de libros, del material del profe y (fase 2) notas de actualidad.
+      // Chips por origen: de libros, del material del profe y notas de actualidad.
       chipsO.textContent = '';
-      var k = r.cuentas || { libro: 0, docente: 0, web: 0 };
-      [['', 'Todas', k.libro + k.docente + k.web], ['libro', 'De libros', k.libro], ['docente', 'Del material del profe', k.docente], ['web', 'Notas de actualidad', k.web]].forEach(function (o) {
-        if (o[0] === 'web' && !o[2]) return;
-        chipsO.appendChild(el('button', { type: 'button', class: ORIGEN === o[0] ? 'on' : '', onclick: function () { ORIGEN = o[0]; buscar(); } }, [o[1] + ' (' + o[2] + ')']));
+      var k = r.cuentas || { libro: 0, docente: 0, web: 0, notas: 0 };
+      [['', 'Todas', k.libro + k.docente + k.web], ['libro', 'De libros', k.libro], ['docente', 'Del material del profe', k.docente], ['web', 'Notas de actualidad', k.notas || 0]].forEach(function (o) {
+        chipsO.appendChild(el('button', { type: 'button', class: ORIGEN === o[0] ? 'on' : '', onclick: function () { ORIGEN = BANCO_ORIGEN = o[0]; buscar(); } }, [o[1] + ' (' + o[2] + ')']));
       });
       g.textContent = '';
+      if (ORIGEN === 'web') { q.hidden = true; return notasWeb(g); }
+      q.hidden = false;
       if (!r.imagenes.length) g.appendChild(el('div', { class: 'ar-vacio', style: 'grid-column:1/-1', text: q.value ? 'No hay imágenes con eso.' : 'El banco está vacío. Lanzá una tarea de «Extraer imágenes» o «Guardar capturas».' }));
       r.imagenes.forEach(function (i) { g.appendChild(tarjetaImagen(i)); });
     }
     q.oninput = function () { clearTimeout(tm); tm = setTimeout(buscar, 300); };
     buscar();
+  }
+  // Notas de actualidad (specs/cuadernillo-fuentes.spec.md, C2): las notas recortadas y la lista de sitios.
+  var BANCO_ORIGEN = '';
+  async function notasWeb(g) {
+    var r = await api('/superadmin/armador/notas');
+    var cont = el('div', { style: 'grid-column:1/-1' });
+    g.appendChild(cont);
+    cont.appendChild(el('p', { class: 'ar-ayuda', text: 'Se toma solo el título, la bajada y el primer párrafo, con fuente, fecha y enlace (derecho de cita). Las fotos, solo de sitios abiertos. Si quitás una nota, sale de los cuadernillos que están en revisión y no se vuelve a usar.' }));
+    if (!r.notas.length) cont.appendChild(el('div', { class: 'ar-vacio', text: 'Todavía no hay notas. Se buscan al armar un cuadernillo con «Notas de actualidad».' }));
+    var lista = el('div', { class: 'ar-notas' }); cont.appendChild(lista);
+    r.notas.forEach(function (n) {
+      var f = n.fecha ? window.Fecha.fechaCorta(n.fecha) : '';
+      lista.appendChild(el('div', { class: 'ar-nota' }, [
+        n.imagen ? el('img', { src: n.imagen, alt: '', loading: 'lazy' }) : null,
+        el('div', {}, [el('small', { class: 'ar-nota-fuente', text: n.sitio + (f ? ' · ' + f : '') }), el('b', { text: n.titulo }), el('p', { text: n.bajada || n.parrafo }),
+          el('div', { class: 'ar-barra' }, [el('a', { class: 'ar-btn peq', href: n.url, target: '_blank', rel: 'noopener' }, [ic('open_in_new'), 'Ver la nota']),
+            btn('Quitar', 'delete', async function (ev) { var b = ev.currentTarget; if (!b.dataset.ok) { b.dataset.ok = 1; b.lastChild.textContent = '¿Quitarla?'; return; }
+              var x = await api('/superadmin/armador/notas/' + n.id + '/quitar', {}); toast(x.sacada ? 'Quitada (también de ' + x.sacada + (x.sacada > 1 ? ' lugares' : ' lugar') + ' en cuadernillos en revisión).' : 'Quitada.'); pintar(); }, 'rojo')])])]));
+    });
+    // Sitios de confianza
+    var tb = el('tbody');
+    r.sitios.forEach(function (x) {
+      tb.appendChild(el('tr', {}, [el('td', {}, [el('b', { text: x.nombre }), el('div', { class: 'ar-meta', text: x.dominio + (x.rss ? ' · con canal RSS' : '') })]),
+        el('td', {}, [el('span', { class: 'ar-chip ' + (x.abierto ? 'ok' : ''), text: x.abierto ? 'Abierto: con foto' : 'Diario: sin foto' })]),
+        el('td', {}, [btn('Quitar', 'close', async function () { await api('/superadmin/armador/sitios', { quitar: x.id }); pintar(); })])]));
+    });
+    var dom = el('input', { class: 'ar-in', placeholder: 'dominio, p. ej. unidiversidad.com.ar' }), nom = el('input', { class: 'ar-in', placeholder: 'nombre' }),
+      rss = el('input', { class: 'ar-in', placeholder: 'canal RSS (opcional)' }), ab = el('input', { type: 'checkbox' }), er = el('div', { class: 'ar-err' });
+    cont.appendChild(el('div', { class: 'ar-card', style: 'margin-top:16px' }, [el('h4', {}, [ic('public'), ' Sitios de confianza']),
+      el('p', { class: 'ar-ayuda', text: 'Las notas se buscan solo en estos sitios, de los últimos 12 meses, respetando robots.txt y sin saltear muros de pago. «Abierto» = público o de licencia abierta (se puede usar su foto).' }),
+      el('div', { class: 'ar-scroll' }, [el('table', { class: 'ar-tabla' }, [tb])]),
+      el('div', { class: 'ar-barra', style: 'margin-top:10px;flex-wrap:wrap' }, [dom, nom, rss, el('label', { class: 'ar-meta', style: 'display:flex;gap:6px;align-items:center' }, [ab, 'Abierto']),
+        btn('Agregar', 'add', async function () { try { await api('/superadmin/armador/sitios', { dominio: dom.value, nombre: nom.value, rss: rss.value, abierto: ab.checked }); pintar(); } catch (e) { er.textContent = e.message; } }, 'pri')]), er]));
   }
   function editarImagen(i) {
     var tit = el('input', { class: 'ar-in', value: i.titulo, maxlength: 140 }), des = el('textarea', { class: 'ar-in', style: 'min-height:60px', maxlength: 600 }), tags = el('input', { class: 'ar-in', value: (i.tags || []).join(', ') });

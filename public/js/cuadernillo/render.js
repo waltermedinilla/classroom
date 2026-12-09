@@ -58,6 +58,13 @@
       case 'tabla': return `<div class="tabla">${b.titulo ? `<div class="tt">${esc(b.titulo)}</div>` : ''}<table><tr>${b.columnas.map(c => `<th>${esc(c)}</th>`).join('')}</tr>${b.filas.map(f => `<tr>${f.map((c, i) => `<td${i === 0 ? ' class="f0"' : ''}>${md(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
       case 'diagrama': return figura(B.dibujar(b.dibujo, b.datos), b.epigrafe);
       case 'imagen': return figura(`<img src="${esc(b.url)}" alt="${esc(b.epigrafe || 'Imagen')}"${b.ancho && b.alto ? ` width="${+b.ancho}" height="${+b.alto}"` : ''}>`, b.epigrafe);
+      // Nota de actualidad: título, bajada y primer párrafo, con fuente, fecha y enlace; y una pregunta para pensar.
+      case 'noticia': { var fch = b.fecha ? b.fecha.split('-').reverse().join('/') : '';
+        return `<div class="nota-web"><div class="nw-cab"><span class="nw-ic">📰</span>En la actualidad</div><div class="nw-recorte">`
+          + `<div class="nw-fuente">${esc(b.sitio || '')}${fch ? ' · ' + esc(fch) : ''}</div><h4>${esc(b.titulo)}</h4>`
+          + (b.bajada ? `<p class="nw-bajada">${esc(b.bajada)}</p>` : '') + (b.imagen ? `<img src="${esc(b.imagen)}" alt="">` : '')
+          + (b.parrafo ? `<p>${esc(b.parrafo)}</p>` : '') + `<div class="nw-cita">Fuente: ${esc(b.sitio || '')}${fch ? ', ' + esc(fch) : ''}. <a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 90))}</a></div></div>`
+          + (b.pregunta ? `<div class="nw-pensar"><b>Para pensar:</b> ${md(b.pregunta)}</div>` : '') + `</div>`; }
       // Recorte del material que dio el profe: la imagen tal cual, con tijera, consigna y de dónde salió.
       case 'recorte': return `<div class="recorte"><div class="rct"><span class="tij">✂</span>${esc(b.titulo || 'Del material de tu profe')}</div>${b.consigna ? `<p>${md(b.consigna)}</p>` : ''}<img src="${esc(b.url)}" alt="${esc(b.titulo || 'Recorte')}"${b.ancho && b.alto ? ` width="${+b.ancho}" height="${+b.alto}"` : ''}>${b.cita ? `<div class="cita">${esc(b.cita)}</div>` : ''}</div>`;
       case 'separador': return `<div class="sep-${b.estilo}"></div>`;

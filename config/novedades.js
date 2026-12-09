@@ -442,6 +442,27 @@ const NOVEDADES = [
       },
     ],
   },
+  {
+    // Notas de actualidad en los cuadernillos (specs/cuadernillo-fuentes.spec.md, C2).
+    id: 'cuadernillo-notas-actualidad',
+    desde: '2026-12-09',
+    hasta: null,
+    titulo: 'Notas de actualidad en el cuadernillo',
+    para: 'Docentes con Ideas y la opción Cuadernillos',
+    roles: ['teacher', 'jefe', 'jefetaller'],
+    modulo: 'ideas',
+    opcion: 'cuadernillo',
+    pantalla: /^\/courses\/[0-9a-f]{24}\/?$/,
+    pasos: [
+      {
+        donde: '.tab[data-tab="ideas"]',
+        titulo: 'En la actualidad',
+        texto: 'Algunos cuadernillos traen un recuadro **«En la actualidad»** con una nota de un sitio de confianza '
+             + '(título, bajada y primer párrafo, con fuente, fecha y enlace) y una pregunta **«Para pensar»**. '
+             + 'En tu edición podés cambiar la pregunta, moverlo o quitarlo.',
+      },
+    ],
+  },
 ];
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;

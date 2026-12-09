@@ -109,6 +109,7 @@ async function resumenEscuela(school, planIds) {
     M.BancoEjercicio.aggregate([{ $match: { 'fuente.id': { $in: todas } } }, { $group: { _id: '$fuente.id', n: { $sum: 1 } } }]),
   ]);
   const ci = new Map(nImg.map(x => [String(x._id), x])), ce = new Map(nEj.map(x => [String(x._id), x.n]));
+  const notas = await require('../../models/NotaWeb').find({ planMateria: { $in: ids }, estado: 'ok' }).select('titulo sitioNombre sitio fecha url planMateria').sort({ fecha: -1 }).lean();
   // Adjuntos todavía no traídos, por materia (una sola consulta de actividades).
   const cursosDe = new Map(ids.map(id => [id, cursos.filter(c => cursoEsDeMateria(c.name, id))]));
   const todosCursos = [...new Set([...cursosDe.values()].flat().map(c => String(c._id)))];
@@ -135,6 +136,7 @@ async function resumenEscuela(school, planIds) {
       sugeridos: libros.filter(f => !(f.materias || []).includes(id) && ((f.ficha && f.ficha.materias) || []).includes(id)).map(lib),
       material: traidos.filter(f => f.origen.planMateria === id).map(f => ({ ...lib(f), titulo: f.nombre, docente: f.origen.autor, evaluacion: (f.origen.evaluacion && f.origen.evaluacion.estado) || 'pendiente', motivo: (f.origen.evaluacion && f.origen.evaluacion.motivo) || '' })),
       disponibles: disp.slice(0, 40),
+      notas: notas.filter(n => n.planMateria === id).slice(0, 5).map(n => ({ id: String(n._id), titulo: n.titulo, sitio: n.sitioNombre || n.sitio, fecha: n.fecha, url: n.url })),
     };
   }
   return out;

@@ -644,6 +644,7 @@ router.get('/banco', async (req, res) => {
       BancoImagen.aggregate([{ $group: { _id: '$origen', n: { $sum: 1 } } }])]);
     const cuentas = { libro: 0, docente: 0, web: 0 };
     porOrigen.forEach(x => { cuentas[x._id === 'docente' || x._id === 'web' ? x._id : 'libro'] += x.n; });
+    cuentas.notas = await require('../models/NotaWeb').countDocuments({ estado: 'ok' });
     res.json({ imagenes: lista.map(bancoVista), cuentas });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
 });
@@ -701,6 +702,47 @@ router.post('/cuadernillos/:id/estado', async (req, res) => {
     logAudit(req, 'armador.cuadernillo.estado', [], { estado: e });
     res.json({ ok: true });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo' }); }
+});
+
+// ── Notas de actualidad y sitios de confianza (specs/cuadernillo-fuentes.spec.md, C2) ──────────
+const NotaWeb = require('../models/NotaWeb');
+const NotaSitio = require('../models/NotaSitio');
+const NW = require('../services/armador/notasWeb');
+router.get('/notas', async (req, res) => {
+  try {
+    const [notas, sitios] = await Promise.all([NotaWeb.find({ estado: 'ok' }).sort({ createdAt: -1 }).limit(200).lean(), NW.sitios(NotaSitio)]);
+    res.json({ notas: notas.map(n => ({ id: String(n._id), url: n.url, sitio: n.sitioNombre || n.sitio, titulo: n.titulo, bajada: n.bajada, parrafo: n.parrafo, fecha: n.fecha, imagen: n.imagen, planMateria: n.planMateria })),
+      sitios: sitios.map(x => ({ id: String(x._id), dominio: x.dominio, nombre: x.nombre, abierto: x.abierto, rss: x.rss, activo: x.activo })) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo cargar' }); }
+});
+// Quitar una nota: no se vuelve a usar y sale de los cuadernillos que todavía están en revisión.
+router.post('/notas/:id/quitar', async (req, res) => {
+  try {
+    if (!/^[0-9a-f]{24}$/.test(req.params.id)) return res.status(400).json({ error: 'Nota no válida' });
+    const n = await NotaWeb.findByIdAndUpdate(req.params.id, { $set: { estado: 'quitada' } }).lean();
+    if (!n) return res.status(404).json({ error: 'No existe' });
+    const Cuadernillo = require('../models/Cuadernillo');
+    let sacada = 0;
+    for (const c of await Cuadernillo.find({ estado: 'revision', 'piezas.capitulos.bloques.nota': String(n._id) })) {
+      c.piezas.capitulos.forEach(k => { const antes = k.bloques.length; k.bloques = k.bloques.filter(b => !(b.tipo === 'noticia' && b.nota === String(n._id))); sacada += antes - k.bloques.length; });
+      c.markModified('piezas'); await c.save();
+    }
+    logAudit(req, 'armador.notaQuitada', [], { url: n.url, sacada });
+    res.json({ ok: true, sacada });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo quitar' }); }
+});
+router.post('/sitios', async (req, res) => {
+  try {
+    const b = req.body || {};
+    if (b.quitar) { await NotaSitio.deleteOne({ _id: b.quitar }); logAudit(req, 'armador.sitio', [], { quitar: b.quitar }); return res.json({ ok: true }); }
+    let dom = String(b.dominio || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(dom)) return res.status(400).json({ error: 'Escribí el dominio, por ejemplo «losandes.com.ar».' });
+    const rss = String(b.rss || '').trim();
+    if (rss && !/^https?:\/\/[^\s]+$/.test(rss)) return res.status(400).json({ error: 'El canal RSS tiene que ser una dirección web.' });
+    const x = await NotaSitio.findOneAndUpdate({ dominio: dom }, { $set: { nombre: String(b.nombre || dom).trim().slice(0, 60), abierto: !!b.abierto, rss, activo: b.activo !== false } }, { upsert: true, new: true });
+    logAudit(req, 'armador.sitio', [], { dominio: dom, abierto: !!b.abierto });
+    res.json({ ok: true, id: String(x._id) });
+  } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo guardar' }); }
 });
 
 module.exports = router;

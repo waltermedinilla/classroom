@@ -14,7 +14,7 @@ const PLANTILLAS = { revista: 'Revista', simple: 'Simple (blanco y negro)', tecn
 const COLORES = ['azul', 'rojo', 'amarillo', 'naranja', 'verde', 'violeta', 'gris'];
 // 'nota': Nota para el docente (tiempos, orientaciones, materiales). Solo sale en la edición del docente.
 // 'columnas': 2 o 3 tarjetas lado a lado; 'linea': línea de tiempo (horizontal o vertical); 'checklist': lista para tildar.
-const TIPOS_BLOQUE = ['texto', 'subtitulo', 'definicion', 'clave', 'cuidado', 'dato', 'ejemplo', 'formula', 'tabla', 'conceptos', 'diagrama', 'actividad', 'imagen', 'separador', 'nota', 'columnas', 'linea', 'checklist', 'recorte'];
+const TIPOS_BLOQUE = ['texto', 'subtitulo', 'definicion', 'clave', 'cuidado', 'dato', 'ejemplo', 'formula', 'tabla', 'conceptos', 'diagrama', 'actividad', 'imagen', 'separador', 'nota', 'columnas', 'linea', 'checklist', 'recorte', 'noticia'];
 const RECUADROS = ['definicion', 'clave', 'cuidado', 'dato'];
 const TIPOS_EJ = {
   vf: 'Verdadero o falso', completar: 'Completar', multiple: 'Opción múltiple', unir: 'Unir con flechas',
@@ -113,6 +113,18 @@ function normalizarBloque(b, { idViejo, imagenOk } = {}) {
       // Imágenes propias del cuadernillo o del banco de imágenes del Armador IA.
       if (!/^\/archivos\/([0-9a-f]{24}\/cuadernillos\/[0-9a-f]{24}|banco)\/[\w.-]+\.(webp|png|jpe?g)$/.test(url) || (imagenOk && !imagenOk(url))) return null;
       return { ...base, url, epigrafe: t(b.epigrafe, 240), ancho: Number(b.ancho) || 0, alto: Number(b.alto) || 0 };
+    }
+    case 'noticia': {
+      // Nota de actualidad (specs/cuadernillo-fuentes.spec.md, C2): solo título, bajada y primer párrafo,
+      // siempre con fuente, fecha y enlace (derecho de cita). La foto, solo del banco (sitios abiertos).
+      let url = ''; try { const u = new URL(str(b.url)); if (u.protocol === 'https:' || u.protocol === 'http:') url = u.href; } catch (e) { url = ''; }
+      const titulo = t(b.titulo, 220);
+      if (!url || !titulo) return null;
+      const f = b.fecha ? new Date(b.fecha) : null;
+      const img = str(b.imagen);
+      return { ...base, url, titulo, bajada: t(b.bajada, 400), parrafo: t(b.parrafo, 900), sitio: t(b.sitio, 80) || new URL(url).hostname.replace(/^www\./, ''),
+        fecha: f && !isNaN(f) ? f.toISOString().slice(0, 10) : '', pregunta: t(b.pregunta, 400), nota: /^[0-9a-f]{24}$/.test(str(b.nota)) ? str(b.nota) : '',
+        imagen: /^\/archivos\/banco\/[\w.-]+\.(webp|png|jpe?g)$/.test(img) && (!imagenOk || imagenOk(img)) ? img : '' };
     }
     case 'recorte': {
       // Un ejercicio o figura del material que dio el profe, tal cual (specs/cuadernillo-fuentes.spec.md), con su cita.

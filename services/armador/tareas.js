@@ -62,7 +62,7 @@ async function guardarImagen(ctx, buf, { tipo, titulo, descripcion, tags, fuente
   fs.writeFileSync(path.join(dir, nombre), opt.buffer);
   const meta = opt.width ? { width: opt.width, height: opt.height } : await sharp(opt.buffer).metadata();
   const doc = await ctx.modelos.BancoImagen.create({ url: `/archivos/banco/${nombre}`, ancho: meta.width, alto: meta.height, tipo, titulo: t(titulo, 140), descripcion: t(descripcion, 600),
-    tags: (Array.isArray(tags) ? tags : []).map(x => t(x, 40).toLowerCase()).filter(Boolean).slice(0, 12), fuente: { id: fuente._id, nombre: fuente.nombre, pagina: pagina || 0 },
+    tags: (Array.isArray(tags) ? tags : []).map(x => t(x, 40).toLowerCase()).filter(Boolean).slice(0, 12), fuente: fuente ? { id: fuente._id, nombre: fuente.nombre, pagina: pagina || 0 } : { id: null, nombre: t(descripcion, 120), pagina: 0 },
     trabajo: ctx.trabajo._id, hash, creadoPor: ctx.trabajo.lanzadoPor, ...origenDe(fuente) });
   ctx.trabajo.resultado.imagenes.push(doc._id);
   return doc;
@@ -205,6 +205,8 @@ Además podés usar: subtitulo {texto}; conceptos {items:[{termino, texto}]} (2 
 imagen del banco {tipo:"imagen", banco:"ID"} (solo con los ID que te paso, si vienen al caso);
 recorte del material del profe {tipo:"recorte", banco:"ID"}: muestra TAL CUAL un ejercicio o una figura que dio la o el
 docente de la materia (solo con los ID marcados «DEL MATERIAL DEL PROFE»); ponelo donde encaje, con una consigna tuya si hace falta;
+nota de actualidad {tipo:"noticia", nota:"ID", pregunta:"..."}: un recuadro «En la actualidad» con una nota periodística (solo con
+los ID de NOTA que te paso); la pregunta «Para pensar» la conecta con el tema del capítulo;
 actividad {titulo, ejercicios:[{tipo, items:[...]}]} con 2 a 4 ejercicios variados y SUS RESPUESTAS.
 Cada capítulo: empezá explicando, alterná texto con recuadros (definición, idea clave, cuidado, dato), incluí al menos
 un ejemplo resuelto con números verificables y un dibujo del banco si hay uno que corresponda, y terminá con una actividad.
@@ -216,7 +218,7 @@ async function cuadernillo(ctx) {
   const sector = PLAN.SECTORES[m.sector];
   // Temario del DCP: guardado una vez por materia (se saca acá si falta o si el DCP cambió). Con él, el
   // índice reparte los temas entre capítulos y el control mide contra la misma lista.
-  ctx.agregarPasos(['Temario del DCP', 'Leer los archivos de apoyo', 'Proponer el índice', 'Buscar material para cada capítulo']);
+  ctx.agregarPasos(['Temario del DCP', 'Leer los archivos de apoyo', 'Proponer el índice', 'Buscar material para cada capítulo', ...(P.notas ? ['Buscar notas de actualidad'] : [])]);
   ctx.paso('Temario del DCP');
   const tem = await TM.obtener(ctx, m.id, tr.destino.school);
   const listaTem = TM.temas(tem);
@@ -257,6 +259,15 @@ ${fuentes ? `\nArchivos de apoyo:\n${fuentes}` : ''}`;
   if (pasoMat) { pasoMat.texto = `Buscar material para cada capítulo: ${resumenMat}`; tr.markModified('pasos'); }
   tr.resultado.material = material.map((x, i) => ({ capitulo: i + 1, imagenes: x.imagenes, capturas: x.capturas, ejercicios: x.nEjercicios, fragmentos: x.fragmentos, delProfe: x.delProfe }));
 
+  // Notas de actualidad (C2): búsquedas con los temas, solo sitios de confianza, hasta 3 notas.
+  let nNotas = 0;
+  if (P.notas) {
+    ctx.paso('Buscar notas de actualidad');
+    const elegidas = await notasDeActualidad(ctx, m, caps, asign.map(a => a.map(c => porCod.get(c).texto)));
+    for (const e of elegidas) { material[e.capitulo].notas.push(e); nNotas++; }
+    const pn = tr.pasos.find(x => x.texto === 'Buscar notas de actualidad');
+    if (pn) { pn.texto = `Buscar notas de actualidad: ${pl(elegidas.candidatas || 0, 'encontrada', 'encontradas')}, ${nNotas ? pl(nNotas, 'elegida', 'elegidas') : 'ninguna sirvió'}${elegidas.descartes ? ` (descartadas: ${elegidas.descartes})` : ''}`; tr.markModified('pasos'); }
+  }
   const pasosCap = caps.map((c, i) => `Capítulo ${i + 1} · ${t(c.titulo, 60)}`);
   ctx.agregarPasos([...pasosCap, 'Cierre: autoevaluación, glosario y mapa']);
   const capitulos = [];
@@ -265,9 +276,14 @@ ${fuentes ? `\nArchivos de apoyo:\n${fuentes}` : ''}`;
     ctx.paso(pasosCap[i]);
     const temasCap = asign[i].map(c => `${c} ${porCod.get(c).texto}`);
     const r = await ctx.ia([{ role: 'system', content: CONTRATO + ctx.extra }, { role: 'user', content: `${base}\n\nÍndice: ${caps.map((c, k) => `${k + 1}. ${c.titulo}`).join(' / ')}.
-${temasCap.length ? `Temas del DCP que TIENE que cubrir este capítulo (todos, con ejemplos y actividad):\n${temasCap.map(x => '- ' + x).join('\n')}\n` : ''}${material[i].profe ? `MATERIAL QUE DIO EL PROFE DE LA MATERIA para estos temas: usalo PRIMERO (es lo que los chicos ya vieron en clase). Las figuras y ejercicios recortados mostralos con {tipo:"recorte", banco:"ID"}; los ejercicios transcriptos podés usarlos en la actividad:\n${material[i].profe}\n` : ''}${material[i].lista ? `Imágenes y capturas del banco que vienen al caso (ID: título [etiquetas]) — usá las que correspondan con {tipo:"imagen", banco:"ID"}:\n${material[i].lista}\n` : ''}${material[i].texto ? `\nMaterial de la base de conocimiento de la escuela para este capítulo (usalo como fuente, sin copiar textual):\n${material[i].texto}\n` : ''}${material[i].ejercicios ? `\nEjercicios de los libros sobre estos temas (podés usarlos en la actividad, tal cual o adaptados, con el mismo formato):\n${material[i].ejercicios}\n` : ''}
+${temasCap.length ? `Temas del DCP que TIENE que cubrir este capítulo (todos, con ejemplos y actividad):\n${temasCap.map(x => '- ' + x).join('\n')}\n` : ''}${material[i].profe ? `MATERIAL QUE DIO EL PROFE DE LA MATERIA para estos temas: usalo PRIMERO (es lo que los chicos ya vieron en clase). Las figuras y ejercicios recortados mostralos con {tipo:"recorte", banco:"ID"}; los ejercicios transcriptos podés usarlos en la actividad:\n${material[i].profe}\n` : ''}${material[i].notas.length ? `NOTA DE ACTUALIDAD para este capítulo: ponela donde encaje con {tipo:"noticia", nota:"ID", pregunta:"…"} (la pregunta propuesta podés mejorarla):\n${material[i].notas.map(n => `NOTA ${n.id}: «${n.titulo}» (${n.sitio}, ${n.fecha}) — ${n.bajada}. Pregunta propuesta: ${n.pregunta}`).join('\n')}\n` : ''}${material[i].lista ? `Imágenes y capturas del banco que vienen al caso (ID: título [etiquetas]) — usá las que correspondan con {tipo:"imagen", banco:"ID"}:\n${material[i].lista}\n` : ''}${material[i].texto ? `\nMaterial de la base de conocimiento de la escuela para este capítulo (usalo como fuente, sin copiar textual):\n${material[i].texto}\n` : ''}${material[i].ejercicios ? `\nEjercicios de los libros sobre estos temas (podés usarlos en la actividad, tal cual o adaptados, con el mismo formato):\n${material[i].ejercicios}\n` : ''}
 Escribí el capítulo ${i + 1}: «${caps[i].titulo}» (temas: ${(caps[i].temas || []).join(', ')}), unas ${Math.round(paginas / caps.length)} páginas. Devolvé {"bloques":[...]}.` }]);
     const bloques = (Array.isArray(r.bloques) ? r.bloques : []).map(b => (b && b.tipo === 'imagen' && b.banco ? { ...b, banco: String(b.banco) } : b));
+    // Si la IA no puso la nota elegida para este capítulo, va igual antes de la actividad.
+    for (const n of material[i].notas) if (!bloques.some(b => b && b.tipo === 'noticia' && String(b.nota) === n.id)) {
+      const k = bloques.findIndex(b => b && b.tipo === 'actividad');
+      bloques.splice(k < 0 ? bloques.length : k, 0, { tipo: 'noticia', nota: n.id, pregunta: n.pregunta });
+    }
     capitulos.push({ titulo: caps[i].titulo, intro: caps[i].intro || '', bloques: await conImagenesDelBanco(ctx, bloques) });
     ctx.avance(Math.round((i + 1) / (caps.length + 1) * 90));
   }
@@ -281,13 +297,67 @@ Escribí el capítulo ${i + 1}: «${caps[i].titulo}» (temas: ${(caps[i].temas |
     temario: tem ? { hash: tem.hash, firma: TM.firma(tem), mapa: asign } : null });
   await V.registrar(c, { user: tr.lanzadoPor, origen: 'armador', resumen: `Armado por el Armador IA (${piezas.capitulos.length} capítulos)` });
   tr.resultado.cuadernillo = c._id;
-  tr.resultado.texto = `Borrador «${piezas.titulo}»: ${piezas.capitulos.length} capítulos${tem ? `, con los ${listaTem.length} temas del DCP repartidos${sueltos.length ? ` (${sueltos.length === 1 ? '1 lo ubicó' : sueltos.length + ' los ubicó'} el sistema)` : ''}` : ''}; usó ${resumenMat}. Revisalo y pasalo a la biblioteca.`;
+  tr.resultado.texto = `Borrador «${piezas.titulo}»: ${piezas.capitulos.length} capítulos${nNotas ? `, ${pl(nNotas, 'nota de actualidad', 'notas de actualidad')}` : ''}${tem ? `, con los ${listaTem.length} temas del DCP repartidos${sueltos.length ? ` (${sueltos.length === 1 ? '1 lo ubicó' : sueltos.length + ' los ubicó'} el sistema)` : ''}` : ''}; usó ${resumenMat}. Revisalo y pasalo a la biblioteca.`;
+}
+
+// ── Notas de actualidad (specs/cuadernillo-fuentes.spec.md, C2) ──────────────────────────────
+// 1) la IA propone búsquedas con los temas; 2) se buscan por RSS solo en sitios de confianza; 3) se lee
+// cada candidata (robots.txt, sin muro de pago, ≤ 12 meses, solo título/bajada/primer párrafo); 4) la IA
+// elige hasta 3 y propone la pregunta «Para pensar». Devuelve [{ id, capitulo, titulo, … , pregunta }].
+async function notasDeActualidad(ctx, m, caps, temasPorCap) {
+  const NW = require('./notasWeb');
+  const NotaWeb = ctx.modelos.NotaWeb || require('../../models/NotaWeb');
+  const sitios = (await NW.sitios(ctx.modelos.NotaSitio || require('../../models/NotaSitio'))).filter(s => s.activo !== false);
+  if (!sitios.length) return [];
+  const fetcher = ctx.fetch || fetch;
+  const indice = caps.map((c, i) => `${i + 1}. ${c.titulo}: ${[...(c.temas || []), ...(temasPorCap[i] || [])].slice(0, 6).join(', ')}`).join('\n');
+  const b = await ctx.iaSuave([{ role: 'user', content: `Cuadernillo de ${m.nombre} (${m.anio}.° año, escuela técnica de Mendoza). Índice:\n${indice}\n\nProponé hasta 4 búsquedas cortas (2 a 4 palabras, en castellano) para encontrar noticias ACTUALES de Argentina que conecten esos temas con la realidad (obras, ciencia, tecnología, datos, Mendoza). Cada una dice a qué capítulo sirve. Respondé SOLO JSON: {"busquedas":[{"capitulo":1,"q":"..."}]}` }], { maxTokens: 600 });
+  const busq = (Array.isArray(b && b.busquedas) ? b.busquedas : []).map(x => ({ cap: Math.min(caps.length, Math.max(1, Number(x.capitulo) || 1)) - 1, q: t(x.q, 80) })).filter(x => x.q).slice(0, 4);
+  const cand = [], vistos = new Set();
+  for (const x of busq) {
+    ctx.check();
+    for (const c of await NW.buscar(x.q, sitios, { fetcher, max: 5 }).catch(() => [])) if (!vistos.has(c.url)) { vistos.add(c.url); cand.push({ ...c, cap: x.cap }); }
+  }
+  const leidas = [], motivos = {};
+  for (const c of cand.slice(0, 10)) {
+    ctx.check();
+    const ya = await NotaWeb.findOne({ url: c.url }).lean();
+    if (ya) { if (ya.estado === 'ok') leidas.push({ ...ya, cap: c.cap }); else motivos.quitada = (motivos.quitada || 0) + 1; continue; }
+    const r = await NW.leer(c, sitios, { fetcher }).catch(() => ({ motivo: 'no se pudo abrir' }));
+    if (r.nota) leidas.push({ ...r.nota, cap: c.cap }); else motivos[r.motivo] = (motivos[r.motivo] || 0) + 1;
+  }
+  const descartes = Object.entries(motivos).map(([k, v]) => `${v} ${k}`).join(', ');
+  if (!leidas.length) return Object.assign([], { descartes, candidatas: cand.length });
+  const e = await ctx.iaSuave([{ role: 'user', content: `Cuadernillo de ${m.nombre}. Índice:\n${indice}\n\nNotas encontradas:\n${leidas.map((n, k) => `${k + 1}. «${n.titulo}» (${n.sitioNombre || n.sitio}, ${new Date(n.fecha).toISOString().slice(0, 10)}): ${n.bajada} ${t(n.parrafo, 300)}`).join('\n')}\n\nElegí hasta 3 que sirvan DE VERDAD para enseñar algún capítulo (no fuerces: si ninguna sirve, devolvé una lista vacía), y para cada una escribí una pregunta «Para pensar» que la conecte con el tema. Respondé SOLO JSON: {"notas":[{"n":1,"capitulo":1,"pregunta":"..."}]}` }], { maxTokens: 800 });
+  const out = Object.assign([], { descartes, candidatas: cand.length }), usadas = new Set();
+  for (const x of (Array.isArray(e && e.notas) ? e.notas : []).slice(0, 3)) {
+    const n = leidas[(Number(x.n) || 0) - 1];
+    if (!n || usadas.has(n.url)) continue;
+    usadas.add(n.url);
+    let doc = n._id ? n : null;
+    if (!doc) {
+      let imagen = '';
+      if (n.imagen) {   // solo sitios abiertos (NW.leer ya lo filtró)
+        const buf = await NW.traerFoto(n.imagen, { fetcher });
+        let g = buf ? await guardarImagen(ctx, buf, { tipo: 'subida', titulo: t(n.titulo, 120), descripcion: `Foto de ${n.sitioNombre} (${n.url})`, tags: ['actualidad', n.sitio], fuente: null }).catch(() => null) : null;
+        if (g) await ctx.modelos.BancoImagen.updateOne({ _id: g._id }, { $set: { origen: 'web', planMateria: m.id, autor: n.sitioNombre } });
+        // La misma foto ya estaba en el banco (otra nota del mismo sitio): se reutiliza.
+        else if (buf) g = await ctx.modelos.BancoImagen.findOne({ hash: crypto.createHash('sha1').update(buf).digest('hex') }).select('url').lean();
+        if (g) imagen = g.url;
+      }
+      doc = await NotaWeb.findOneAndUpdate({ url: n.url }, { $setOnInsert: { ...n, cap: undefined, imagen, temas: (caps[n.cap].temas || []).slice(0, 6).map(x => t(x, 60)), planMateria: m.id, trabajo: ctx.trabajo._id, creadoPor: ctx.trabajo.lanzadoPor } }, { upsert: true, new: true }).lean();
+      if (doc.estado !== 'ok') continue;
+    }
+    const cap = Number(x.capitulo) >= 1 && Number(x.capitulo) <= caps.length ? Number(x.capitulo) - 1 : n.cap;
+    out.push({ id: String(doc._id), capitulo: cap, titulo: doc.titulo, bajada: t(doc.bajada, 240), sitio: doc.sitioNombre || doc.sitio, fecha: doc.fecha ? new Date(doc.fecha).toISOString().slice(0, 10) : '', pregunta: t(x.pregunta, 400) });
+  }
+  return out;
 }
 
 // Material para un capítulo: imágenes y capturas del banco que coinciden con sus temas (sin repetir las
 // de capítulos anteriores) y fragmentos de la base de conocimiento de la escuela (specs/base-conocimiento).
 async function materialCapitulo(ctx, school, consulta, usadas, planMateria = '') {
-  const out = { lista: '', texto: '', ejercicios: '', profe: '', imagenes: 0, capturas: 0, fragmentos: 0, nEjercicios: 0, delProfe: 0 };
+  const out = { lista: '', texto: '', ejercicios: '', profe: '', notas: [], imagenes: 0, capturas: 0, fragmentos: 0, nEjercicios: 0, delProfe: 0 };
   // Primero, el material del profe de ESTA materia (specs/cuadernillo-fuentes.spec.md): recortes y ejercicios.
   if (planMateria) {
     const filtro = { origen: 'docente', planMateria };
@@ -334,7 +404,17 @@ async function conImagenesDelBanco(ctx, bloques) {
   const ids = bloques.filter(b => b && (b.tipo === 'imagen' || b.tipo === 'recorte') && /^[0-9a-f]{24}$/.test(String(b.banco || ''))).map(b => b.banco);
   const docs = ids.length ? await ctx.modelos.BancoImagen.find({ _id: { $in: ids } }).select('url ancho alto titulo origen autor fuente').lean() : [];
   const por = new Map(docs.map(d => [String(d._id), d]));
+  const idsN = bloques.filter(b => b && b.tipo === 'noticia' && /^[0-9a-f]{24}$/.test(String(b.nota || ''))).map(b => String(b.nota));
+  const notas = idsN.length && ctx.modelos.NotaWeb ? await ctx.modelos.NotaWeb.find({ _id: { $in: idsN }, estado: 'ok' }).lean() : [];
+  const porN = new Map(notas.map(n => [String(n._id), n]));
   return bloques.map(b => {
+    if (b && b.tipo === 'noticia') {
+      // Lo citado sale SIEMPRE de la nota guardada (nunca de lo que escriba la IA).
+      const n = porN.get(String(b.nota || ''));
+      if (!n) return null;
+      return { tipo: 'noticia', nota: String(n._id), url: n.url, sitio: n.sitioNombre || n.sitio, titulo: n.titulo, bajada: n.bajada, parrafo: n.parrafo,
+        fecha: n.fecha ? n.fecha.toISOString().slice(0, 10) : '', imagen: n.imagen, pregunta: t(b.pregunta, 400) };
+    }
     if (b && b.tipo === 'recorte') {
       const d = por.get(String(b.banco || ''));
       if (!d) return null;

@@ -112,3 +112,12 @@ textarea.ar-in { min-height:110px; resize:vertical; } .ar-ayuda { font-size:12px
 .ar-form .ar-grupo label.chk { margin:2px 0; }
 .ar-fsel-card { flex-direction:row; gap:10px; font-size:13.5px; color:var(--text); }
 .ar-fsel-card.ya { opacity:.6; cursor:default; }
+
+/* Notas de actualidad en el banco (specs/cuadernillo-fuentes.spec.md, C2) */
+.ar-notas { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:12px; }
+.ar-nota { display:flex; gap:12px; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px; }
+.ar-nota img { width:96px; height:96px; object-fit:cover; border-radius:8px; flex:0 0 96px; }
+.ar-nota b { display:block; font-size:14px; line-height:1.3; margin:2px 0 4px; }
+.ar-nota p { margin:0 0 8px; font-size:12.5px; color:var(--text-secondary,#5f6368); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.ar-nota-fuente { color:#b91c1c; font-weight:700; text-transform:uppercase; font-size:11px; letter-spacing:.3px; }
+@media (max-width:600px) { .ar-notas { grid-template-columns:1fr; } .ar-nota img { width:72px; height:72px; flex-basis:72px; } }

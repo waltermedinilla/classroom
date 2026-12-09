@@ -4,7 +4,12 @@
 > **Fase C1 programada** (v1.0.182): libros por materia, material del profe como libro (traer → evaluar →
 > recortar, con espera en la cola), bloque `recorte` con cita, Redactor que usa primero el material del profe,
 > filtro por origen en el banco y hoja A4 ajustada al ancho del celular. D1–D4: se tomaron las propuestas.
-> C2 (notas web con Chromium en el VPS) espera el OK de Walter para instalar.
+> **Fase C2 programada** (v1.0.184): notas de actualidad (sitios de confianza, búsqueda por RSS, robots.txt,
+> sin muros de pago, ≤ 12 meses, solo título/bajada/primer párrafo con fuente, fecha y enlace), bloque `noticia`
+> («nota» ya era la nota para el docente), quitar notas desde el banco. **Cambio respecto del borrador:** no hace
+> falta Chromium en el VPS: el recorte se dibuja en el cuadernillo con los datos citados (más nítido al imprimir y
+> sin instalar nada). El QR al imprimir quedó afuera (no hay librería de QR en el proyecto); se imprime el enlace.
+> **C3** queda sin hacer por decisión D4 («no por ahora»): con C1 y C2 la spec está completa.
 > Flujo SDD: arquitecto → **spec aprobada** → tester → implementador → revisor.
 > Amplía `cuadernillo-ia.spec.md` y `armador-ia.spec.md` (Redactor, banco de imágenes, banco de
 > ejercicios, "Traer los PDF de los docentes"). Base: `origin/main` v1.0.181.

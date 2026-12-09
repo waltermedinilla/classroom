@@ -27,10 +27,10 @@
   function estado(m) { $('ceEstado').textContent = m; }
 
   var D = null, sel = null, ocupado = false;
-  var TIPO_NOMBRE = { texto: 'Texto', subtitulo: 'Subtítulo', definicion: 'Definición', clave: 'Idea clave', cuidado: '¡Cuidado!', dato: 'Dato curioso', ejemplo: 'Ejemplo resuelto', formula: 'Fórmula', tabla: 'Tabla', conceptos: 'Conceptos', diagrama: 'Dibujo', imagen: 'Imagen', separador: 'Separador', actividad: 'Actividad', capitulo: 'Capítulo', nota: 'Nota para el docente', columnas: 'Columnas', linea: 'Línea de tiempo', checklist: 'Lista para tildar', recorte: 'Recorte del material del profe' };
+  var TIPO_NOMBRE = { texto: 'Texto', subtitulo: 'Subtítulo', definicion: 'Definición', clave: 'Idea clave', cuidado: '¡Cuidado!', dato: 'Dato curioso', ejemplo: 'Ejemplo resuelto', formula: 'Fórmula', tabla: 'Tabla', conceptos: 'Conceptos', diagrama: 'Dibujo', imagen: 'Imagen', separador: 'Separador', actividad: 'Actividad', capitulo: 'Capítulo', nota: 'Nota para el docente', columnas: 'Columnas', linea: 'Línea de tiempo', checklist: 'Lista para tildar', recorte: 'Recorte del material del profe', noticia: 'Nota de actualidad' };
   // Íconos por tipo (el nombre termina en _ICONOS para que tools/iconos.js los encuentre).
   var TIPO_ICONOS = {
-    texto: 'notes', subtitulo: 'title', definicion: 'push_pin', clave: 'key', cuidado: 'warning', dato: 'lightbulb', ejemplo: 'task_alt', formula: 'function', tabla: 'table', conceptos: 'grid_view', diagrama: 'category', imagen: 'image', separador: 'horizontal_rule', nota: 'sticky_note_2', columnas: 'view_column', linea: 'timeline', checklist: 'checklist', recorte: 'content_cut', actividad: 'edit_square', capitulo: 'bookmark', vf: 'rule', completar: 'edit_note', multiple: 'checklist', unir: 'swap_horiz', caso: 'search', esquema: 'schema', ordenar: 'format_list_numbered', codigo: 'terminal', desarrollo: 'notes'
+    texto: 'notes', subtitulo: 'title', definicion: 'push_pin', clave: 'key', cuidado: 'warning', dato: 'lightbulb', ejemplo: 'task_alt', formula: 'function', tabla: 'table', conceptos: 'grid_view', diagrama: 'category', imagen: 'image', separador: 'horizontal_rule', nota: 'sticky_note_2', columnas: 'view_column', linea: 'timeline', checklist: 'checklist', recorte: 'content_cut', noticia: 'newspaper', actividad: 'edit_square', capitulo: 'bookmark', vf: 'rule', completar: 'edit_note', multiple: 'checklist', unir: 'swap_horiz', caso: 'search', esquema: 'schema', ordenar: 'format_list_numbered', codigo: 'terminal', desarrollo: 'notes'
 };
   var ICONO_TIPO = TIPO_ICONOS;
 
@@ -274,6 +274,14 @@
         form.appendChild(lbl('Título')); form.appendChild(rt); form.appendChild(lbl('Consigna (opcional)')); form.appendChild(rc);
         form.appendChild(botonGuardar(function () { guardar({ titulo: rt.value, consigna: rc.value }); }));
         p.appendChild(nota('Se muestra tal cual lo dio el profe. Cita: ' + (b.cita || 'sin datos'), 'content_cut'));
+        break;
+      }
+      case 'noticia': {
+        // Lo citado de la nota no se edita (es textual); sí la pregunta para pensar.
+        var np = campo('pregunta', b.pregunta, { area: true, rows: 3, max: 400 });
+        form.appendChild(lbl('Para pensar')); form.appendChild(np);
+        form.appendChild(botonGuardar(function () { guardar({ pregunta: np.value }); }));
+        p.appendChild(nota('Cita textual de ' + (b.sitio || 'la nota') + (b.fecha ? ' (' + b.fecha.split('-').reverse().join('/') + ')' : '') + ': el título, la bajada y el párrafo no se cambian.', 'newspaper'));
         break;
       }
       case 'separador':

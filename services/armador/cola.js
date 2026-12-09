@@ -11,6 +11,7 @@ const modelos = () => ({
   BancoImagen: require('../../models/BancoImagen'), Cuadernillo: require('../../models/Cuadernillo'),
   CuadernilloVersion: require('../../models/CuadernilloVersion'), DocumentoTexto: require('../../models/DocumentoTexto'),
   DcpTemario: require('../../models/DcpTemario'), BancoEjercicio: require('../../models/BancoEjercicio'),
+  NotaWeb: require('../../models/NotaWeb'), NotaSitio: require('../../models/NotaSitio'),
 });
 
 class Tope extends Error {}

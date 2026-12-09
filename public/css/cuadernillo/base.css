@@ -160,3 +160,18 @@ body.con-clave .pz.oculto::before { content: 'Solo para el docente'; position: a
 .recorte p { margin: 0 0 8px; font-size: 10pt; line-height: 1.5; }
 .recorte img { width: 100%; height: auto; display: block; border-radius: 3px; box-shadow: 0 1px 4px rgba(0,0,0,.12); transform: rotate(-.4deg); }
 .recorte .cita { margin-top: 7px; font-size: 8pt; color: #78716c; font-style: italic; text-align: right; }
+
+/* Nota de actualidad (specs/cuadernillo-fuentes.spec.md, C2): recorte de diario con cita visible. */
+.nota-web { margin: 12px 0 14px; border-radius: 8px; background: #fef9ec; border: 1px solid #f3dfa8; padding: 10px 12px 12px; }
+.nota-web .nw-cab { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 9.5pt; color: #92400e; text-transform: uppercase; letter-spacing: .3px; margin-bottom: 8px; }
+.nota-web .nw-ic { font-size: 12pt; }
+.nota-web .nw-recorte { background: #fff; padding: 10px 12px; box-shadow: 0 1px 4px rgba(0,0,0,.14); transform: rotate(-.35deg); border-left: 3px solid #1f2937; font-family: Georgia, 'Times New Roman', serif; }
+.nota-web .nw-fuente { font: 700 8pt/1.2 system-ui, sans-serif; color: #b91c1c; text-transform: uppercase; letter-spacing: .4px; }
+.nota-web h4 { margin: 4px 0 6px; font-size: 13pt; line-height: 1.25; color: #111; }
+.nota-web .nw-bajada { font-weight: 700; color: #374151; }
+.nota-web p { margin: 0 0 6px; font-size: 9.8pt; line-height: 1.45; }
+.nota-web img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 3px; margin: 2px 0 6px; }
+.nota-web .nw-cita { font: italic 7.8pt/1.35 system-ui, sans-serif; color: #6b7280; margin-top: 4px; word-break: break-all; }
+.nota-web .nw-cita a { color: inherit; }
+.nota-web .nw-pensar { margin-top: 10px; font-size: 10pt; line-height: 1.45; color: #78350f; }
+@media print { .nota-web .nw-recorte { transform: none; } }
