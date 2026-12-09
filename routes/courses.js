@@ -713,8 +713,12 @@ router.get('/:id', requireAuth, async (req, res) => {
     // Rotación de talleres (specs/jefe-de-taller.spec.md, RN-F4-4): solo materias de taller.
     const rotacionTaller = course.esTaller ? await franjaDeRotacion(course, res.locals.user) : null;
 
+    // Inglés con IA (specs/ingles-ia-voz.spec.md): 'docente' | 'alumno' | null.
+    const inglesVista = require('../services/ingles').vista(res.locals.school, course, res.locals.user);
+    const inglesDeLaMateria = require('../services/ingles').esIngles(course);
+
     res.render('course', {
-      course, featuredTeacher, joinByCode: JOIN_BY_CODE_ACTIVO, rotacionTaller,
+      course, featuredTeacher, inglesVista, inglesDeLaMateria, joinByCode: JOIN_BY_CODE_ACTIVO, rotacionTaller,
       manageTeachers, schoolTeachers, personas,
       // Constantes de la solapa "En vivo" (services/liveRoom.js). Son valores fijos, no
       // consultas: la sala se llena sola con su primer poll — ver el comentario en course.ejs.

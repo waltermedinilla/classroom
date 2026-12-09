@@ -329,6 +329,33 @@ const NOVEDADES = [
     ],
   },
   {
+    // Inglés con IA, V1 (specs/ingles-ia-voz.spec.md, Ampliación V). Solo se ve en una materia de
+    // Inglés: en las demás la solapa no existe y el paso no tiene qué iluminar (D2-3).
+    id: 'ingles-camino',
+    desde: '2026-12-09',
+    hasta: null,
+    titulo: 'Inglés: el camino de lecciones',
+    para: 'Docentes de Inglés habilitadas',
+    roles: ['teacher', 'jefe', 'jefetaller', 'directivo', 'admin'],
+    modulo: 'ingles',
+    pantalla: /^\/courses\/[0-9a-f]{24}\/?$/,
+    pasos: [
+      {
+        donde: '.tab[data-tab="ingles"]',
+        titulo: 'Inglés, estilo Duolingo',
+        texto: 'En la solapa **Inglés** armás **unidades**: una lista de palabras con su imagen y una frase de ejemplo. '
+             + 'Con eso se arman solas las lecciones del camino de tus alumnos: tocar la imagen, escuchar y elegir, ordenar '
+             + 'la frase, completar y unir pares, con XP, racha, vidas y ranking.',
+      },
+      {
+        donde: '.tab[data-tab="ingles"]',
+        titulo: 'Imágenes y frases con ayuda',
+        texto: 'En cada palabra podés tocar la imagen para **Dibujar con IA** o **subir una tuya**, y **Sugerir frases** completa '
+             + 'las que faltan. A la IA solo le llegan las palabras. En **Progreso del curso** ves quién practicó y qué palabras les cuestan.',
+      },
+    ],
+  },
+  {
     // Base de conocimiento (specs/base-conocimiento.spec.md): la primera vez que se abre la página.
     id: 'base-conocimiento',
     desde: '2026-12-05',

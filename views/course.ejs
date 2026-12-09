@@ -122,6 +122,13 @@
         Ideas
       </button>
       <% } %>
+      <%# Inglés con IA (specs/ingles-ia-voz.spec.md): docente habilitada y sus alumnos. %>
+      <% if (locals.inglesVista) { %>
+      <button class="tab" data-tab="ingles">
+        <span class="material-symbols-outlined">translate</span>
+        Inglés
+      </button>
+      <% } %>
       <% if (locals.libroEnabled && course.dicta(user)) { %>
       <button class="tab" data-tab="libro">
         <span class="material-symbols-outlined">menu_book</span>
@@ -242,6 +249,18 @@
           <% } %>
         </div>
         <% }) %>
+        <% if (canManageTeachers && locals.inglesEnabled) { %>
+        <%# W3 de specs/ingles-ia-voz.spec.md: el administrador corrige si la materia es de Inglés. %>
+        <div class="person-item" style="gap:8px">
+          <span class="material-symbols-outlined" style="color:var(--text-secondary)">translate</span>
+          <label for="inglesMateria" style="font-size:14px">¿Es una materia de Inglés?</label>
+          <select id="inglesMateria" style="margin-left:auto" onchange="fetch('/ingles/<%= course._id %>/es-ingles',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({valor:this.value})}).then(function(r){return r.json()}).then(function(d){if(d.error)alert(d.error);else location.reload()})">
+            <option value="auto" <%= course.ingles == null ? 'selected' : '' %>>Automático (<%= inglesDeLaMateria && course.ingles == null ? 'sí' : (course.ingles == null ? 'no' : '') %>)</option>
+            <option value="si" <%= course.ingles === true ? 'selected' : '' %>>Sí</option>
+            <option value="no" <%= course.ingles === false ? 'selected' : '' %>>No</option>
+          </select>
+        </div>
+        <% } %>
       </div>
       <div class="people-card">
         <div class="people-card-header">
@@ -364,6 +383,22 @@
           var t = document.querySelector('.tab[data-tab="ideas"]');
           if (t) t.addEventListener('click', function () { if (window.IdeasIA) window.IdeasIA.iniciar(document.querySelector('#ideasTab .ideas-ia')); });
           if (location.hash === '#ideas' && t) t.click();
+        });
+      </script>
+    </div>
+    <% } %>
+
+    <% if (locals.inglesVista) { %>
+    <!-- Tab: Inglés con IA (se carga al abrir la solapa) -->
+    <div class="tab-content hidden" id="inglesTab">
+      <div class="ingles" data-course="<%= course._id %>" data-rol="<%= inglesVista %>"><p style="color:var(--text-secondary)">Cargando…</p></div>
+      <link rel="stylesheet" href="/css/ingles.css?v=<%= appVersion %>">
+      <script src="/js/ingles.js?v=<%= appVersion %>" defer></script>
+      <script>
+        document.addEventListener('DOMContentLoaded', function () {
+          var t = document.querySelector('.tab[data-tab="ingles"]');
+          if (t) t.addEventListener('click', function () { if (window.Ingles) window.Ingles.iniciar(document.querySelector('#inglesTab .ingles')); });
+          if (location.hash === '#ingles' && t) t.click();
         });
       </script>
     </div>

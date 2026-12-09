@@ -198,6 +198,13 @@ const schoolSchema = new Schema({
       sectores:       { type: [String], default: [] },
       cuadernilloPreparando: { type: [String], default: [] },
     },
+
+    // Inglés con IA (specs/ingles-ia-voz.spec.md): dos ejes, como `ideas`. Se le pregunta a la docente.
+    ingles: {
+      enabled:  { type: Boolean, default: false },
+      alcance:  { type: String, enum: ['todos', 'lista'], default: 'lista' },
+      personas: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    },
   },
 }, { timestamps: true });
 

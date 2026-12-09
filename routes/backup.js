@@ -83,6 +83,10 @@ const ArmadorTrabajo      = require('../models/ArmadorTrabajo');
 const ArmadorPiloto       = require('../models/ArmadorPiloto');
 const DcpTemario          = require('../models/DcpTemario');
 const BancoEjercicio      = require('../models/BancoEjercicio');
+const InglesUnidad        = require('../models/InglesUnidad');
+const InglesMiniatura     = require('../models/InglesMiniatura');
+const InglesProgreso      = require('../models/InglesProgreso');
+const InglesCurso         = require('../models/InglesCurso');
 const BancoImagen         = require('../models/BancoImagen');
 const BaseFragmento       = require('../models/BaseFragmento');
 const BaseAjustes         = require('../models/BaseAjustes');
@@ -321,6 +325,10 @@ const COLLECTIONS = [
   { name: 'dcptemarios',        model: DcpTemario,        optional: true },   // temarios del DCP (pueden estar corregidos a mano)
   { name: 'bancoimagens',       model: BancoImagen,       optional: true },
   { name: 'bancoejercicios',    model: BancoEjercicio,    optional: true },   // ejercicios sacados de los libros
+  { name: 'inglesunidads',      model: InglesUnidad,      optional: true },   // Inglés: unidades de las docentes
+  { name: 'inglesminiaturas',   model: InglesMiniatura,   optional: true },   // Inglés: banco de miniaturas
+  { name: 'inglesprogresos',    model: InglesProgreso,    optional: true },   // Inglés: XP, racha, insignias
+  { name: 'inglescursos',       model: InglesCurso,       optional: true },   // Inglés: ajustes por materia
   // Base de conocimiento (specs/base-conocimiento.spec.md). Los fragmentos se podrían regenerar,
   // pero sus vectores costaron: se respaldan. La caché de respuestas (iacaches) no.
   { name: 'basefragmentos',     model: BaseFragmento,     optional: true },
@@ -338,6 +346,10 @@ const COLLECTIONS = [
 // sin esta lista, la única forma de pasar el test sería agregar todo, y el olvido
 // volvería a colarse disfrazado de decisión.
 const EXCLUIDAS_DEL_BACKUP = {
+  // Inglés: lecciones a medio hacer (specs/ingles-ia-voz.spec.md). Vencen solas a los 7 días y lo
+  // que importa (XP, racha, insignias) ya está en inglesprogresos.
+  inglesintentos: 'lecciones de Inglés en curso; vencen solas a los 7 días',
+
   // Caché de respuestas de la IA (specs/base-conocimiento.spec.md): vence sola y se vuelve a
   // generar con la primera pregunta. Restaurarla no aporta nada.
   iacaches: 'caché de respuestas de la IA: vence sola y se regenera',

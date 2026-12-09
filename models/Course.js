@@ -96,6 +96,10 @@ const courseSchema = new mongoose.Schema({
   // Taller desde /taller/materias; nada la pone sola (la sugerencia por nombre hay que
   // confirmarla). Es el alcance del Jefe de Taller y lo que define a un MEP.
   esTaller: { type: Boolean, default: false },
+
+  // ¿Es una materia de Inglés? (specs/ingles-ia-voz.spec.md, W3). null = automático por el nombre
+  // (services/ingles/index.js → esIngles); true / false = lo corrigió un administrador.
+  ingles: { type: Boolean, default: null },
 }, { timestamps: true });
 
 // Único punto de verdad para "¿es docente de esta materia?" — owner O cualquiera de

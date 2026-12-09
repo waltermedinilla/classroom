@@ -39,6 +39,16 @@ const PRESETS = {
     label:   'portada',
   },
 
+  // Miniatura de una palabra de Inglés (specs/ingles-ia-voz.spec.md, W10). Se ve a ~140 px en las
+  // tarjetas de "Tocá la imagen"; 400 cubre retina con margen.
+  miniatura: {
+    width:   400,
+    height:  400,
+    fit:     'inside',
+    quality: 78,
+    label:   'miniatura de Inglés',
+  },
+
   // Imagen adjunta a una novedad (Announcement.image). Se ve dentro del stream del curso,
   // nunca a pantalla completa, pero puede ser una foto que el docente quiere que se lea.
   novedad: {

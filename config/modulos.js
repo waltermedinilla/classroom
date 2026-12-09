@@ -158,6 +158,20 @@ const MODULOS = [
                    + 'la IA responde citando archivo y página (specs/base-conocimiento.spec.md).' },
     ],
   },
+  {
+    // Inglés con IA (specs/ingles-ia-voz.spec.md). V1: el camino visual estilo Duolingo, sin voz.
+    // La IA de voz (y su interruptor) se suman cuando exista su código.
+    id:          'ingles',
+    label:       'Inglés con IA',
+    icon:        'translate',
+    localsKey:   'inglesEnabled',
+    descripcion: 'Solapa "Inglés" en las materias de Inglés: la docente arma unidades con palabras e '
+               + 'imágenes, y los alumnos avanzan por un camino de lecciones con XP, racha, vidas y ranking.',
+    secciones:   [],
+    // Se le pregunta a la DOCENTE; los alumnos de su materia lo ven si ella está habilitada.
+    alcance:     'escuela+persona',
+    preguntaPersonas: '¿Qué docentes de Inglés lo usan?',
+  },
 ];
 
 const MODULOS_BY_ID = Object.fromEntries(MODULOS.map(m => [m.id, m]));

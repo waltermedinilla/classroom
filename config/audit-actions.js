@@ -311,6 +311,10 @@ const ACTIONS = {
   'armador.banco.comprimir':    { label: 'recomprimió el banco de imágenes',       icon: 'compress',     color: '#1a73e8', category: 'system' },
   'armador.temario.sacar':      { label: 'mandó a sacar temarios del DCP',          icon: 'checklist',    color: '#1a73e8', category: 'system' },
   'armador.cuadernillo.estado': { label: 'cambió el estado de un cuadernillo de la biblioteca', icon: 'library_add_check', color: '#1a73e8', category: 'system' },
+  // Inglés con IA (specs/ingles-ia-voz.spec.md).
+  'ingles.unidad':              { label: 'cambió una unidad de Inglés',            icon: 'translate',    color: '#1a73e8', category: 'content' },
+  'ingles.ajustes':             { label: 'cambió los ajustes de Inglés de una materia', icon: 'tune',     color: '#1a73e8', category: 'content' },
+  'ingles.materia':             { label: 'marcó si una materia es de Inglés',      icon: 'translate',    color: '#1a73e8', category: 'content' },
   // Base de conocimiento (specs/base-conocimiento.spec.md).
   'base.ajustes':               { label: 'cambió los ajustes de la base de conocimiento', icon: 'tune',     color: '#1a73e8', category: 'system' },
   'base.libro':                 { label: 'sumó un libro a la base de una escuela', icon: 'menu_book',    color: '#1a73e8', category: 'system' },
