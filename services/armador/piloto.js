@@ -132,13 +132,20 @@ async function avanzar(p, item, ahora) {
     } else if (item.estado === 'completando') { item.vueltas += 1; item.estado = 'controlando'; }
   }
 
-  // Lanzar lo que corresponde al estado.
-  if (item.estado === 'fila') {
+  // Lanzar lo que corresponde al estado. «armando» sin trabajo es un armado que falló o que se mandó a
+  // reintentar: se vuelve a lanzar el Redactor (antes quedaba ahí para siempre sin hacer nada).
+  if (item.estado === 'fila' || item.estado === 'armando') {
     // ¿La escuela ya lo tiene (en la biblioteca o en revisión)? No se toca.
     const propio = await Cuadernillo.findOne({ school: p.school, course: null, planMateria: m.id }).select('_id estado').lean();
+    if (propio && item.estado === 'armando' && propio.estado === 'revision') {
+      // El armado anterior llegó a dejar el cuadernillo: se sigue con el control en vez de armarlo de nuevo.
+      item.cuadernillo = propio._id; item.estado = 'controlando';
+      await lanzar(p, item, p.tareaControl, { destino: { school: p.school, cuadernillo: item.cuadernillo }, parametros: {} });
+      return true;
+    }
     if (propio) { item.estado = 'salteada'; item.cuadernillo = propio._id; item.mensaje = propio.estado === 'biblioteca' ? 'Ya tiene en la biblioteca.' : 'Ya hay uno en revisión.'; return true; }
     // ¿Otra escuela ya lo tiene? Se copia (gratis).
-    if (p.reusar) {
+    if (p.reusar && item.estado === 'fila') {
       const otro = await Cuadernillo.findOne({ course: null, planMateria: m.id, school: { $ne: p.school }, estado: { $in: ['biblioteca', 'revision'] } }).sort({ estado: 1, updatedAt: -1 }).lean();
       if (otro) {
         const c = await copiar(otro, p.school);
@@ -155,6 +162,17 @@ async function avanzar(p, item, ahora) {
   if (item.estado === 'controlando') { await lanzar(p, item, p.tareaControl, { destino: { school: p.school, cuadernillo: item.cuadernillo }, parametros: {} }); return true; }
   if (item.estado === 'completando') { await lanzar(p, item, p.tareaRedactor, { destino: { school: p.school, cuadernillo: item.cuadernillo }, parametros: { accion: 'completar' } }); return true; }
   return false;
+}
+
+// Qué está haciendo ahora, para que se vea el avance: «Electrotecnia I · armando: Capítulo 3 · Ley de Ohm (45 %)».
+async function progreso(item) {
+  const nombre = PLAN.MATERIAS[item.planMateria] ? PLAN.MATERIAS[item.planMateria].nombre : item.planMateria;
+  const tr = await M().Trabajo.findById(item.trabajo).select('estado avance pasos espera').lean();
+  const fase = { armando: 'armando', controlando: 'controlando contra el DCP', completando: 'completando lo que falta' }[item.estado] || item.estado;
+  if (!tr) return `${nombre} · ${fase}`;
+  if (tr.estado === 'cola') return `${nombre} · ${fase}: esperando lugar en la cola${tr.espera && tr.espera.length ? ' (antes se procesa el material del profe)' : ''}`;
+  const paso = (tr.pasos || []).find(x => x.estado === 'actual');
+  return `${nombre} · ${fase}${paso ? `: ${paso.texto}` : ''} (${Math.round(tr.avance || 0)} %)`;
 }
 
 let ocupado = false, timer = null;
@@ -177,7 +195,7 @@ async function turno(ahora = new Date()) {
     const enCurso = p.cola.filter(x => ['armando', 'controlando', 'completando'].includes(x.estado)).sort((a, b) => a.orden - b.orden)[0];
     if (enCurso) {
       if (await avanzar(p, enCurso, ahora)) p.markModified('cola');
-      p.estadoTexto = enCurso.trabajo ? `Trabajando en ${PLAN.MATERIAS[enCurso.planMateria] ? PLAN.MATERIAS[enCurso.planMateria].nombre : ''}` : p.estadoTexto;
+      p.estadoTexto = enCurso.trabajo ? await progreso(enCurso) : p.estadoTexto;
       await p.save();
       return;
     }
