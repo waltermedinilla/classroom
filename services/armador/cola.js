@@ -104,6 +104,9 @@ async function correr(trabajo, { fetchImpl } = {}) {
     await guardado;
     trabajo.fin = new Date(); trabajo.markModified('resultado');
     await trabajo.save();
+    // Un trabajo que anduvo prueba que la conexión funciona (el «✓ conexiones funcionando» del Centro de IA
+    // antes dependía solo del botón Probar, y daba fallas falsas).
+    if (trabajo.estado === 'listo' && (trabajo.costo || 0) > 0) await M.ArmadorConexion.updateOne({ _id: conexion._id }, { $set: { probadoOk: true, probadoEn: new Date(), probadoMsg: `${tarea.modelo} anduvo en un trabajo` } }).catch(() => {});
     // Los que lo esperaban ya pueden correr (con o sin lo que este dejó).
     await M.ArmadorTrabajo.updateMany({ espera: trabajo._id }, { $pull: { espera: trabajo._id } }).catch(() => {});
     if (await M.ArmadorTrabajo.exists({ estado: 'cola' }).catch(() => false)) setImmediate(() => despertar());

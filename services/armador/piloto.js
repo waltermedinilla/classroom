@@ -191,27 +191,37 @@ async function turno(ahora = new Date()) {
     if (!p.encendido || !p.school) return;
     if (!p.tareaRedactor || !p.tareaControl) { p.estadoTexto = 'Elegí las tareas del piloto (Redactor y Controlador).'; await p.save(); return; }
     await armarFila(p);
-    // Una materia a la vez: la que está en curso, o la siguiente de la fila.
-    const enCurso = p.cola.filter(x => ['armando', 'controlando', 'completando'].includes(x.estado)).sort((a, b) => a.orden - b.orden)[0];
-    if (enCurso) {
-      if (await avanzar(p, enCurso, ahora)) p.markModified('cola');
-      p.estadoTexto = enCurso.trabajo ? await progreso(enCurso) : p.estadoTexto;
-      await p.save();
-      return;
+    // Hasta «aLaVez» materias en paralelo (Walter, 2026-12-10: «dale dos a la vez»): primero se avanzan
+    // las que están en curso y, si queda lugar y no hay tope que lo impida, se empiezan las siguientes.
+    const EN_CURSO = ['armando', 'controlando', 'completando'];
+    const aLaVez = Math.max(1, Math.min(3, p.aLaVez || 1));
+    for (const it of p.cola.filter(x => EN_CURSO.includes(x.estado)).sort((a, b) => a.orden - b.orden)) {
+      if (await avanzar(p, it, ahora)) p.markModified('cola');
     }
+    const enCurso = () => p.cola.filter(x => EN_CURSO.includes(x.estado)).sort((a, b) => a.orden - b.orden);
+    let motivo = '';
     // Para empezar una nueva: pausa, horario, máximo por día y topes de gasto.
-    if (p.pausadoHasta && p.pausadoHasta > ahora) { await p.save(); return; }
-    if (!enHorario(p, ahora)) { p.estadoTexto = 'Esperando su horario.'; await p.save(); return; }
-    const hechosHoy = p.cola.filter(x => x.terminadoEl && x.terminadoEl >= inicioDia(ahora) && x.estado === 'revisar').length;
-    if (hechosHoy >= p.maxDia) { p.estadoTexto = `Ya armó ${hechosHoy} hoy (máximo ${p.maxDia}). Sigue mañana.`; await p.save(); return; }
-    const [dia, mes] = await Promise.all([gastado(inicioDia(ahora)), gastado(inicioMes(ahora))]);
-    if (dia >= p.topeDiaUsd) { p.pausadoHasta = manana(ahora); p.estadoTexto = `Tope del día (US$ ${p.topeDiaUsd}). Sigue mañana.`; await p.save(); return; }
-    if (mes >= p.topeMesUsd) { p.estadoTexto = `Tope del mes (US$ ${p.topeMesUsd}). Subilo o esperá al mes que viene.`; await p.save(); return; }
-    const sig = p.cola.filter(x => x.estado === 'fila').sort((a, b) => a.orden - b.orden)[0];
-    if (!sig) { p.estadoTexto = 'Terminó: no quedan materias en la fila.'; await p.save(); return; }
-    await avanzar(p, sig, ahora);
-    p.estadoTexto = sig.estado === 'armando' ? `Armando ${PLAN.MATERIAS[sig.planMateria].nombre}` : p.estadoTexto;
-    p.markModified('cola');
+    if (enCurso().length < aLaVez) {
+      const hechosHoy = p.cola.filter(x => x.terminadoEl && x.terminadoEl >= inicioDia(ahora) && x.estado === 'revisar').length;
+      const [dia, mes] = await Promise.all([gastado(inicioDia(ahora)), gastado(inicioMes(ahora))]);
+      if (p.pausadoHasta && p.pausadoHasta > ahora) motivo = p.estadoTexto && /^Pausado|^Tope/.test(p.estadoTexto) ? p.estadoTexto : 'Pausado hasta mañana.';
+      else if (!enHorario(p, ahora)) motivo = 'Esperando su horario.';
+      else if (hechosHoy + enCurso().length >= p.maxDia) motivo = `Ya armó ${hechosHoy} hoy (máximo ${p.maxDia}). Sigue mañana.`;
+      else if (dia >= p.topeDiaUsd) { p.pausadoHasta = manana(ahora); motivo = `Tope del día (US$ ${p.topeDiaUsd}). Sigue mañana.`; }
+      else if (mes >= p.topeMesUsd) motivo = `Tope del mes (US$ ${p.topeMesUsd}). Subilo o esperá al mes que viene.`;
+      else {
+        // Las que se saltean o se copian de otra escuela no ocupan lugar: se sigue con la próxima.
+        for (let n = 0; n < 15 && enCurso().length < aLaVez; n++) {
+          const sig = p.cola.filter(x => x.estado === 'fila').sort((a, b) => a.orden - b.orden)[0];
+          if (!sig) { if (!enCurso().length) motivo = 'Terminó: no quedan materias en la fila.'; break; }
+          await avanzar(p, sig, ahora);
+          p.markModified('cola');
+        }
+      }
+    }
+    const textos = [];
+    for (const it of enCurso()) textos.push(it.trabajo ? await progreso(it) : `${PLAN.MATERIAS[it.planMateria] ? PLAN.MATERIAS[it.planMateria].nombre : it.planMateria} · ${it.estado}`);
+    p.estadoTexto = (textos.length ? textos.join(' — ') : motivo || p.estadoTexto).slice(0, 600);
     await p.save();
   } catch (e) {
     logger.warn(`piloto: ${e.message}`);

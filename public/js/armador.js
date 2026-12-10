@@ -165,7 +165,7 @@
     var hd = select(Array.from({ length: 24 }, function (_, h) { return [h, (h < 10 ? '0' : '') + h + ':00']; }), P.horaDesde), hh = select(Array.from({ length: 24 }, function (_, h) { return [h, (h < 10 ? '0' : '') + h + ':00']; }), P.horaHasta);
     var dias = el('div', { class: 'ar-meta' });
     DIAS.forEach(function (d, i) { dias.appendChild(el('label', { class: 'chk' }, [el('input', { type: 'checkbox', value: i, checked: !P.dias.length || P.dias.indexOf(i) >= 0 }), d])); });
-    var nmax = el('input', { class: 'ar-in', type: 'number', min: 1, max: 50, value: P.maxDia }), tdia = el('input', { class: 'ar-in', type: 'number', min: 0, step: 0.5, value: P.topeDiaUsd }), tmes = el('input', { class: 'ar-in', type: 'number', min: 0, step: 1, value: P.topeMesUsd });
+    var alv = select([[1, '1 (más económico)'], [2, '2'], [3, '3 (más rápido)']], P.aLaVez || 2), nmax = el('input', { class: 'ar-in', type: 'number', min: 1, max: 50, value: P.maxDia }), tdia = el('input', { class: 'ar-in', type: 'number', min: 0, step: 0.5, value: P.topeDiaUsd }), tmes = el('input', { class: 'ar-in', type: 'number', min: 0, step: 1, value: P.topeMesUsd });
     var cob = el('input', { class: 'ar-in', type: 'number', min: 0, max: 100, value: P.coberturaMin }), vue = el('input', { class: 'ar-in', type: 'number', min: 0, max: 5, value: P.maxVueltas });
     var reu = el('input', { type: 'checkbox', checked: P.reusar });
     var der = el('div', { class: 'ar-form' }, [
@@ -175,11 +175,12 @@
         el('div', { class: 'fila' }, [campo('Cobertura mínima del DCP (%)', cob), campo('Vueltas para completar', vue)])]),
       el('div', { class: 'ar-card' }, [el('h4', { text: 'Cuándo y cuánto' }), el('div', { class: 'fila' }, [campo('Desde', hd), campo('Hasta', hh)]),
         el('small', { class: 'ar-ayuda', text: 'Hora de Mendoza. Igual desde y hasta = todo el día. Con DeepSeek, evitá de 22 a 1 y de 3 a 7 (cobra doble).' }), campo('Días', dias),
-        el('div', { class: 'fila' }, [campo('Cuadernillos por día', nmax), campo('Tope por día (US$)', tdia), campo('Tope por mes (US$)', tmes)])]),
+        el('div', { class: 'fila' }, [campo('Materias a la vez', alv), campo('Cuadernillos por día', nmax), campo('Tope por día (US$)', tdia), campo('Tope por mes (US$)', tmes)]),
+        el('small', { class: 'ar-ayuda', text: 'Con más materias a la vez termina antes, pero gasta más rápido el límite de 5 horas de OpenCode Go (el 20 % del mes). Los topes valen igual.' })]),
       btn('Guardar ajustes del piloto', 'save', function () {
         var marc = function (c) { return Array.prototype.map.call(c.querySelectorAll('input:checked'), function (i) { return i.value; }); };
         guardarPiloto({ school: esc.value, sectores: marc(secs), paginas: pag.value, plantilla: pla.value, tareaRedactor: red.value, tareaControl: ctl.value, coberturaMin: cob.value, maxVueltas: vue.value,
-          horaDesde: hd.value, horaHasta: hh.value, dias: marc(dias).length === 7 ? [] : marc(dias).map(Number), maxDia: nmax.value, topeDiaUsd: tdia.value, topeMesUsd: tmes.value, reusar: reu.checked }, 'Ajustes guardados.');
+          horaDesde: hd.value, horaHasta: hh.value, dias: marc(dias).length === 7 ? [] : marc(dias).map(Number), maxDia: nmax.value, aLaVez: alv.value, topeDiaUsd: tdia.value, topeMesUsd: tmes.value, reusar: reu.checked }, 'Ajustes guardados.');
       }, 'pri'),
     ]);
     p.appendChild(el('div', { class: 'pl-grid' }, [izq, der]));

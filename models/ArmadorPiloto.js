@@ -33,6 +33,7 @@ const pilotoSchema = new Schema({
   horaHasta:   { type: Number, default: 0 },
   dias:        [{ type: Number }],                  // 0=domingo … 6; vacío = todos
   maxDia:      { type: Number, default: 4 },
+  aLaVez:      { type: Number, default: 2, min: 1, max: 3 },   // materias que arma en paralelo
   topeDiaUsd:  { type: Number, default: 2 },
   topeMesUsd:  { type: Number, default: 15 },
   coberturaMin:{ type: Number, default: 85 },

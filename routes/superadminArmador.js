@@ -101,7 +101,7 @@ async function pilotoVista() {
   return {
     encendido: p.encendido, school: p.school ? String(p.school) : '', sectores: p.sectores, paginas: p.paginas, plantilla: p.plantilla,
     tareaRedactor: p.tareaRedactor ? String(p.tareaRedactor) : '', tareaControl: p.tareaControl ? String(p.tareaControl) : '',
-    horaDesde: p.horaDesde, horaHasta: p.horaHasta, dias: p.dias, maxDia: p.maxDia, topeDiaUsd: p.topeDiaUsd, topeMesUsd: p.topeMesUsd,
+    horaDesde: p.horaDesde, horaHasta: p.horaHasta, dias: p.dias, maxDia: p.maxDia, aLaVez: p.aLaVez || 2, topeDiaUsd: p.topeDiaUsd, topeMesUsd: p.topeMesUsd,
     coberturaMin: p.coberturaMin, maxVueltas: p.maxVueltas, reusar: p.reusar, pausadoHasta: p.pausadoHasta, estadoTexto: p.estadoTexto,
     gastoHoy: await suma(hoy), gastoMes: await suma(mes),
     cola: p.cola.slice().sort((a, b) => a.orden - b.orden).map(x => ({ planMateria: x.planMateria, nombre: (PLAN.MATERIAS[x.planMateria] || {}).nombre || x.planMateria,
@@ -127,7 +127,7 @@ router.post('/piloto', async (req, res) => {
       if (b[k] && (!t || t.tipo !== (k === 'tareaRedactor' ? 'cuadernillo' : 'control_dcp'))) return res.status(400).json({ error: k === 'tareaRedactor' ? 'El Redactor tiene que ser una tarea «Armar cuadernillo».' : 'El Controlador tiene que ser una tarea «Control contra el DCP».' });
       p[k] = t ? t._id : null;
     }
-    const N = { paginas: [8, 40], horaDesde: [0, 23], horaHasta: [0, 23], maxDia: [1, 50], topeDiaUsd: [0, 100], topeMesUsd: [0, 1000], coberturaMin: [0, 100], maxVueltas: [0, 5] };
+    const N = { paginas: [8, 40], horaDesde: [0, 23], horaHasta: [0, 23], maxDia: [1, 50], aLaVez: [1, 3], topeDiaUsd: [0, 100], topeMesUsd: [0, 1000], coberturaMin: [0, 100], maxVueltas: [0, 5] };
     for (const [k, [a, z]] of Object.entries(N)) if (b[k] !== undefined) p[k] = num(b[k], p[k], a, z);
     if (b.plantilla && ['revista', 'simple', 'tecnica'].includes(b.plantilla)) p.plantilla = b.plantilla;
     if (Array.isArray(b.dias)) p.dias = b.dias.map(Number).filter(d => d >= 0 && d <= 6);
@@ -220,11 +220,25 @@ router.post('/conexiones/:id/probar', async (req, res) => {
   try {
     const c = valido(req.params.id) && await Conexion.findById(req.params.id);
     if (!c) return res.status(404).json({ error: 'No existe' });
-    const modelo = str((req.body || {}).modelo) || (c.modelos[0] && c.modelos[0].id);
+    // Se prueba con un modelo que la plataforma USA con esta conexión (el de una tarea activa o, si solo
+    // sirve a la base de conocimiento, su modelo de embeddings): antes se probaba el primero de la lista,
+    // que podía ser uno que la cuenta no atiende por chat, y la conexión figuraba caída estando bien.
+    const tareaUsa = await Tarea.findOne({ conexion: c._id, activa: true }).sort({ createdAt: 1 }).select('modelo').lean();
+    const base = await require('../models/BaseAjustes').findOne({ clave: 'global', conexion: c._id }).select('modelo dimensiones').lean();
+    const pedido = str((req.body || {}).modelo);
+    const deEmb = !pedido && !tareaUsa && base && base.modelo;
+    const modelo = pedido || (tareaUsa && tareaUsa.modelo) || (deEmb ? base.modelo : ((c.modelos || []).find(m => !/embed/i.test(m.id)) || {}).id);
     if (!modelo) return res.status(400).json({ error: 'Cargá o traé al menos un modelo.' });
     const t0 = Date.now();
-    const r = await CL.chat(c, modelo, [{ role: 'user', content: 'Respondé solo este JSON: {"ok": true}' }], { json: true, maxTokens: 1500, timeoutMs: 60000 });   // con 40 tokens los modelos que razonan no llegaban a contestar
-    c.probadoEn = new Date(); c.probadoOk = !!(r.ok && r.json && r.json.ok); c.probadoMsg = r.ok ? `${modelo} respondió en ${((Date.now() - t0) / 1000).toFixed(1)} s` : r.error;
+    let bien = false, r;
+    if (deEmb || /embed/i.test(modelo)) {
+      r = await CL.embeddings(c, modelo, ['prueba'], { dimensions: base && base.dimensiones });
+      bien = !!(r.ok && r.vectores && r.vectores.length);
+    } else {
+      r = await CL.chat(c, modelo, [{ role: 'user', content: 'Respondé solo este JSON: {"ok": true}' }], { json: true, maxTokens: 1500, timeoutMs: 60000 });   // con 40 tokens los modelos que razonan no llegaban a contestar
+      bien = !!(r.ok && r.json);   // contestó un JSON: anda (no importa si escribió «ok» de otra forma)
+    }
+    c.probadoEn = new Date(); c.probadoOk = bien; c.probadoMsg = r.ok ? `${modelo} respondió en ${((Date.now() - t0) / 1000).toFixed(1)} s` : r.error;
     await c.save();
     res.json({ ok: c.probadoOk, mensaje: c.probadoMsg, conexion: conexionVista(c) });
   } catch (err) { logDeRuta(err, res); res.status(500).json({ error: 'No se pudo probar' }); }
