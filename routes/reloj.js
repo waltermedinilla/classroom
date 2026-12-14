@@ -56,9 +56,13 @@ adms.post('/cdata', texto, async (req, res) => {
     if (!reloj) return;
     await RI.contacto(reloj, ipDe(req));
     if (String(req.query.table || '').toUpperCase() !== 'ATTLOG') return res.type('text').send('OK');
-    const fichadas = R.leerAttlog(typeof req.body === 'string' ? req.body : '');
-    const r = await RI.ingresar(reloj, fichadas, 'adms');
-    res.type('text').send(`OK: ${r.guardadas + r.repetidas}`);
+    const cuerpo = typeof req.body === 'string' ? req.body : '';
+    const fichadas = R.leerAttlog(cuerpo);
+    await RI.ingresar(reloj, fichadas, 'adms');
+    const renglones = cuerpo.split(/\r?\n/).filter(l => l.trim()).length;
+    // Se confirma TODO lo recibido (también lo repetido y lo rechazado por fecha): si la cuenta no
+    // coincide con lo que mandó, el reloj cree que falló y reenvía la misma tanda para siempre.
+    res.type('text').send(`OK: ${renglones}`);
   } catch (err) { logDeRuta(err, res); res.status(500).type('text').send('Error'); }
 });
 

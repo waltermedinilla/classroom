@@ -61,7 +61,11 @@ la plataforma; no se abren puertos del router.
 - **Vía A no lleva clave** (el protocolo no la tiene), así que se suman dos controles:
   - la plataforma anota desde qué **dirección de internet** se conecta el reloj; si cambia, avisa
     (no bloquea: el proveedor de la escuela puede cambiarla);
-  - fichadas con fecha en el **futuro** o de **más de 60 días atrás** se rechazan.
+  - fichadas con fecha en el **futuro** o **anteriores al año en curso** se rechazan (como mínimo se
+    aceptan los últimos 60 días, para que en enero entre diciembre). Cambiado el 14/12/2026 a pedido de
+    Walter: antes era «más de 60 días atrás».
+  - Al reloj se le confirma **todo** lo que mandó (`OK: <cantidad de renglones>`), también lo repetido
+    y lo rechazado: si no, cree que falló y reenvía la misma tanda sin parar.
 - **Vía B lleva clave** propia por reloj (como las de la API de los proveedores de IA: se ve una
   sola vez al crearla, se guarda cifrada y se puede regenerar).
 - Si el modelo solo manda por HTTP sin cifrar, viaja el número de legajo y la hora (no el nombre
@@ -141,7 +145,7 @@ R1 se puede programar ya: el día de la visita solo se configura.
   manual previa → el reloj no la pisa.
 - Vínculo: PIN = DNI → solo; PIN desconocido → "sin dueño" → se vincula y se reprocesan las viejas.
 - Hora corrida: fichada con 7 min de diferencia → aviso.
-- Fechas inválidas (futuro, > 60 días) → rechazadas.
+- Fechas inválidas (futuro, año anterior salvo los últimos 60 días) → rechazadas, pero confirmadas al reloj.
 - Permisos: docente ve solo lo suyo; Secretaria vincula; solo directivo/admin registra relojes.
 
 ## Decisiones abiertas

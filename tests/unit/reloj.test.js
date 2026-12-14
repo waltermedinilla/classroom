@@ -18,12 +18,16 @@ test('RJ-01 · lee las fichadas del protocolo ADMS (tabulaciones o espacios) y d
   assert.deepStrictEqual(R.leerAttlog(''), []);
 });
 
-test('RJ-02 · fechas: ni del futuro ni de más de 60 días', () => {
+test('RJ-02 · fechas: ni del futuro ni de antes del año en curso (mínimo 60 días)', () => {
   const ahora = '2026-12-09 08:00:00';
   assert.ok(R.fechaAceptable('2026-12-09 07:59:00', ahora));
   assert.ok(R.fechaAceptable('2026-12-09 08:08:00', ahora), 'un reloj apenas adelantado entra');
   assert.ok(!R.fechaAceptable('2026-12-09 09:00:00', ahora), 'del futuro no');
-  assert.ok(!R.fechaAceptable('2026-10-01 08:00:00', ahora), 'más de 60 días no');
+  assert.ok(R.fechaAceptable('2026-10-01 08:00:00', ahora), 'del mismo año entra aunque tenga más de 60 días');
+  assert.ok(R.fechaAceptable('2026-01-02 08:00:00', ahora), 'enero del mismo año entra');
+  assert.ok(!R.fechaAceptable('2025-12-20 08:00:00', ahora), 'del año anterior no (en diciembre)');
+  assert.ok(R.fechaAceptable('2025-12-20 08:00:00', '2026-01-10 08:00:00'), 'en enero entra diciembre (60 días)');
+  assert.ok(!R.fechaAceptable('2025-10-01 08:00:00', '2026-01-10 08:00:00'), 'en enero no entra octubre del año anterior');
   assert.ok(R.fechaAceptable('2026-10-15 08:00:00', ahora));
   assert.ok(!R.fechaAceptable('cualquier cosa', ahora));
 });

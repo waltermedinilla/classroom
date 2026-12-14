@@ -6,7 +6,7 @@ const crypto = require('crypto');
 
 const TZ = process.env.SCHOOL_TZ || 'America/Argentina/Buenos_Aires';
 const DOBLE_TOQUE_MIN = 10;       // dos fichadas a menos de 10 min son una sola (no hay salida)
-const DIAS_ATRAS_MAX = 60;        // fichadas más viejas se rechazan
+const DIAS_ATRAS_MAX = 60;        // mínimo hacia atrás (cubre diciembre cuando arranca enero)
 const FUTURO_MAX_MIN = 10;        // y las del futuro (con margen para un reloj un poco adelantado)
 const DESFASE_AVISO_SEG = 5 * 60; // hora corrida más de 5 minutos → aviso
 const SIN_CONTACTO_MIN = 60;      // en horario escolar, 1 h sin contacto → aviso
@@ -52,12 +52,15 @@ function leerAttlog(texto) {
   return out;
 }
 
-// ¿Se acepta esta fecha y hora? No del futuro ni de más de 60 días atrás.
+// ¿Se acepta esta fecha y hora? No del futuro. Hacia atrás: todo el año en curso (pedido de Walter,
+// 14/12/2026: que suba todo lo que guarda el reloj del año), y como mínimo los últimos 60 días, para
+// que en enero todavía entre lo de diciembre.
 function fechaAceptable(fh, ahora = ahoraLocal()) {
   const s = segundos(fh), a = segundos(ahora);
   if (Number.isNaN(s) || Number.isNaN(a)) return false;
   if (s > a + FUTURO_MAX_MIN * 60) return false;
-  return s >= a - DIAS_ATRAS_MAX * 86400;
+  const inicioAnio = segundos(String(ahora).slice(0, 4) + '-01-01 00:00:00');
+  return s >= Math.min(inicioAnio, a - DIAS_ATRAS_MAX * 86400);
 }
 
 // Entrada y salida de un día a partir de sus fichadas ('HH:MM:SS' o 'HH:MM', en cualquier orden).
