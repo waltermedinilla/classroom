@@ -119,6 +119,14 @@ async function avanzar(p, item, ahora) {
     if (!tr || tr.estado !== 'listo') {
       const msg = tr ? tr.error || tr.estado : 'El trabajo se perdió.';
       if (/tope/i.test(msg)) { p.pausadoHasta = manana(ahora); p.estadoTexto = 'Pausado hasta mañana: se llegó al tope de una tarea.'; }
+      // Límite de uso del proveedor (OpenCode Go: 5 horas, semana, mes): no es culpa de la materia.
+      // Se pausa hasta que se renueve y la materia se reintenta igual, sin contarle el error.
+      if (/límite de uso/i.test(msg)) {
+        p.pausadoHasta = hastaQueRenueve(msg, ahora);
+        p.estadoTexto = `Pausado: ${msg.slice(0, 160)} Sigue solo cuando se renueve.`;
+        item.mensaje = msg.slice(0, 200);
+        return true;
+      }
       item.errores += 1; item.mensaje = msg.slice(0, 200);
       if (item.errores >= MAX_ERRORES) { item.estado = 'frenada'; item.mensaje = `Frenada: ${MAX_ERRORES} errores seguidos (${msg.slice(0, 140)})`; }
       return true;   // se reintenta el mismo paso en el próximo turno
@@ -164,6 +172,13 @@ async function avanzar(p, item, ahora) {
   return false;
 }
 
+// «se renueva en 18h 13m» → esa hora (+5 min); si no dice, en una hora.
+function hastaQueRenueve(msg, ahora) {
+  const m = String(msg).match(/se renueva en ((?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)m)?)/i);
+  const min = m ? (Number(m[2] || 0) * 1440 + Number(m[3] || 0) * 60 + Number(m[4] || 0)) : 0;
+  return new Date(ahora.getTime() + ((min || 55) + 5) * 60000);
+}
+
 // Qué está haciendo ahora, para que se vea el avance: «Electrotecnia I · armando: Capítulo 3 · Ley de Ohm (45 %)».
 async function progreso(item) {
   const nombre = PLAN.MATERIAS[item.planMateria] ? PLAN.MATERIAS[item.planMateria].nombre : item.planMateria;
@@ -194,6 +209,11 @@ async function turno(ahora = new Date()) {
     // Hasta «aLaVez» materias en paralelo (Walter, 2026-12-10: «dale dos a la vez»): primero se avanzan
     // las que están en curso y, si queda lugar y no hay tope que lo impida, se empiezan las siguientes.
     const EN_CURSO = ['armando', 'controlando', 'completando'];
+    // Las frenadas por errores que este parche arregla (JSON roto, demora, límite de uso) vuelven a la fila
+    // una sola vez (si vuelven a frenarse, quedan frenadas: ahí hay que mirarlas).
+    for (const it of p.cola) if (it.estado === 'frenada' && !it.reintentoAuto && /JSON válido|tardó demasiado|429|límite de uso|usage limit/i.test(it.mensaje || '')) {
+      it.estado = 'fila'; it.errores = 0; it.reintentoAuto = true; it.mensaje = 'Vuelve a la fila (arreglado el error que la frenó).'; p.markModified('cola');
+    }
     const aLaVez = Math.max(1, Math.min(3, p.aLaVez || 1));
     for (const it of p.cola.filter(x => EN_CURSO.includes(x.estado)).sort((a, b) => a.orden - b.orden)) {
       if (await avanzar(p, it, ahora)) p.markModified('cola');
@@ -233,4 +253,4 @@ async function turno(ahora = new Date()) {
 }
 function iniciar() { if (timer) return; timer = setInterval(() => turno(), Number(process.env.ARMADOR_PILOTO_MS) || 60 * 1000); timer.unref(); }
 
-module.exports = { piloto, turno, iniciar, avanzar, armarFila, materiasDe, enHorario, ahoraEscuela, copiar, MAX_ERRORES };
+module.exports = { piloto, turno, iniciar, avanzar, armarFila, materiasDe, enHorario, ahoraEscuela, copiar, MAX_ERRORES, hastaQueRenueve };

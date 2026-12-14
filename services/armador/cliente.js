@@ -47,18 +47,53 @@ function leerJson(txt) {
     try { return JSON.parse(x); } catch (e) { /* sigue */ }
     try { return JSON.parse(arreglarJson(x)); } catch (e) { /* nada */ }
   }
-  return null;
+  return rescatarBloques(s);
+}
+
+// Último recurso para el capítulo de un cuadernillo ({"bloques":[...]}): si el JSON se rompió o se cortó
+// en el medio, se rescatan los bloques completos que llegaron (cada uno tiene que leerse bien por sí solo).
+// Mejor un capítulo con 9 bloques buenos que perder el cuadernillo entero.
+function rescatarBloques(s) {
+  const i = s.search(/"bloques"\s*:\s*\[/);
+  if (i < 0) return null;
+  const bloques = [];
+  let k = s.indexOf('[', i) + 1;
+  while (k < s.length) {
+    while (k < s.length && /[\s,]/.test(s[k])) k++;
+    if (s[k] !== '{') break;
+    // Buscar el cierre de este objeto respetando textos y anidamiento.
+    let prof = 0, enTexto = false, esc = false, fin = -1;
+    for (let j = k; j < s.length; j++) {
+      const ch = s[j];
+      if (enTexto) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') enTexto = false; continue; }
+      if (ch === '"') enTexto = true; else if (ch === '{' || ch === '[') prof++; else if (ch === '}' || ch === ']') { prof--; if (prof === 0) { fin = j; break; } }
+    }
+    if (fin < 0) break;
+    const crudo = s.slice(k, fin + 1);
+    let b = null;
+    try { b = JSON.parse(crudo); } catch (e) { try { b = JSON.parse(arreglarJson(crudo)); } catch (e2) { b = null; } }
+    if (b && typeof b === 'object') bloques.push(b);
+    k = fin + 1;
+  }
+  return bloques.length >= 2 ? { bloques, rescatado: true } : null;
 }
 
 // Deslices chicos que cometen los modelos y que no cambian el contenido: saltos de línea o tabs
 // sin escapar dentro de un texto, y comas de más antes de } o ]. Recorre respetando las comillas.
 function arreglarJson(x) {
   let out = '', enTexto = false, esc = false;
-  for (const ch of x) {
+  for (let i = 0; i < x.length; i++) {
+    const ch = x[i];
     if (enTexto) {
       if (esc) { esc = false; out += ch; continue; }
       if (ch === '\\') { esc = true; out += ch; continue; }
-      if (ch === '"') { enTexto = false; out += ch; continue; }
+      if (ch === '"') {
+        // ¿Cierra el texto o es una comilla suelta adentro («dijo "hola"»)? Cierra solo si lo que sigue
+        // es lo que puede venir después de un texto en JSON: , } ] o : (salteando espacios).
+        const resto = x.slice(i + 1).replace(/^\s+/, '');
+        if (resto === '' || /^[,}\]:]/.test(resto)) { enTexto = false; out += ch; } else out += '\\"';
+        continue;
+      }
       if (ch === '\n') { out += '\\n'; continue; }
       if (ch === '\r') continue;
       if (ch === '\t') { out += '\\t'; continue; }
@@ -73,7 +108,10 @@ function arreglarJson(x) {
 const costoDe = (uso, precios = {}) => Math.round(((uso.entrada * (precios.entrada || 0) + uso.salida * (precios.salida || 0)) / 1e6) * 1e6) / 1e6;
 
 // messages: [{ role, content }] donde content puede ser texto o [{type:'text'}, {type:'image_url'}].
-async function chat(conexion, modelo, messages, { json = true, maxTokens = 4000, temperature = 0.5, timeoutMs = 180000, precios = {}, sesion = '', fetchImpl = global.fetch } = {}) {
+async function chat(conexion, modelo, messages, { json = true, maxTokens = 4000, temperature = 0.5, timeoutMs = 0, precios = {}, sesion = '', fetchImpl = global.fetch } = {}) {
+  // Un modelo grande escribe ~30 tokens por segundo: un capítulo largo no entra en 3 minutos.
+  // La espera crece con el máximo pedido (24 000 tokens → 10 min), con un piso de 3 y un techo de 15.
+  if (!timeoutMs) timeoutMs = Math.min(900000, Math.max(180000, Math.round(maxTokens * 25)));
   const k = clave(conexion);
   if (!k) return { ok: false, error: 'La conexión no tiene clave (o hay que volver a cargarla).' };
   const ctrl = new AbortController();
@@ -95,6 +133,10 @@ async function chat(conexion, modelo, messages, { json = true, maxTokens = 4000,
       // Un 400 a un pedido con imágenes casi siempre es un modelo que no las acepta.
       const conImagen = r.status === 400 && messages.some(m => Array.isArray(m.content) && m.content.some(x => x && x.type === 'image_url'));
       if (conImagen) return { ok: false, error: `${modelo} rechazó el pedido con imágenes (${r.status}): probablemente no ve imágenes. En la tarea elegí un modelo marcado con 👁.` };
+      if (r.status === 429 && /usage limit|limit reached|quota/i.test(crudo)) {
+        const m = crudo.match(/resets in ((?:\d+d\s*)?(?:\d+h\s*)?(?:\d+m)?)/i);
+        return { ok: false, limite: true, reinicia: m ? m[1].trim() : '', error: `Se terminó el límite de uso de ${PROVEEDORES[conexion.proveedor] ? PROVEEDORES[conexion.proveedor].nombre || conexion.proveedor : conexion.proveedor}${/weekly/i.test(crudo) ? ' de la semana' : /5-hour|hour/i.test(crudo) ? ' de 5 horas' : /month/i.test(crudo) ? ' del mes' : ''}${m ? ` (se renueva en ${m[1].trim()})` : ''}.` };
+      }
       return { ok: false, error: `El proveedor contestó ${r.status}${det ? ': ' + String(typeof det === 'string' ? det : JSON.stringify(det)).slice(0, 200) : ''}` };
     }
     const data = await r.json();
@@ -167,4 +209,4 @@ async function embeddings(conexion, modelo, textos, { dimensions = 0, timeoutMs 
 
 const imagen = (buf, mime = 'image/jpeg') => ({ type: 'image_url', image_url: { url: `data:${mime};base64,${Buffer.from(buf).toString('base64')}` } });
 
-module.exports = { PROVEEDORES, cabeceras, arreglarJson, PARECE_VISION, chat, embeddings, listarModelos, leerJson, costoDe, imagen };
+module.exports = { PROVEEDORES, cabeceras, arreglarJson, rescatarBloques, PARECE_VISION, chat, embeddings, listarModelos, leerJson, costoDe, imagen };

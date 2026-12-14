@@ -52,6 +52,13 @@ async function correr(trabajo, { fetchImpl } = {}) {
         cuenta(r);
         if (r.ok) ctx.maxAprendido = max;   // los pasos siguientes ya piden ese máximo y no gastan un intento
       }
+      // Un JSON roto o una demora suelen ser de esa vez: un reintento (con un recordatorio) antes de rendirse.
+      if (!r.ok && !r.limite && !r.cortado && (r.texto || /tardó demasiado/.test(r.error || ''))) {
+        const otra = r.texto ? [...messages, { role: 'user', content: 'Tu respuesta anterior no era un JSON válido. Devolvé SOLO el JSON, con las comillas dentro de los textos escapadas (\\") o cambiadas por «».' }] : messages;
+        const r2 = await CL.chat(conexion, tarea.modelo, otra, { json: true, maxTokens: max, temperature: tarea.temperatura, precios, sesion: String(trabajo._id), fetchImpl });
+        cuenta(r2);
+        if (r2.ok) r = r2;
+      }
       if (!r.ok) { if (r.texto) trabajo.respuestaFallida = r.texto; throw new T.Parar(r.error); }
       return r.json;
     },

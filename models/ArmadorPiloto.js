@@ -18,6 +18,7 @@ const itemSchema = new Schema({
   costo:       { type: Number, default: 0 },
   mensaje:     { type: String, default: '' },
   terminadoEl: { type: Date, default: null },
+  reintentoAuto: { type: Boolean, default: false },   // ya volvió sola a la fila una vez
 }, { _id: false });
 
 const pilotoSchema = new Schema({

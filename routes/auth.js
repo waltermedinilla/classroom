@@ -330,7 +330,7 @@ router.post('/register/invite/:token', async (req, res) => {
 // Devuelve nombre, email y DNI para que el usuario sepa cómo iniciar sesión.
 // Solo usuarios activos; rate-limited por authLimiter en server.js (15 req / 15 min).
 router.get('/register/lookup', async (req, res) => {
-  const dni = (req.query.dni || '').replace(/\D/g, '').trim();
+  const dni = String(Array.isArray(req.query.dni) ? req.query.dni[0] : (req.query.dni || '')).replace(/\D/g, '').trim();   // ?dni=1&dni=2 llega como lista
   if (dni.length < 6) {
     return res.status(400).json({ error: 'Ingresá un DNI válido (mínimo 6 dígitos)' });
   }
