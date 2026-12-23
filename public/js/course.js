@@ -1116,8 +1116,11 @@ function syncActivitySubmitBtn() {
   btn.disabled = subiendo > 0;
   btn.innerHTML = subiendo > 0
     ? `<span class="material-symbols-outlined">hourglass_top</span> Subiendo ${subiendo === 1 ? 'imagen' : subiendo + ' imágenes'}...`
-    : '<span class="material-symbols-outlined">check</span> Crear actividad';
+    : '<span class="material-symbols-outlined">check</span> ' + etiquetaCrear();
 }
+
+// Desde la sala, el botón dice lo que pasa: se publica y la clase se entera en el chat (E3-A).
+function etiquetaCrear() { return activityFromRoom ? 'Publicar y avisar en el chat' : 'Crear actividad'; }
 
 // Sube una imagen a /activities/upload-image y la deja lista para el create.
 //
@@ -1348,16 +1351,43 @@ function renderAttachmentPreviews() {
 // clase. Se guarda en una variable en vez de en un campo del form porque el modal se reutiliza y
 // un input oculto quedaría marcado para la creación siguiente.
 let activityFromRoom = false;
+// Desde la sala el modal es un PANEL al costado (abajo en el celular), sin fondo oscuro: la clase
+// y el chat siguen usables detrás (specs/encuesta-etapa3.spec.md, E3-A).
 function openActivityModal(desdeSala) {
   activityFromRoom = !!desdeSala;
-  document.getElementById('activityModal').classList.add('show');
+  const modal = document.getElementById('activityModal');
+  modal.classList.toggle('modal-lateral', activityFromRoom);
+  const tit = document.getElementById('activityModalTitle');
+  if (tit) tit.textContent = activityFromRoom ? 'Nueva actividad · sin salir de la clase' : 'Nueva actividad';
+  const nota = document.getElementById('activityModalSala');
+  if (nota) nota.hidden = !activityFromRoom;
+  syncActivitySubmitBtn();
+  modal.classList.add('show');
   document.getElementById('activityTitle').focus();
 }
 
 // Cierra y resetea completamente el modal de creación (limpia arrays de adjuntos locales)
+// Formato de la actividad (E3-C): «archivo» como siempre, o «preguntas» con el armador.
+let formatoActividad = 'archivo';
+function elegirFormato(f) {
+  formatoActividad = f === 'preguntas' ? 'preguntas' : 'archivo';
+  const box = document.getElementById('preguntasBox');
+  if (box) box.hidden = formatoActividad !== 'preguntas';
+  if (formatoActividad === 'preguntas' && window._builder && !window._builder.questions.length && window.addQuestion) window.addQuestion('mc');
+}
+function reiniciarFormato() {
+  formatoActividad = 'archivo';
+  const r = document.querySelector('input[name="formatoAct"][value="archivo"]');
+  if (r) r.checked = true;
+  const box = document.getElementById('preguntasBox');
+  if (box) box.hidden = true;
+  if (window._builder) { window._builder.questions.length = 0; if (window.builderRender) window.builderRender(); }
+}
+
 function closeActivityModal() {
   activityFromRoom = false;
-  document.getElementById('activityModal').classList.remove('show');
+  reiniciarFormato();
+  document.getElementById('activityModal').classList.remove('show', 'modal-lateral');
   ['activityTitle', 'activityDesc', 'activityDueDate', 'activityPoints', 'activityAvailableFrom']
     .forEach(id => { document.getElementById(id).value = ''; });
   activityFiles = [];
@@ -1393,6 +1423,13 @@ async function createActivity() {
     return;
   }
 
+  const conPreguntas = formatoActividad === 'preguntas' && window._builder;
+  if (conPreguntas && !window._builder.questions.length) {
+    errorEl.textContent = 'Agregá al menos una pregunta';
+    errorEl.classList.add('show');
+    return;
+  }
+
   const btn = document.getElementById('activitySubmitBtn');
   btn.disabled    = true;
   btn.textContent = 'Creando...';
@@ -1412,6 +1449,8 @@ async function createActivity() {
   fd.append('points',         document.getElementById('activityPoints').value || '');
   activityFiles.forEach(f => fd.append('files', f)); // Cada archivo como campo "files"
   fd.append('links', JSON.stringify(activityLinks));  // Links como JSON string
+  // Las preguntas viajan tal cual (con sus tmp-*): el servidor las valida, limpia y les da ids.
+  if (conPreguntas) fd.append('questions', JSON.stringify(window._builder.questions));
   // Las imágenes ya están en el disco del servidor: viajan como referencia, no como archivo.
   // Solo las terminadas — el botón está deshabilitado mientras quede alguna subiendo, así que
   // acá no debería haber ninguna a medias, pero filtrar es más barato que confiar.
@@ -1423,7 +1462,7 @@ async function createActivity() {
   const data = await res.json();
 
   btn.disabled = false;
-  btn.innerHTML = '<span class="material-symbols-outlined">check</span> Crear actividad';
+  btn.innerHTML = '<span class="material-symbols-outlined">check</span> ' + etiquetaCrear();
 
   if (!res.ok) {
     errorEl.textContent = data.error;
@@ -1899,6 +1938,35 @@ function copyActivityLink(actId) {
   });
 }
 
+// Lo que respondió el alumno, pregunta por pregunta, con el resultado de la corrección automática.
+function bloqueRespuestas(preguntas, sub) {
+  const esc = Adjuntos.escaparTexto;
+  const porQ = new Map((sub.answers || []).map(a => [String(a.questionId), a]));
+  const porB = new Map(((sub.autoGraded && sub.autoGraded.breakdown) || []).map(b => [String(b.questionId), b]));
+  const textoDe = (lista, id) => { const x = (lista || []).find(i => String(i._id) === String(id)); return x ? x.text : '—'; };
+  const filas = preguntas.map((q, i) => {
+    const a = porQ.get(String(q._id)) || {};
+    const b = porB.get(String(q._id));
+    let resp = '';
+    if (q.type === 'mc') resp = ((a.mc && a.mc.selected) || []).map(id => textoDe(q.mc && q.mc.options, id)).join(', ');
+    else if (q.type === 'tf') resp = a.tf && typeof a.tf.answer === 'boolean' ? (a.tf.answer ? 'Verdadero' : 'Falso') : '';
+    else if (q.type === 'fill') resp = (a.fill && a.fill.text) || '';
+    else if (q.type === 'match') resp = ((a.match && a.match.pairs) || [])
+      .map(p => textoDe(q.match && q.match.leftItems, p.leftId) + ' → ' + textoDe(q.match && q.match.rightItems, p.rightId)).join(' · ');
+    else if (q.type === 'common') resp = (a.common && a.common.text) || '';
+    const estado = q.type === 'common' ? '<span class="resp-chip resp-gr">La corregís vos</span>'
+      : !b ? '' : b.correct === true ? '<span class="resp-chip resp-ok">Bien</span>'
+      : b.correct === false ? '<span class="resp-chip resp-mal">Mal</span>' : '<span class="resp-chip resp-am">En parte</span>';
+    return '<div class="resp-fila">' +
+      '<div class="resp-q"><b>' + (i + 1) + '.</b> ' + esc(q.prompt) + '</div>' +
+      '<div class="resp-a' + (q.type === 'common' ? ' resp-escrita' : '') + '">' + (resp ? esc(resp) : '<span class="corrector-vacio">Sin responder</span>') + '</div>' +
+      '<div class="resp-meta">' + estado + (b ? ' <span>' + b.awarded + ' / ' + b.max + ' pts</span>' : '') + '</div>' +
+    '</div>';
+  }).join('');
+  const total = sub.autoGraded ? '<p class="resp-total">Corrección automática: <b>' + sub.autoGraded.points + ' / ' + sub.autoGraded.maxPoints + '</b></p>' : '';
+  return '<div class="corrector-bloque"><h5>Respuestas</h5>' + total + filas + '</div>';
+}
+
 /* ─── Modal Editar Actividad ─── */
 // Abre el modal de edición pre-llenado con los datos actuales de la actividad
 // Los campos datetime-local requieren conversión de UTC a hora local para que el input muestre la hora correcta
@@ -1929,6 +1997,14 @@ function openEditModal(actId) {
   // docente hubiera tocado el check.
   document.getElementById('editAllowResubmission').checked = act.allowResubmission !== false;
 
+  // Adjuntos editables (E3-B): una copia local que se manda entera al guardar.
+  editAdjuntos = (act.attachments || []).map(a => ({ type: a.type, name: a.name, url: a.url, mime: a.mime || '' }));
+  editSubiendo = 0;
+  pintarEditAdjuntos();
+  document.getElementById('editVinculoBox').hidden = true;
+  document.getElementById('editDuplicarBox').hidden = true;
+  document.getElementById('editDuplicarMsg').textContent = '';
+
   document.getElementById('editError').textContent = '';
   document.getElementById('editActivityModal').classList.add('show');
   document.getElementById('editTitle').focus();
@@ -1942,6 +2018,91 @@ document.getElementById('editActivityModal')?.addEventListener('click', function
   if (e.target === this) closeEditModal();
 });
 
+// ── Adjuntos en la edición y duplicar (specs/encuesta-etapa3.spec.md, E3-B) ──
+let editAdjuntos = [];
+let editSubiendo = 0;
+
+function pintarEditAdjuntos() {
+  const box = document.getElementById('editAdjuntos');
+  if (!box) return;
+  if (!editAdjuntos.length) { box.innerHTML = '<p class="edit-adj-vacio">Sin archivos ni vínculos.</p>'; return; }
+  box.innerHTML = editAdjuntos.map((a, i) =>
+    '<div class="edit-adj">' +
+      '<span class="material-symbols-outlined">' + (a.subiendo ? 'hourglass_top' : a.type === 'link' ? 'link' : (Adjuntos.esImagen(a.name) ? 'image' : 'description')) + '</span>' +
+      '<span class="edit-adj-nombre">' + Adjuntos.escaparTexto(a.name) + (a.subiendo ? ' · subiendo…' : '') + '</span>' +
+      (a.subiendo ? '' : '<button type="button" class="icon-btn" title="Quitar" aria-label="Quitar ' + Adjuntos.escaparTexto(a.name) + '" onclick="editarQuitarAdjunto(' + i + ')"><span class="material-symbols-outlined">close</span></button>') +
+    '</div>').join('');
+}
+
+function editarQuitarAdjunto(i) { editAdjuntos.splice(i, 1); pintarEditAdjuntos(); }
+
+async function editarSubirArchivos(input) {
+  const errEl = document.getElementById('editError');
+  const archivos = Array.from(input.files || []);
+  input.value = '';
+  for (const f of archivos) {
+    const marca = { type: 'file', name: f.name, url: '', mime: f.type, subiendo: true };
+    editAdjuntos.push(marca); editSubiendo++; pintarEditAdjuntos();
+    const ruta = (Adjuntos.esImagen(f.name) ? '/activities/upload-image' : '/activities/upload-attachment') +
+      '?courseId=' + encodeURIComponent(window.COURSE_ID);
+    const fd = new FormData(); fd.append('file', f);
+    try {
+      const r = await fetch(ruta, { method: 'POST', body: fd });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'No se pudo subir');
+      Object.assign(marca, { url: d.url, name: d.name || f.name, mime: d.mime || '', subiendo: false });
+    } catch (e) {
+      editAdjuntos.splice(editAdjuntos.indexOf(marca), 1);
+      errEl.textContent = f.name + ': ' + e.message;
+    }
+    editSubiendo--; pintarEditAdjuntos();
+  }
+}
+
+function editarAgregarVinculo() {
+  const box = document.getElementById('editVinculoBox');
+  box.hidden = !box.hidden;
+  if (!box.hidden) document.getElementById('editVinculoUrl').focus();
+}
+function editarConfirmarVinculo() {
+  const inp = document.getElementById('editVinculoUrl');
+  let url = inp.value.trim();
+  if (!url) return;
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  editAdjuntos.push({ type: 'link', name: url, url, mime: '' });
+  inp.value = '';
+  document.getElementById('editVinculoBox').hidden = true;
+  pintarEditAdjuntos();
+}
+
+async function abrirDuplicar() {
+  const box = document.getElementById('editDuplicarBox');
+  if (!box.hidden) { box.hidden = true; return; }
+  const id = document.getElementById('editActivityId').value;
+  const sel = document.getElementById('editDuplicarDestino');
+  sel.innerHTML = '<option>Cargando…</option>';
+  box.hidden = false;
+  const r = await fetch('/activities/' + id + '/duplicar');
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { sel.innerHTML = ''; document.getElementById('editDuplicarMsg').textContent = d.error || 'No se pudo cargar'; return; }
+  sel.innerHTML = (d.destinos || []).map(x =>
+    '<option value="' + x.id + '">' + Adjuntos.escaparTexto(x.nombre + (x.curso ? ' · ' + x.curso : '') + (x.esEsta ? ' (esta misma)' : '')) + '</option>').join('');
+}
+
+async function duplicarActividad() {
+  const id = document.getElementById('editActivityId').value;
+  const destino = document.getElementById('editDuplicarDestino').value;
+  const msg = document.getElementById('editDuplicarMsg');
+  msg.textContent = 'Duplicando…';
+  const r = await fetch('/activities/' + id + '/duplicar', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ courseId: destino }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { msg.textContent = d.error || 'No se pudo duplicar'; return; }
+  msg.textContent = 'Listo: quedó oculta en ' + d.materia + (d.curso ? ' · ' + d.curso : '') + '.';
+  if (destino === String(window.COURSE_ID) && typeof loadActivitiesTab === 'function') loadActivitiesTab();
+}
+
 // Guarda los cambios de la actividad (PUT /activities/:id)
 // Actualiza el cache local y los elementos del DOM sin recargar la página
 async function saveEditActivity() {
@@ -1951,6 +2112,7 @@ async function saveEditActivity() {
   errEl.textContent = '';
 
   if (!title) { errEl.textContent = 'El título es requerido'; return; }
+  if (editSubiendo > 0) { errEl.textContent = 'Esperá a que terminen de subir los archivos'; return; }
 
   const btn = document.getElementById('editSubmitBtn');
   btn.disabled    = true;
@@ -1967,6 +2129,7 @@ async function saveEditActivity() {
       availableFrom: document.getElementById('editAvailableFrom').value || '',
       points:        document.getElementById('editPoints').value || '',
       allowResubmission: document.getElementById('editAllowResubmission').checked,
+      attachments:   editAdjuntos,
     }),
   });
 
@@ -2887,6 +3050,12 @@ function pintarPanelCorrector(alumno, detalle) {
       '<span class="grade-saved" id="gs-corrector" style="font-size:13px"></span>' +
     '</div>';
 
+  // Respuestas a las preguntas (specs/encuesta-etapa3.spec.md, E3-C): hasta ahora el docente veía
+  // la nota automática pero no QUÉ respondió, y la respuesta escrita no la veía en ningún lado.
+  if (sub && activity.templateSnapshot && Array.isArray(activity.templateSnapshot.questions)) {
+    html += bloqueRespuestas(activity.templateSnapshot.questions, sub);
+  }
+
   // Archivos + Rehacer: lo mismo que ofrece la celda "Entrega" de la planilla.
   if (sub) {
     html += '<div class="corrector-bloque"><h5>Archivos</h5>' +
@@ -3257,6 +3426,16 @@ async function loadStudentDetail(activityId) {
         El plazo venció, pero el docente habilitó las entregas tardías.
       </div>`;
     }
+  }
+
+  // La consigna cambió después de su entrega (specs/encuesta-etapa3.spec.md, E3-B).
+  if (act.consignaCambioTrasEntrega && act.consignaEditadaAt) {
+    const dd = Fecha.diaMes(act.consignaEditadaAt);
+    const hh = Fecha.hora(act.consignaEditadaAt);
+    html += `<div class="deadline-info consigna-cambio">
+      <span class="material-symbols-outlined" style="font-size:18px">edit_note</span>
+      El docente actualizó la consigna el ${dd} a las ${hh}, después de tu entrega. Revisala por si tenés que cambiar algo.
+    </div>`;
   }
 
   // Placeholder para la sección de entrega (se llena asíncronamente abajo)

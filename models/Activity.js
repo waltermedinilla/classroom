@@ -79,6 +79,10 @@ const activitySchema = new mongoose.Schema({
   grades:  [gradeSchema],
   // Array de adjuntos del docente (archivos + links)
   attachments: [attachmentSchema],
+  // Cuándo el docente cambió la consigna (descripción o adjuntos) después de crearla. Lo usa el
+  // aviso al alumno que ya había entregado (specs/encuesta-etapa3.spec.md, E3-B). Sin default:
+  // las actividades de antes no lo tienen y no muestran aviso.
+  consignaEditadaAt: { type: Date },
   // Clasificación de la actividad; afecta el ícono y color de la tarjeta.
   //
   // 'examen' se retiró el 2026-07-29: era indistinguible de 'evaluacion' para el docente y

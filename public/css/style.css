@@ -3312,3 +3312,86 @@ html:not([data-theme="dark"]) { --bg: #f4f5fb; }
 .clase-hoy strong { font-size: 14px; }
 .clase-hoy-ahora { align-self: flex-start; margin-top: 4px; font-size: 12px; font-weight: 600; color: #137333; background: #e6f4ea; border-radius: 999px; padding: 2px 10px; }
 [data-theme="dark"] .clase-hoy-ahora { color: #81c995; background: rgba(129,201,149,.15); }
+
+/* ─── Encuesta 2026 · etapa 3 (specs/encuesta-etapa3.spec.md) ─── */
+/* E3-A: «Nueva actividad» desde la sala = panel al costado; la clase sigue usable detrás. */
+.modal-overlay.modal-lateral { background: transparent; pointer-events: none; padding: 0; justify-content: flex-end; align-items: stretch; top: 64px; }
+.modal-overlay.modal-lateral .modal { pointer-events: auto; max-width: 460px !important; max-height: none; height: 100%; border-radius: 0;
+  box-shadow: -10px 0 30px rgba(0,0,0,.18); border-left: 1px solid var(--border); animation: panelLateral .2s ease; }
+@keyframes panelLateral { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (max-width: 700px) {
+  .modal-overlay.modal-lateral { top: auto; height: 66vh; align-items: flex-end; }
+  .modal-overlay.modal-lateral .modal { max-width: 100% !important; height: 100%; border-radius: 16px 16px 0 0; border-left: 0;
+    box-shadow: 0 -10px 30px rgba(0,0,0,.22); animation: panelAbajo .2s ease; }
+  @keyframes panelAbajo { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+}
+.modal-sala-nota { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 9px 12px; border-radius: 10px;
+  background: var(--primary-light); color: var(--primary); font-size: 13px; }
+.modal-sala-nota .material-symbols-outlined { font-size: 18px; }
+
+/* E3-B: archivos en la edición y duplicar */
+.edit-vinculo[hidden], .edit-duplicar[hidden], .preguntas-box[hidden], .modal-sala-nota[hidden] { display: none !important; }
+/* El toggle Planilla/Corrector es del docente: con `display:flex` el `hidden` no lo ocultaba y el alumno lo veía. */
+.modo-toggle[hidden] { display: none; }
+.btn-chico { height: 34px; padding: 0 12px; font-size: 13px; gap: 6px; cursor: pointer; }
+.btn-chico .material-symbols-outlined { font-size: 18px; }
+.edit-adjuntos { border-top: 1px solid var(--border); padding-top: 12px; margin-bottom: 14px; }
+.edit-adj-tit { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+.edit-adj-lista { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.edit-adj { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; min-width: 0; }
+.edit-adj > .material-symbols-outlined { font-size: 18px; color: var(--text-secondary); }
+.edit-adj-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edit-adj .icon-btn { width: 30px; height: 30px; }
+.edit-adj-vacio { font-size: 13px; color: var(--text-hint); margin: 0; }
+.edit-adj-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+.edit-vinculo { display: flex; gap: 8px; margin-top: 8px; }
+.edit-vinculo input { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; height: 34px; font-family: inherit; font-size: 14px; background: var(--surface); color: inherit; }
+.edit-adj-nota { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--text-hint); margin: 8px 0 0; }
+.edit-adj-nota .material-symbols-outlined { font-size: 16px; }
+.edit-duplicar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; margin-bottom: 14px; border-radius: 10px; background: var(--bg); }
+.edit-duplicar label { font-size: 13px; font-weight: 600; }
+.edit-duplicar select { flex: 1; min-width: 160px; height: 36px; padding: 0 10px; line-height: normal; border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 14px; background: var(--surface); color: inherit; }
+.edit-duplicar .edit-adj-nota { flex-basis: 100%; margin: 0; display: block; }
+.edit-dup-msg { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--primary); }
+.edit-dup-msg:empty { display: none; }
+.edit-pie { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 520px) { .edit-pie > span { display: none; } .edit-pie #editDuplicarBtn { flex-basis: 100%; justify-content: center; } }
+.consigna-cambio { background: #fef7e0; color: #7a4f01; }
+[data-theme="dark"] .consigna-cambio { background: rgba(253,214,99,.14); color: #fdd663; }
+
+/* E3-C: formato de la actividad y preguntas */
+.formato-act { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border-top: 1px solid var(--border); padding-top: 12px; margin: 12px 0; }
+.formato-tit { grid-column: 1 / -1; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.chip-nuevo { font-size: 10px; font-weight: 700; letter-spacing: .04em; background: #e6f4ea; color: #137333; border-radius: 999px; padding: 2px 8px; margin-left: 4px; }
+.formato-op { display: flex; gap: 10px; align-items: center; border: 1px solid var(--border); border-radius: 10px; padding: 10px; cursor: pointer; min-width: 0; }
+.formato-op input { position: absolute; opacity: 0; pointer-events: none; }
+.formato-op b { display: block; font-size: 14px; }
+.formato-op small { font-size: 12px; color: var(--text-secondary); }
+.formato-op > .material-symbols-outlined { color: var(--text-secondary); }
+.formato-op:has(input:checked) { border: 2px solid var(--primary); background: var(--primary-light); padding: 9px; }
+.formato-op:has(input:checked) > .material-symbols-outlined { color: var(--primary); }
+.formato-op:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (max-width: 480px) { .formato-act { grid-template-columns: 1fr; } }
+.preguntas-box { margin-bottom: 14px; }
+.preguntas-tipos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.preguntas-box .questions-container { gap: 10px; }
+
+/* E3-C: respuestas en la corrección */
+.resp-fila { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.resp-q { font-size: 14px; margin-bottom: 4px; }
+.resp-a { font-size: 14px; color: var(--text-primary); background: var(--bg); border-radius: 8px; padding: 6px 10px; }
+.resp-escrita { white-space: pre-wrap; }
+.resp-meta { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
+.resp-chip { font-weight: 600; border-radius: 999px; padding: 2px 9px; }
+.resp-ok { background: #e6f4ea; color: #137333; } .resp-mal { background: #fce8e6; color: #b3261e; }
+.resp-am { background: #fef7e0; color: #8a5a00; } .resp-gr { background: #f1f3f4; color: #5f6368; }
+.resp-total { font-size: 13px; color: var(--text-secondary); margin: 0 0 8px; }
+.creator-formato { padding: 16px 20px; }
+.creator-formato .question-card, .preguntas-box .question-card { min-width: 0; }
+.preguntas-box input, .preguntas-box textarea { max-width: 100%; box-sizing: border-box; }
+@media (max-width: 700px) {
+  .modal-overlay.modal-lateral .modal-body > div[style*="display:flex"] { flex-wrap: wrap; }
+  .modal-overlay.modal-lateral .modal-body > div[style*="display:flex"] > .input-group { flex: 1 1 140px !important; width: auto !important; min-width: 0; }
+}
+.creator-body > .creator-main { align-self: stretch; }
+@media (max-width: 600px) { .preguntas-box .match-columns { grid-template-columns: 1fr; flex-direction: column; } }

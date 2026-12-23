@@ -487,13 +487,14 @@
       <div class="modal-header">
         <div class="modal-header-left">
           <span class="material-symbols-outlined modal-header-icon">assignment_add</span>
-          <h3>Nueva actividad</h3>
+          <h3 id="activityModalTitle">Nueva actividad</h3>
         </div>
         <button class="icon-btn" onclick="closeActivityModal()">
           <span class="material-symbols-outlined">close</span>
         </button>
       </div>
       <div class="modal-body">
+        <p id="activityModalSala" class="modal-sala-nota" hidden><span class="material-symbols-outlined">sensors</span> La sala y el chat siguen funcionando mientras la cargás.</p>
         <div style="display:flex;gap:12px;margin-bottom:16px">
           <div class="input-group" style="flex:1">
             <span class="material-symbols-outlined input-icon">title</span>
@@ -570,6 +571,28 @@
           <div id="attachmentPreviews" class="att-preview-grid"></div>
         </div>
 
+        <% if (locals.preguntasDocenteEnabled) { %>
+        <%# Formato de la actividad (specs/encuesta-etapa3.spec.md, E3-C). %>
+        <div class="formato-act" role="radiogroup" aria-label="Formato de la actividad">
+          <div class="formato-tit">¿Cómo responde el alumno? <span class="chip-nuevo">NUEVO</span></div>
+          <label class="formato-op"><input type="radio" name="formatoAct" value="archivo" checked onchange="elegirFormato(this.value)">
+            <span class="material-symbols-outlined">upload_file</span><span><b>Entrega de archivo</b><small>Como hasta ahora</small></span></label>
+          <label class="formato-op"><input type="radio" name="formatoAct" value="preguntas" onchange="elegirFormato(this.value)">
+            <span class="material-symbols-outlined">checklist</span><span><b>Preguntas en la plataforma</b><small>Se corrigen solas</small></span></label>
+        </div>
+        <div id="preguntasBox" class="preguntas-box" hidden>
+          <div class="preguntas-tipos">
+            <button type="button" class="btn btn-outline btn-chico" onclick="addQuestion('mc')"><span class="material-symbols-outlined">radio_button_checked</span> Opción múltiple</button>
+            <button type="button" class="btn btn-outline btn-chico" onclick="addQuestion('tf')"><span class="material-symbols-outlined">rule</span> Verdadero o falso</button>
+            <button type="button" class="btn btn-outline btn-chico" onclick="addQuestion('match')"><span class="material-symbols-outlined">swap_horiz</span> Unir con flechas</button>
+            <button type="button" class="btn btn-outline btn-chico" onclick="addQuestion('fill')"><span class="material-symbols-outlined">edit_note</span> Completar espacios</button>
+            <button type="button" class="btn btn-outline btn-chico" onclick="addQuestion('common')"><span class="material-symbols-outlined">notes</span> Respuesta escrita</button>
+          </div>
+          <div id="questionsContainer" class="questions-container"></div>
+          <p class="edit-adj-nota"><span class="material-symbols-outlined">info</span> La respuesta escrita la corregís vos; el resto se corrige al enviar. En completar, escribí <code>{{blank}}</code> donde va la palabra. El puntaje de la actividad es la suma de las preguntas.</p>
+        </div>
+        <% } %>
+
         <div class="form-error" id="activityError" style="margin-bottom:16px"></div>
         <div style="display:flex;justify-content:flex-end;gap:12px">
           <button class="btn btn-outline" onclick="closeActivityModal()">Cancelar</button>
@@ -584,7 +607,7 @@
 
   <!-- Modal: Editar Actividad -->
   <div class="modal-overlay" id="editActivityModal">
-    <div class="modal" style="max-width:480px">
+    <div class="modal" style="max-width:600px">
       <div class="modal-header">
         <div class="modal-header-left">
           <span class="material-symbols-outlined modal-header-icon">edit</span>
@@ -639,8 +662,32 @@
         <p style="font-size:12px;color:var(--text-hint);margin:-8px 0 14px;padding-left:26px">
           Se cierra sola cuando le pongas nota o devolución, o cuando venza el plazo.
         </p>
+        <%# Archivos de la actividad y duplicar (specs/encuesta-etapa3.spec.md, E3-B) %>
+        <div class="edit-adjuntos" id="editAdjuntosBox">
+          <div class="edit-adj-tit">Archivos y vínculos</div>
+          <div id="editAdjuntos" class="edit-adj-lista"></div>
+          <div class="edit-adj-acciones">
+            <label class="btn btn-outline btn-chico"><span class="material-symbols-outlined">attach_file</span> Subir archivo
+              <input type="file" multiple hidden onchange="editarSubirArchivos(this)"></label>
+            <button type="button" class="btn btn-outline btn-chico" onclick="editarAgregarVinculo()"><span class="material-symbols-outlined">link</span> Agregar vínculo</button>
+          </div>
+          <div id="editVinculoBox" class="edit-vinculo" hidden>
+            <input type="url" id="editVinculoUrl" placeholder="https://…" autocomplete="off">
+            <button type="button" class="btn btn-primary btn-chico" onclick="editarConfirmarVinculo()">Agregar</button>
+          </div>
+          <p class="edit-adj-nota"><span class="material-symbols-outlined">info</span> Si alguien ya entregó y cambiás la consigna o los archivos, le aparece un aviso.</p>
+        </div>
+        <div id="editDuplicarBox" class="edit-duplicar" hidden>
+          <label for="editDuplicarDestino">Duplicar en</label>
+          <select id="editDuplicarDestino"></select>
+          <button type="button" class="btn btn-primary btn-chico" onclick="duplicarActividad()">Duplicar</button>
+          <p class="edit-adj-nota">La copia queda <b>oculta</b> y sin fecha de entrega: revisala y mostrala con el ojo.</p>
+          <p id="editDuplicarMsg" class="edit-dup-msg"></p>
+        </div>
         <div class="form-error" id="editError" style="margin-bottom:12px"></div>
-        <div style="display:flex;justify-content:flex-end;gap:12px">
+        <div class="edit-pie">
+          <button type="button" class="btn btn-outline" id="editDuplicarBtn" onclick="abrirDuplicar()"><span class="material-symbols-outlined">content_copy</span> Duplicar para otro curso</button>
+          <span style="flex:1"></span>
           <button class="btn btn-outline" onclick="closeEditModal()">Cancelar</button>
           <button class="btn btn-primary" id="editSubmitBtn" onclick="saveEditActivity()">
             <span class="material-symbols-outlined">check</span>
@@ -914,6 +961,14 @@
   <script src="/js/adjuntosActividad.js"></script>
   <script src="/js/course.js"></script>
   <script src="/js/task-runner.js"></script>
+  <% if (course.canManage(user) && locals.preguntasDocenteEnabled) { %>
+  <script>
+    window._builder = { id: null, questions: [], etiquetas: {
+      common: 'Respuesta escrita', mc: 'Opción múltiple', tf: 'Verdadero o falso', match: 'Unir con flechas', fill: 'Completar espacios',
+    } };
+  </script>
+  <script src="/js/task-builder.js"></script>
+  <% } %>
   <% if (course.canManage(user)) { %>
   <script>
     const PRESET_COLORS = ['#1a73e8','#34a853','#ea4335','#fbbc04','#9334e6','#0d7377','#e91e63','#ff5722','#795548','#607d8b'];

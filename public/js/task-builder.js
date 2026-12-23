@@ -126,14 +126,18 @@
 
   // ── Renderizado ─────────────────────────────────────────────────────────────
 
+  // Quien monta el builder puede cambiar los nombres de los tipos (el docente ve «Respuesta
+  // escrita» donde el superadmin ve «Actividad común»). Ver views/course.ejs.
   function typeMeta(type) {
-    return ({
+    const propio = (state.etiquetas || {})[type];
+    const meta = ({
       common: { label: 'Actividad común',  icon: 'description' },
       mc:     { label: 'Múltiple choice',  icon: 'radio_button_checked' },
       tf:     { label: 'Verdadero / Falso', icon: 'check_circle' },
       match:  { label: 'Unir con flechas', icon: 'swap_horiz' },
       fill:   { label: 'Completar palabra', icon: 'edit_note' },
     })[type] || { label: type, icon: 'help' };
+    return propio ? { ...meta, label: propio } : meta;
   }
 
   function renderQuestion(q, idx) {
@@ -369,6 +373,9 @@
     }
     window.location.href = '/superadmin/tasks';
   };
+
+  // Para quien lo monta dentro de otro formulario (el modal de «Nueva actividad»).
+  window.builderRender = render;
 
   render();
 })();

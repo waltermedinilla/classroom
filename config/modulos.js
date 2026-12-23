@@ -190,6 +190,18 @@ const MODULOS = [
     secciones:   [],
     alcance:     'escuela',
   },
+  {
+    // Preguntas que arma el docente (specs/encuesta-etapa3.spec.md, E3-C): el mismo runner y
+    // corrector de las plantillas, pero las preguntas las escribe el docente al crear la actividad.
+    id:          'preguntas_docente',
+    label:       'Preguntas en la plataforma',
+    icon:        'checklist',
+    localsKey:   'preguntasDocenteEnabled',
+    descripcion: 'En «Nueva actividad», el docente puede armar preguntas para que el alumno responda en la '
+               + 'plataforma: opción múltiple, verdadero o falso, unir, completar y respuesta escrita.',
+    secciones:   [],
+    alcance:     'escuela',
+  },
 ];
 
 const MODULOS_BY_ID = Object.fromEntries(MODULOS.map(m => [m.id, m]));

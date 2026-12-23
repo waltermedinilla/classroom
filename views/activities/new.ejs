@@ -105,6 +105,30 @@
         <div id="attPreviews" class="att-preview-grid" style="padding:0 24px 20px;margin-top:4px"></div>
       </div>
 
+      <% if (locals.preguntasDocenteEnabled) { %>
+      <%# Formato de la actividad (specs/encuesta-etapa3.spec.md, E3-C). %>
+      <div class="creator-card creator-formato">
+        <div class="formato-act" role="radiogroup" aria-label="Formato de la actividad" style="border-top:0;margin-top:0;padding-top:0">
+          <div class="formato-tit">¿Cómo responde el alumno? <span class="chip-nuevo">NUEVO</span></div>
+          <label class="formato-op"><input type="radio" name="formatoAct" value="archivo" checked onchange="elegirFormato(this.value)">
+            <span class="material-symbols-outlined">upload_file</span><span><b>Entrega de archivo</b><small>Como hasta ahora</small></span></label>
+          <label class="formato-op"><input type="radio" name="formatoAct" value="preguntas" onchange="elegirFormato(this.value)">
+            <span class="material-symbols-outlined">checklist</span><span><b>Preguntas en la plataforma</b><small>Se corrigen solas</small></span></label>
+        </div>
+        <div id="preguntasBox" class="preguntas-box" hidden>
+          <div class="preguntas-tipos">
+            <button type="button" class="btn btn-outline btn-chico" onclick="addQuestion('mc')"><span class="material-symbols-outlined">radio_button_checked</span> Opción múltiple</button>
+            <button type="button" class="btn btn-outline btn-chico" onclick="addQuestion('tf')"><span class="material-symbols-outlined">rule</span> Verdadero o falso</button>
+            <button type="button" class="btn btn-outline btn-chico" onclick="addQuestion('match')"><span class="material-symbols-outlined">swap_horiz</span> Unir con flechas</button>
+            <button type="button" class="btn btn-outline btn-chico" onclick="addQuestion('fill')"><span class="material-symbols-outlined">edit_note</span> Completar espacios</button>
+            <button type="button" class="btn btn-outline btn-chico" onclick="addQuestion('common')"><span class="material-symbols-outlined">notes</span> Respuesta escrita</button>
+          </div>
+          <div id="questionsContainer" class="questions-container"></div>
+          <p class="edit-adj-nota"><span class="material-symbols-outlined">info</span> La respuesta escrita la corregís vos; el resto se corrige solo al enviar. En completar, escribí <code>{{blank}}</code> donde va la palabra. El puntaje de la actividad es la suma de las preguntas.</p>
+        </div>
+      </div>
+      <% } %>
+
     </div>
 
     <!-- Sidebar -->
@@ -204,6 +228,24 @@
   <script src="/js/adjuntosActividad.js"></script>
   <!-- Solo por el recorte de la extensión que se reporta al rechazar un formato (§ K). -->
   <script src="/js/correccion.js"></script>
+  <% if (locals.preguntasDocenteEnabled) { %>
+  <script>
+    window._builder = { id: null, questions: [], etiquetas: {
+      common: 'Respuesta escrita', mc: 'Opción múltiple', tf: 'Verdadero o falso', match: 'Unir con flechas', fill: 'Completar espacios',
+    } };
+  </script>
+  <script src="/js/task-builder.js"></script>
+  <% } %>
+  <script>
+    // Formato de la actividad (specs/encuesta-etapa3.spec.md, E3-C).
+    let formatoActividad = 'archivo';
+    function elegirFormato(f) {
+      formatoActividad = f === 'preguntas' ? 'preguntas' : 'archivo';
+      const box = document.getElementById('preguntasBox');
+      if (box) box.hidden = formatoActividad !== 'preguntas';
+      if (formatoActividad === 'preguntas' && window._builder && !window._builder.questions.length && window.addQuestion) window.addQuestion('mc');
+    }
+  </script>
   <script>
     const COURSE_ID = '<%= course._id %>';
 
@@ -315,6 +357,11 @@
     /* ─── Botón crear: refleja si hay subidas en curso ─── */
     function syncCreateBtn() {
       const btn = document.getElementById('createBtn');
+      if (formatoActividad === 'preguntas' && window._builder && !window._builder.questions.length) {
+        errEl.textContent = 'Agregá al menos una pregunta';
+        errEl.style.display = 'block';
+        return;
+      }
       if (pendingUploads > 0) {
         btn.disabled = true;
         btn.textContent = pendingUploads === 1 ? 'Subiendo archivo...' : `Subiendo ${pendingUploads} archivos...`;
@@ -620,6 +667,11 @@
       fd.append('allowResubmission', document.getElementById('sAllowResubmission').checked ? '1' : '');
       fd.append('uploadedFiles', JSON.stringify(Object.values(actUploadedFiles)));
       fd.append('links', JSON.stringify(actLinks));
+
+      // Preguntas armadas por el docente (E3-C). Una plantilla elegida tiene prioridad.
+      if (formatoActividad === 'preguntas' && window._builder && !(document.getElementById('sTemplateId') || {}).value) {
+        fd.append('questions', JSON.stringify(window._builder.questions));
+      }
 
       // Si el docente eligió una plantilla, la mandamos: el server copia el
       // snapshot y la actividad se comporta como interactiva. Sin plantilla,

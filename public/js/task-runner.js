@@ -21,7 +21,10 @@ window.mountRunner = function (cfg, opts) {
 };
 
 (function () {
-  const cfg = window._runner;
+  // `let` y no `const`: en el modal del alumno (views/course.ejs) no hay window._runner al cargar,
+  // y mountRunner() lo crea después. Con `const` el closure quedaba en undefined y el runner
+  // fallaba sin dibujar ninguna pregunta (encontrado en specs/encuesta-etapa3.spec.md).
+  let cfg = window._runner;
   const $ = (id) => document.getElementById(id);
 
   function escapeHtml(s) {
@@ -34,8 +37,8 @@ window.mountRunner = function (cfg, opts) {
 
   function typeMeta(type) {
     return ({
-      common: { label: 'Actividad común',  icon: 'description' },
-      mc:     { label: 'Múltiple choice',  icon: 'radio_button_checked' },
+      common: { label: 'Respuesta escrita', icon: 'description' },
+      mc:     { label: 'Opción múltiple',  icon: 'radio_button_checked' },
       tf:     { label: 'Verdadero / Falso', icon: 'check_circle' },
       match:  { label: 'Unir con flechas', icon: 'swap_horiz' },
       fill:   { label: 'Completar palabra', icon: 'edit_note' },
@@ -248,7 +251,8 @@ window.mountRunner = function (cfg, opts) {
     const submitBtn = document.getElementById(submitId);
     if (!container) return;
     // Sustituyo el cfg del closure temporalmente.
-    Object.assign(cfg || (window._runner = {}), cfgArg);
+    if (!cfg) cfg = window._runner = {};
+    Object.assign(cfg, cfgArg);
     // Re-render y wire del botón.
     (function localRender() {
       if (!cfg.questions.length) {

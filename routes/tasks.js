@@ -21,53 +21,9 @@ const { logDeRuta } = require('../middleware/route-log');
 // Ver middleware/objectId.js y el issue conocido nº 10 de agente.md.
 const { idMalo } = require('../middleware/objectId');
 
-// El builder del cliente genera ids temporales "tmp-*" para preguntas, opciones,
-// match items, etc. Antes de guardar, tenemos que asignarles ObjectIds reales
-// Y traducir las referencias que apuntan a esos tmp-* (ej: correctPairs.leftId).
-// Si no, Mongoose castea el string tmp-* a un ObjectId de bytes ASCII y las
-// referencias quedan huérfanas — autoGrader nunca acertaría.
-function isTmpId(s) {
-  return typeof s === 'string' && s.startsWith('tmp-');
-}
-
-function normalizeIds(questions) {
-  if (!Array.isArray(questions)) return [];
-  return questions.map((q) => {
-    const out = { ...q };
-    if (isTmpId(out._id) || !out._id) out._id = new mongoose.Types.ObjectId();
-
-    if (out.type === 'mc' && out.mc) {
-      out.mc = { ...out.mc };
-      out.mc.options = (out.mc.options || []).map(o => ({
-        ...o,
-        _id: (isTmpId(o._id) || !o._id) ? new mongoose.Types.ObjectId() : o._id,
-      }));
-    }
-
-    if (out.type === 'match' && out.match) {
-      const m = { ...out.match };
-      // Mapping tmp-id → ObjectId real, en los DOS lados.
-      const idMap = new Map();
-      const remap = (arr) => (arr || []).map(it => {
-        const wasTmp = isTmpId(it._id) || !it._id;
-        const newId  = wasTmp ? new mongoose.Types.ObjectId() : it._id;
-        if (wasTmp && it._id) idMap.set(String(it._id), String(newId));
-        return { ...it, _id: newId };
-      });
-      m.leftItems  = remap(m.leftItems);
-      m.rightItems = remap(m.rightItems);
-      // Traducir referencias en correctPairs; si no está en el mapa lo dejamos
-      // (era un ObjectId real de una edición previa).
-      m.correctPairs = (m.correctPairs || []).map(p => ({
-        leftId:  idMap.get(String(p.leftId))  || p.leftId,
-        rightId: idMap.get(String(p.rightId)) || p.rightId,
-      }));
-      out.match = m;
-    }
-
-    return out;
-  });
-}
+// Ids temporales tmp-* del builder → ObjectIds reales: vive en services/preguntasDocente.js,
+// porque ahora también la usan las preguntas que arma el docente (encuesta, etapa 3).
+const { normalizeIds } = require('../services/preguntasDocente');
 
 router.use(requireAuth, requireSuperadmin);
 

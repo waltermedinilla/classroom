@@ -56,6 +56,9 @@ const { puedeEditar: puedeEditarEntrega } = require('../public/js/edicionEntrega
 // Regla compartida con el navegador sobre los adjuntos: qué es una imagen y qué URL puede
 // guardarse como adjunto. Ver public/js/adjuntosActividad.js y specs/actividad-imagenes.spec.md.
 const { esUrlDeAdjunto } = require('../public/js/adjuntosActividad');
+const edicionActividad = require('../services/edicionActividad');
+const preguntasDocente = require('../services/preguntasDocente');
+const { moduloActivo } = require('../config/modulos');
 // Pipeline de imágenes (memoria → sharp → WebP → disco), el mismo de avatares, portadas,
 // novedades y la sala en vivo.
 const { subirImagen, guardarImagenOptimizada, ImagenInvalidaError } = require('../middleware/image-upload');
@@ -373,11 +376,12 @@ router.get('/course/:courseId', requireAuth, async (req, res) => {
       const misEntregas = await Submission.find({
         student:  userId,
         activity: { $in: activities.map(a => a._id) },
-      }).select('activity firstSubmittedAt createdAt unreadForStudent');
+      }).select('activity firstSubmittedAt createdAt updatedAt unreadForStudent');
       const entregaPorActividad = {};
       misEntregas.forEach(s => {
         entregaPorActividad[s.activity.toString()] = {
           at: s.firstSubmittedAt || s.createdAt,
+          ultima: s.updatedAt || s.firstSubmittedAt || s.createdAt,
           // "Comentario nuevo" en la tarjeta (RN-31d). Es el mismo mecanismo del otro lado
           // del hilo, y por eso es un booleano y no un contador.
           comentariosSinLeer: !!s.unreadForStudent,
@@ -408,6 +412,9 @@ router.get('/course/:courseId', requireAuth, async (req, res) => {
         obj.mySubmission = entregadaEl
           ? { at: entregadaEl.at, comentariosSinLeer: entregadaEl.comentariosSinLeer }
           : null;
+        // E3-B: entregó y después el docente cambió la consigna → el modal le avisa.
+        obj.consignaCambioTrasEntrega = !!entregadaEl
+          && edicionActividad.entregoAntesDelCambio(obj.consignaEditadaAt, entregadaEl.ultima);
         delete obj.grades; // No exponer notas de otros alumnos
         // Si es una actividad interactiva, filtrar las respuestas correctas del snapshot
         // (el autoGrader corre siempre server-side; el alumno nunca las necesita ver).
@@ -514,6 +521,22 @@ router.post('/create', requireAuth, uploadLimiter, subirAdjuntosDeActividad, asy
       };
     }
 
+    // Preguntas armadas por el docente (specs/encuesta-etapa3.spec.md, E3-C): mismo snapshot que
+    // la plantilla, sin templateId. Con módulo apagado se rechaza, igual que una plantilla.
+    let preguntasPropias = false;
+    if (!templateSnapshot && req.body.questions) {
+      if (!moduloActivo(res.locals.school, 'preguntas_docente')) {
+        return res.status(403).json({ error: 'Las preguntas en la plataforma no están habilitadas en tu escuela' });
+      }
+      let crudas;
+      try { crudas = typeof req.body.questions === 'string' ? JSON.parse(req.body.questions) : req.body.questions; }
+      catch { return res.status(400).json({ error: 'Las preguntas no son válidas' }); }
+      const v = preguntasDocente.validarPreguntas(crudas);
+      if (!v.ok) return res.status(400).json({ error: v.error });
+      templateSnapshot = { questions: v.questions };
+      preguntasPropias = true;
+    }
+
     const schoolId    = res.locals.user.school?.toString() || 'general';
     const attachments = [];
 
@@ -554,7 +577,10 @@ router.post('/create', requireAuth, uploadLimiter, subirAdjuntosDeActividad, asy
     }
 
     // Si viene con plantilla y el docente no puso puntos, tomo los de la plantilla.
-    const resolvedPoints = (points !== '' && points != null)
+    // Con preguntas propias el puntaje ES la suma de las preguntas: la nota automática se escribe
+    // en esa escala, y un «10» por defecto del formulario la dejaría en otra.
+    const resolvedPoints = preguntasPropias ? preguntasDocente.puntosTotales(templateSnapshot.questions)
+      : (points !== '' && points != null)
       ? Number(points)
       : (templateSnapshot ? Number(templateSnapshot.questions.reduce((a, q) => a + (Number(q.points) || 0), 0)) : null);
 
@@ -1235,8 +1261,27 @@ router.put('/:id', requireAuth, async (req, res) => {
     }
     if (!title?.trim()) return res.status(400).json({ error: 'El título es requerido' });
 
+    // Adjuntos (E3-B): AUSENTE = no se tocan. Un cliente que no los manda no borra nada.
+    let quitados = [];
+    const antes = { description: activity.description, attachments: activity.attachments.map(a => ({ url: a.url })) };
+    if (req.body.attachments !== undefined) {
+      let pedidos;
+      try { pedidos = typeof req.body.attachments === 'string' ? JSON.parse(req.body.attachments) : req.body.attachments; }
+      catch { return res.status(400).json({ error: 'Los adjuntos no son válidos' }); }
+      const r = edicionActividad.adjuntosEditados({
+        actuales: activity.attachments.map(a => ({ type: a.type, name: a.name, url: a.url, mime: a.mime })),
+        pedidos, schoolId: String(course.school || 'general'), courseId: String(course._id),
+      });
+      if (!r.ok) return res.status(400).json({ error: r.error });
+      activity.attachments = r.adjuntos;
+      quitados = r.quitados;
+    }
+
     activity.title         = title.trim();
     activity.description   = description?.trim() || '';
+    if (edicionActividad.consignaCambio(antes, { description: activity.description, attachments: activity.attachments })) {
+      activity.consignaEditadaAt = new Date();
+    }
     activity.dueDate       = dueDate || null;
     activity.availableFrom = availableFrom || activity.availableFrom;
     activity.points        = points !== '' && points != null ? Number(points) : null;
@@ -1246,17 +1291,95 @@ router.put('/:id', requireAuth, async (req, res) => {
     if (allowResubmission !== undefined) activity.allowResubmission = !!allowResubmission;
     await activity.save();
 
+    // Un archivo quitado se borra del disco solo si ninguna otra actividad lo usa.
+    for (const f of quitados) {
+      try {
+        const enUso = await Activity.exists({ _id: { $ne: activity._id }, 'attachments.url': f.url });
+        if (enUso || !esUrlDeAdjunto(f.url)) continue;
+        const fp = path.join(ARCHIVOS_BASE, f.url.replace('/archivos/', ''));
+        if (fs.existsSync(fp)) fs.unlinkSync(fp);
+      } catch {}
+    }
+
     logAudit(req, 'activity.edit',
       [
         { type: 'activity', id: activity._id, name: activity.title },
         { type: 'course',   id: course._id,   name: course.name },
       ],
-      {},
+      quitados.length || req.body.attachments !== undefined ? { adjuntos: activity.attachments.length, quitados: quitados.length } : {},
     );
 
     res.json({ activity });
   } catch (e) {
     res.status(400).json({ error: e.message || 'Error al editar' });
+  }
+});
+
+/* ─── Duplicar para otro curso (specs/encuesta-etapa3.spec.md, E3-B) ─── */
+// GET /activities/:id/duplicar — las materias a las que se puede copiar (las que gestiona).
+router.get('/:id/duplicar', requireAuth, async (req, res) => {
+  if (idMalo(req, res, 'Actividad no encontrada', { como: 'json' })) return;
+  try {
+    const activity = await Activity.findById(req.params.id).select('course').lean();
+    if (!activity) return res.status(404).json({ error: 'Actividad no encontrada' });
+    const origen = await Course.findById(activity.course);
+    if (!origen || !origen.canManage(res.locals.user)) return res.status(403).json({ error: 'Sin acceso' });
+    const candidatos = await Course.find({ school: origen.school })
+      .populate('division', 'name').sort({ name: 1 });
+    const destinos = candidatos.filter(c => c.canManage(res.locals.user))
+      .map(c => ({ id: String(c._id), nombre: c.name, curso: c.division?.name || '', esEsta: String(c._id) === String(origen._id) }));
+    res.json({ destinos });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).json({ error: 'Error del servidor' });
+  }
+});
+
+// POST /activities/:id/duplicar { courseId } — la copia nace OCULTA y sin fecha de entrega.
+router.post('/:id/duplicar', requireAuth, async (req, res) => {
+  if (idMalo(req, res, 'Actividad no encontrada', { como: 'json' })) return;
+  const copiados = [];
+  try {
+    const activity = await Activity.findById(req.params.id).lean();
+    if (!activity) return res.status(404).json({ error: 'Actividad no encontrada' });
+    const origen = await Course.findById(activity.course);
+    if (!origen || !origen.canManage(res.locals.user)) return res.status(403).json({ error: 'Sin acceso' });
+    let destino;
+    try { destino = await Course.findById(req.body.courseId).populate('division', 'name'); } catch { destino = null; }
+    if (!destino || String(destino.school) !== String(origen.school) || !destino.canManage(res.locals.user)) {
+      return res.status(403).json({ error: 'No podés copiar a esa materia' });
+    }
+    const schoolId = String(destino.school || 'general');
+    const dir = path.join(ARCHIVOS_BASE, schoolId, 'actividades', String(destino._id));
+    // Copia física: borrar una actividad borra sus archivos, y la otra no puede quedar rota.
+    const mapa = new Map();
+    for (const a of activity.attachments || []) {
+      if (a.type !== 'file' || !esUrlDeAdjunto(a.url)) continue;
+      const src = path.join(ARCHIVOS_BASE, a.url.replace('/archivos/', ''));
+      if (!fs.existsSync(src)) continue;
+      fs.mkdirSync(dir, { recursive: true });
+      const nombre = uniqueFilename(path.basename(src));
+      fs.copyFileSync(src, path.join(dir, nombre));
+      copiados.push(path.join(dir, nombre));
+      mapa.set(a.url, `/archivos/${schoolId}/actividades/${destino._id}/${nombre}`);
+    }
+    const datos = edicionActividad.copiaParaDuplicar(activity, {
+      courseId: destino._id, autorId: res.locals.user._id, nuevaUrl: (u) => mapa.get(u) || null,
+    });
+    datos.attachments = datos.attachments.filter(a => a.url);   // un archivo que ya no estaba en disco no viaja
+    const copia = await Activity.create(datos);
+    logAudit(req, 'activity.duplicate',
+      [
+        { type: 'activity', id: copia._id, name: copia.title },
+        { type: 'course',   id: destino._id, name: destino.name },
+      ],
+      { desde: String(activity._id) },
+    );
+    res.json({ ok: true, id: String(copia._id), materia: destino.name, curso: destino.division?.name || '' });
+  } catch (err) {
+    for (const f of copiados) { try { fs.unlinkSync(f); } catch {} }
+    logDeRuta(err, res);
+    res.status(500).json({ error: 'No se pudo duplicar' });
   }
 });
 
