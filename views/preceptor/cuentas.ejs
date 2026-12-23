@@ -1,0 +1,111 @@
+<%# Cuentas sin activar (specs/encuesta-etapa4.spec.md, E4-B). SOLO LECTURA; nunca contraseñas. %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cuentas sin activar - Preceptoría - Classroom</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('../partials/header') %>
+  <main class="main-content">
+    <%- include('../partials/preceptor-nav', { activePage: 'cuentas' }) %>
+    <style>
+      .cs-cab h2 { font-size:22px; margin:0; }
+      .cs-sub { color:var(--text-secondary); font-size:14px; margin:2px 0 14px; }
+      .cs-layout { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; align-items:start; }
+      .cs-layout > * { min-width:0; }
+      .cs-card { background:var(--surface,#fff); border:1px solid var(--border); border-radius:12px; padding:14px 16px; }
+      .cs-filtros { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+      .cs-filtros select { font-size:14px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-family:inherit; background:var(--surface,#fff); color:inherit; }
+      .cs-tabla { width:100%; border-collapse:collapse; font-size:14px; }
+      .cs-tabla th { text-align:left; font-size:12px; color:var(--text-secondary); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--border); }
+      .cs-tabla td { padding:9px 8px; border-bottom:1px solid var(--border); vertical-align:middle; }
+      .cs-tabla tr:last-child td { border-bottom:0; }
+      .cs-tabla a { color:inherit; }
+      .cs-email { display:block; font-size:12px; color:var(--text-hint); overflow:hidden; text-overflow:ellipsis; }
+      .chip-cs { display:inline-block; font-size:12px; font-weight:600; padding:3px 10px; border-radius:999px; white-space:nowrap; }
+      .cs-nunca, .cs-deshabilitada { background:#fce8e6; color:#b3261e; } .cs-antes, .cs-hace { background:#fef7e0; color:#8a5a00; }
+      .cs-ok { background:#e6f4ea; color:#137333; }
+      [data-theme="dark"] .cs-nunca, [data-theme="dark"] .cs-deshabilitada { background:rgba(242,139,130,.15); color:#f28b82; }
+      [data-theme="dark"] .cs-antes, [data-theme="dark"] .cs-hace { background:rgba(253,214,99,.15); color:#fdd663; }
+      [data-theme="dark"] .cs-ok { background:rgba(129,201,149,.15); color:#81c995; }
+      .cs-acc { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+      .cs-acc .btn { display:inline-flex; align-items:center; gap:6px; text-decoration:none; }
+      .cs-fila { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 0; border-bottom:1px solid var(--border); font-size:14px; }
+      .cs-fila:last-of-type { border-bottom:0; }
+      .cs-nota { display:flex; gap:6px; font-size:13px; color:var(--text-secondary); margin:12px 0 0; }
+      .cs-nota .material-symbols-outlined { font-size:16px; }
+      .cs-vacio { text-align:center; color:var(--text-secondary); padding:28px 8px; }
+      .cs-msg { width:100%; box-sizing:border-box; font-family:inherit; font-size:13px; border:1px solid var(--border); border-radius:8px; padding:8px; margin-top:10px; background:var(--bg); color:inherit; }
+      .cs-msg[hidden] { display:none; }
+      @media (max-width:860px) { .cs-layout { grid-template-columns:1fr; } }
+      @media (max-width:560px) { .cs-tabla .opc { display:none; } .cs-tabla td, .cs-tabla th { padding:8px 4px; } .chip-cs { white-space:normal; text-align:center; line-height:1.3; } .cs-email { max-width:150px; white-space:nowrap; } }
+    </style>
+
+    <div class="cs-cab"><h2>Cuentas sin activar</h2></div>
+    <p class="cs-sub">Alumnos de tus cursos que nunca entraron a la plataforma o hace mucho que no entran.</p>
+
+    <form class="cs-filtros" method="get" action="/preceptor/cuentas">
+      <select name="curso" onchange="this.form.submit()" aria-label="Curso">
+        <option value="">Todos mis cursos</option>
+        <% divisiones.forEach(d => { %><option value="<%= d._id %>"<%= String(d._id) === curso ? ' selected' : '' %>><%= d.name %></option><% }) %>
+      </select>
+    </form>
+
+    <div class="cs-layout">
+      <div class="cs-card">
+        <% if (!filas.length) { %>
+          <div class="cs-vacio">Todos los alumnos <%= curso ? 'de este curso' : 'de tus cursos' %> entraron en los últimos 14 días.</div>
+        <% } else { %>
+        <table class="cs-tabla">
+          <thead><tr><th>Alumno</th><th>Curso</th><th class="opc">Cuenta creada</th><th>Estado</th></tr></thead>
+          <tbody>
+          <% filas.forEach(f => { %>
+            <tr>
+              <td><a href="/preceptor/students/<%= f.id %>"><%= f.nombre %></a><span class="cs-email"><%= f.email %></span></td>
+              <td><%= f.cursos.join(', ') %></td>
+              <td class="opc"><%= f.creada ? fmt.fechaCorta(f.creada) : '—' %></td>
+              <td><span class="chip-cs cs-<%= f.estado %>"><%= f.texto %></span></td>
+            </tr>
+          <% }) %>
+          </tbody>
+        </table>
+        <% } %>
+        <div class="cs-acc">
+          <button type="button" class="btn btn-primary" id="csCopiar"><span class="material-symbols-outlined" style="font-size:18px">content_copy</span>Copiar mensaje para las familias</button>
+          <% if (filas.length) { %>
+          <a class="btn btn-outline" href="/preceptor/cuentas/imprimir<%= curso ? '?curso=' + curso : '' %>" target="_blank" rel="noopener"><span class="material-symbols-outlined" style="font-size:18px">print</span>Imprimir datos de ingreso</a>
+          <% } %>
+        </div>
+        <textarea class="cs-msg" id="csMensaje" rows="4" readonly hidden><%= mensaje %></textarea>
+        <p class="cs-nota"><span class="material-symbols-outlined">info</span>El mensaje no lleva datos de ningún alumno: es para pegar en el grupo de WhatsApp. La hoja impresa no trae contraseñas.</p>
+      </div>
+
+      <aside class="cs-card">
+        <b style="font-size:16px">Por curso</b>
+        <% porCurso.forEach(c => { %>
+          <div class="cs-fila"><span><b><%= c.curso %></b> <small style="color:var(--text-hint)">· <%= c.total %> alumnos</small></span>
+            <% if (c.nunca) { %><span class="chip-cs cs-nunca"><%= c.nunca %> sin activar</span>
+            <% } else if (c.sinEntrar) { %><span class="chip-cs cs-hace"><%= c.sinEntrar %> sin entrar</span>
+            <% } else { %><span class="chip-cs cs-ok">Todos activos</span><% } %>
+          </div>
+        <% }) %>
+        <p class="cs-nota"><span class="material-symbols-outlined">info</span>Pensado para que desde el primer día de clases todos tengan su usuario funcionando.</p>
+      </aside>
+    </div>
+  </main>
+  <%- include('../partials/footer') %>
+  <script>
+    document.getElementById('csCopiar').addEventListener('click', async function () {
+      var t = document.getElementById('csMensaje');
+      t.hidden = false; t.select();
+      try { await navigator.clipboard.writeText(t.value); this.lastChild.textContent = '¡Copiado!'; }
+      catch (e) { document.execCommand && document.execCommand('copy'); }
+    });
+  </script>
+</body>
+</html>

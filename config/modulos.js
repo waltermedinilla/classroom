@@ -202,6 +202,18 @@ const MODULOS = [
     secciones:   [],
     alcance:     'escuela',
   },
+  {
+    // Material de la materia (specs/encuesta-etapa4.spec.md, E4-A): apuntes y archivos de consulta
+    // en una solapa propia, por unidad, sin crear una actividad.
+    id:          'material',
+    label:       'Material de la materia',
+    icon:        'folder_open',
+    localsKey:   'materialEnabled',
+    descripcion: 'Una solapa «Material» en cada materia: el docente sube apuntes, imágenes y vínculos por unidad, '
+               + 'sin crear una actividad, y ve cuántos alumnos abrieron cada uno.',
+    secciones:   [],
+    alcance:     'escuela',
+  },
 ];
 
 const MODULOS_BY_ID = Object.fromEntries(MODULOS.map(m => [m.id, m]));

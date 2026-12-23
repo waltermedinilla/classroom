@@ -115,6 +115,13 @@
         Mis notas
       </button>
       <% } %>
+      <%# Material de la materia (specs/encuesta-etapa4.spec.md): módulo `material`. %>
+      <% if (locals.materialEnabled) { %>
+      <button class="tab" data-tab="material">
+        <span class="material-symbols-outlined">folder_open</span>
+        Material
+      </button>
+      <% } %>
       <button class="tab" data-tab="people">
         <span class="material-symbols-outlined">people</span>
         Personas
@@ -378,6 +385,23 @@
           <p>Cargando...</p>
         </div>
       </div>
+    </div>
+    <% } %>
+
+    <% if (locals.materialEnabled) { %>
+    <!-- Tab: Material de la materia (specs/encuesta-etapa4.spec.md, E4-A) -->
+    <div class="tab-content hidden" id="materialTab">
+      <div class="material-materia" data-course="<%= course._id %>" data-gestiona="<%= course.canManage(user) ? '1' : '' %>">
+        <p style="color:var(--text-secondary)">Cargando…</p>
+      </div>
+      <script src="/js/material.js?v=<%= appVersion %>" defer></script>
+      <script>
+        document.addEventListener('DOMContentLoaded', function () {
+          var t = document.querySelector('.tab[data-tab="material"]');
+          if (t) t.addEventListener('click', function () { if (window.MaterialMateria) window.MaterialMateria.iniciar(document.querySelector('#materialTab .material-materia')); });
+          if (location.hash === '#material' && t) t.click();
+        });
+      </script>
     </div>
     <% } %>
 

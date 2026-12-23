@@ -846,6 +846,7 @@ app.use('/courses',    roomRoutes);
 app.use('/courses',    courseRoutes);
 app.use('/announcements', announcementRoutes);
 app.use('/activities', activityRoutes);
+app.use('/material',   require('./routes/material'));   // specs/encuesta-etapa4.spec.md
 // Auditoría: define rutas absolutas (/admin/audit y /superadmin/audit). Se monta
 // ANTES de adminRoutes/superadminRoutes para que intercepte esas rutas antes de
 // caer en el 404 de los otros routers (que no las conocen).

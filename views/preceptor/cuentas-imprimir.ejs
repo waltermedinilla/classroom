@@ -1,0 +1,35 @@
+<%# Datos de ingreso para recortar (specs/encuesta-etapa4.spec.md, E4-B). Sin contraseñas. %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Datos de ingreso - Preceptoría</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 16px; color: #202124; }
+    .barra { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .grilla { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; }
+    .tira { border: 1px dashed #9aa0a6; padding: 12px 14px; break-inside: avoid; font-size: 13px; line-height: 1.45; }
+    .tira b { font-size: 15px; }
+    .tira .url { font-weight: 700; }
+    .tira .peq { color: #5f6368; font-size: 12px; }
+    button { font: inherit; padding: 8px 16px; border-radius: 999px; border: 0; background: #1a73e8; color: #fff; cursor: pointer; }
+    @media print { .barra { display: none; } body { margin: 0; } }
+    @media (max-width: 600px) { .grilla { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="barra"><span><%= filas.length %> alumnos · recortá por la línea punteada</span><button onclick="window.print()">Imprimir</button></div>
+  <div class="grilla">
+    <% filas.forEach(f => { %>
+    <div class="tira">
+      <b><%= f.nombre %></b> · <%= f.cursos.join(', ') %><br>
+      <%= escuela %><br>
+      Entrá a <span class="url"><%= url %></span><br>
+      Usuario: <b><%= f.email %></b><br>
+      <span class="peq">Contraseña: la que te dio la escuela. Si no la recordás, tocá «Olvidé mi contraseña» o pedila en preceptoría.</span>
+    </div>
+    <% }) %>
+  </div>
+</body>
+</html>

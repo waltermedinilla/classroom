@@ -41,6 +41,8 @@ const Suggestion    = require('../models/Suggestion');
 const Division      = require('../models/Division');
 const Subject       = require('../models/Subject');
 const RoomSession   = require('../models/RoomSession');
+const Material      = require('../models/Material');
+const MaterialView  = require('../models/MaterialView');
 const RoomMessage   = require('../models/RoomMessage');
 const Transmision   = require('../models/Transmision');
 const RoomPresence  = require('../models/RoomPresence');
@@ -298,6 +300,10 @@ const COLLECTIONS = [
   // sin los grupos no dice qué alumnos van a cada estación.
   { name: 'grupostallers',   model: GruposTaller,   optional: true },
   { name: 'rotaciontallers', model: RotacionTaller, optional: true },
+  // Material de la materia (specs/encuesta-etapa4.spec.md). Los archivos van en la carpeta de
+  // actividades, que el backup ya guarda.
+  { name: 'materials',       model: Material,       optional: true },
+  { name: 'materialviews',   model: MaterialView,   optional: true },
   // Libro de temas (specs/libro-de-temas.spec.md). Es lo que escribieron los docentes y lo que
   // visó la escuela: no se puede reconstruir de ninguna otra fuente. El pase de horario va
   // porque es lo que permite deshacerlo; los pedidos a la IA, porque el superadmin los audita.

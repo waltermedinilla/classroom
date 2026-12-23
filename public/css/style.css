@@ -3395,3 +3395,32 @@ html:not([data-theme="dark"]) { --bg: #f4f5fb; }
 }
 .creator-body > .creator-main { align-self: stretch; }
 @media (max-width: 600px) { .preguntas-box .match-columns { grid-template-columns: 1fr; flex-direction: column; } }
+
+/* ─── Encuesta 2026 · etapa 4 (specs/encuesta-etapa4.spec.md) ─── */
+/* E4-A: Material de la materia */
+.material-materia { max-width: 900px; margin: 0 auto; }
+.mat-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.mat-cab h3 { margin: 0; font-size: 18px; }
+.mat-cab p { margin: 2px 0 0; font-size: 14px; color: var(--text-secondary); }
+.mat-cab .btn { display: inline-flex; align-items: center; gap: 6px; }
+.mat-form { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+.mat-form[hidden] { display: none; }
+.mat-form label { display: block; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.mat-form .mat-unidad-inp, .mat-form .mat-vinculo { display: block; width: 100%; box-sizing: border-box; height: 38px; margin-top: 4px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 14px; background: var(--surface); color: inherit; }
+.mat-form-acc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.mat-form-acc .mat-vinculo { flex: 1; min-width: 180px; margin-top: 0; width: auto; }
+.mat-form-acc label.btn { display: inline-flex; color: var(--primary); }
+.mat-estado { font-size: 13px; color: var(--primary); margin: 8px 0 0; }
+.mat-estado:empty { display: none; }
+.mat-unidad { font-size: 13px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .4px; margin: 18px 0 6px; }
+.mat-fila { display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px 8px 8px 12px; margin-bottom: 8px; }
+.mat-abrir { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; color: inherit; text-decoration: none; }
+.mat-abrir:hover b, .mat-abrir:focus-visible b { color: var(--primary); text-decoration: underline; }
+.mat-ico { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: #fff; }
+.mat-ico .material-symbols-outlined { font-size: 22px; }
+.mat-txt { min-width: 0; }
+.mat-txt b { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mat-txt small { font-size: 13px; color: var(--text-secondary); }
+.mat-vacio { text-align: center; color: var(--text-secondary); padding: 36px 12px; }
+.mat-vacio .material-symbols-outlined { font-size: 40px; color: var(--text-hint); }

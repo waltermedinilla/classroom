@@ -26,6 +26,13 @@
     Actividades del día
   </a>
   <% } %>
+  <%# Cuentas sin activar (specs/encuesta-etapa4.spec.md): cuelga de preceptor_dashboard, que no se apaga. %>
+  <% if (puede('preceptor_dashboard')) { %>
+  <a href="/preceptor/cuentas" class="admin-nav-item <%= activePage === 'cuentas' ? 'active' : '' %>">
+    <span class="material-symbols-outlined">person_alert</span>
+    Cuentas sin activar
+  </a>
+  <% } %>
   <% if (puede('preceptor_soe')) { %>
   <a href="/preceptor/soe" class="admin-nav-item <%= activePage === 'soe' ? 'active' : '' %>">
     <span class="material-symbols-outlined">psychology</span>

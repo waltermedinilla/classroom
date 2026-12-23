@@ -39,6 +39,7 @@ const liveRoom = require('../services/liveRoom');
 const RoomSession  = require('../models/RoomSession');
 const RoomPresence = require('../models/RoomPresence');
 const asistenciaClases = require('../services/asistenciaClases');
+const cuentasSinActivar = require('../services/cuentasSinActivar');
 const dia = require('../services/secretariaDia');
 // Solapa "Actividades del día": el calendario por curso.
 const actDia = require('../services/actividadesDelDia');
@@ -675,6 +676,80 @@ router.get('/en-vivo/poll', async (req, res) => {
   } catch (err) {
     logDeRuta(err, res);
     res.status(500).json({ error: 'Error del servidor' });
+  }
+});
+
+/* ─── Cuentas sin activar (specs/encuesta-etapa4.spec.md, E4-B) ─────────────── */
+// SOLO LECTURA. Los alumnos de los cursos del preceptor que nunca entraron, los que no entran
+// hace más de 14 días y las cuentas deshabilitadas. Nunca muestra ni imprime contraseñas.
+async function datosCuentas(req, res, cursoElegido) {
+  const enAlcance = req.scopeDivisionIds.map(String);
+  const divisiones = await Division.find({ _id: { $in: enAlcance.map(oid) } }).select('_id name').sort({ name: 1 }).lean();
+  const curso = enAlcance.includes(String(cursoElegido || '')) ? String(cursoElegido) : '';
+  const nombreDiv = new Map(divisiones.map(d => [String(d._id), d.name]));
+  const materias = await Course.find({ school: res.locals.user.school, division: { $in: (curso ? [curso] : enAlcance).map(oid) } })
+    .select('_id division students').lean();
+  const cursosDe = new Map();
+  for (const c of materias) {
+    const dn = nombreDiv.get(String(c.division)) || '—';
+    for (const s of c.students || []) {
+      const k = String(s);
+      if (!cursosDe.has(k)) cursosDe.set(k, new Set());
+      cursosDe.get(k).add(dn);
+    }
+  }
+  const ids = [...cursosDe.keys()];
+  const alumnos = ids.length
+    ? await User.find({ _id: { $in: ids.map(oid) }, role: 'student' }).select('_id name email active lastSeen createdAt').lean()
+    : [];
+  // Huellas de uso anteriores a lastSeen (30/06/2026): entregó o abrió alguna actividad.
+  const sinUltimo = alumnos.filter(a => !a.lastSeen).map(a => a._id);
+  const huellas = new Set();
+  if (sinUltimo.length) {
+    const [subs, vistas] = await Promise.all([
+      Submission.distinct('student', { student: { $in: sinUltimo } }),
+      ActivityView.distinct('student', { student: { $in: sinUltimo } }),
+    ]);
+    for (const x of [...subs, ...vistas]) huellas.add(String(x));
+  }
+  const r = cuentasSinActivar.resumenCuentas({
+    alumnos: alumnos.map(a => ({ ...a, cursos: [...(cursosDe.get(String(a._id)) || [])].sort() })),
+    huellas,
+  });
+  return { divisiones, curso, ...r };
+}
+
+// GET /preceptor/cuentas?curso=<division>
+router.get('/cuentas', async (req, res) => {
+  if (!res.locals.user.school) return res.render('preceptor/no-scope', { motivo: 'sin-cursos' });
+  try {
+    const datos = await datosCuentas(req, res, req.query.curso);
+    const url = `${req.protocol}://${req.get('host')}`;
+    res.render('preceptor/cuentas', {
+      ...datos,
+      mensaje: cuentasSinActivar.mensajeFamilias({ escuela: res.locals.school?.name || 'la escuela', url }),
+      activePage: 'cuentas',
+    });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).send('Error del servidor');
+  }
+});
+
+// GET /preceptor/cuentas/imprimir?curso=<division> — una tirita por alumno para recortar.
+router.get('/cuentas/imprimir', async (req, res) => {
+  if (!res.locals.user.school) return res.render('preceptor/no-scope', { motivo: 'sin-cursos' });
+  try {
+    const datos = await datosCuentas(req, res, req.query.curso);
+    logAudit(req, 'preceptor.cuentas_imprimir', [], { curso: datos.curso || 'todos', alumnos: datos.filas.length });
+    res.render('preceptor/cuentas-imprimir', {
+      filas: datos.filas.filter(f => f.estado !== 'deshabilitada'),
+      url: `${req.protocol}://${req.get('host')}`,
+      escuela: res.locals.school?.name || '',
+    });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).send('Error del servidor');
   }
 });
 
