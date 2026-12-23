@@ -8,6 +8,11 @@
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="stylesheet" href="/css/style.css">
   <style>
+    .consigna-prec { margin-top:4px; font-size:13px; }
+    .consigna-prec summary { color:var(--primary,#1a73e8); cursor:pointer; font-weight:500; }
+    .consigna-texto { min-width:220px; white-space:pre-wrap; background:var(--surface,#f8f9fa); border:1px solid var(--border,#dadce0); border-radius:8px; padding:8px 10px; margin-top:6px; max-width:520px; }
+    .consigna-adj { display:inline-flex; align-items:center; gap:4px; margin:6px 8px 0 0; font-size:13px; }
+    .consigna-adj .material-symbols-outlined { font-size:16px; }
     .back-link {
       display: inline-flex; align-items: center; gap: 4px; font-size: 13px;
       color: var(--text-secondary); text-decoration: none; margin-bottom: 10px;
@@ -331,6 +336,7 @@
           <thead>
             <tr>
               <th>Actividad</th>
+              <th style="text-align:center">La abrió</th>
               <th>Materia</th>
               <th>Vencimiento</th>
               <th style="text-align:center">Estado</th>
@@ -340,7 +346,27 @@
           <tbody>
             <% entries.forEach(e => { %>
               <tr>
-                <td><%= e.activityTitle %></td>
+                <td>
+                  <%= e.activityTitle %>
+                  <%# «Ver la consigna» (specs/encuesta-etapa1.spec.md, E1-A): solo lo que ve el alumno. %>
+                  <% if (e.consigna || (e.adjuntos && e.adjuntos.length)) { %>
+                    <details class="consigna-prec">
+                      <summary>Ver la consigna</summary>
+                      <% if (e.consigna) { %><div class="consigna-texto"><%= e.consigna %></div><% } %>
+                      <% (e.adjuntos || []).forEach(a => { %>
+                        <a class="consigna-adj" href="<%= a.url %>" target="_blank" rel="noopener"><span class="material-symbols-outlined"><%= a.type === 'link' ? 'link' : 'attach_file' %></span><%= a.name %></a>
+                      <% }) %>
+                    </details>
+                  <% } %>
+                </td>
+                <td style="text-align:center">
+                  <% if (e.apertura && e.apertura.abrio) { %>
+                    <span class="badge badge-ok" title="Primera vez que la abrió">Sí · <%= fmt.fechaCorta(e.apertura.primera) %> <%= fmt.hora(e.apertura.primera) %></span>
+                    <% if (e.apertura.veces > 1) { %><div style="font-size:11px;color:var(--text-hint);margin-top:2px"><%= e.apertura.veces %> veces</div><% } %>
+                  <% } else { %>
+                    <span class="badge badge-red">No la abrió</span>
+                  <% } %>
+                </td>
                 <td><%= e.courseName %></td>
                 <td><%= e.dueDate ? fmt.fechaCorta(e.dueDate) : '—' %></td>
                 <td style="text-align:center">

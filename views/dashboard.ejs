@@ -80,6 +80,23 @@
         puede entregar más tarde, la asistencia no. %>
     <%- include('partials/asistencia-banner') %>
 
+    <%# «Tus clases de hoy» / «Hoy tenés» (specs/encuesta-etapa1.spec.md, E1-B). Sin horario: nada. %>
+    <% if (locals.clasesHoy && clasesHoy.length) { %>
+      <section class="clases-hoy" aria-label="<%= user.role === 'student' ? 'Hoy tenés' : 'Tus clases de hoy' %>">
+        <h3><span class="material-symbols-outlined" aria-hidden="true">schedule</span><%= user.role === 'student' ? 'Hoy tenés' : 'Tus clases de hoy' %></h3>
+        <div class="clases-hoy-lista">
+          <% clasesHoy.forEach(c => { %>
+            <a class="clase-hoy<%= c.ahora ? ' ahora' : '' %>" href="/courses/<%= c.id %>">
+              <span class="clase-hoy-hora"><%= c.desde %> – <%= c.hasta %></span>
+              <strong><%= c.name %></strong>
+              <span class="clase-hoy-sub"><%= user.role === 'student' ? c.docente : c.division %></span>
+              <% if (c.ahora) { %><span class="clase-hoy-ahora">Ahora</span><% } %>
+            </a>
+          <% }) %>
+        </div>
+      </section>
+    <% } %>
+
     <% if (typeof pendingSummary !== 'undefined' && pendingSummary) { %>
     <div class="pending-band">
       <span class="material-symbols-outlined">assignment_late</span>

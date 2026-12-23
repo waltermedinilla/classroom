@@ -47,6 +47,11 @@ const { logDeRuta, logRechazo } = require('../middleware/route-log');
 // Ver middleware/objectId.js y el issue conocido nº 10 de agente.md.
 const { idMalo } = require('../middleware/objectId');
 
+const Horario = require('../models/Horario');
+const horarioMateria = require('../services/horarioMateria');
+const horarioGrilla = require('../services/recursos/horario');
+const { diaSemana } = require('../services/secretariaPuntualidad');
+
 const router = express.Router();
 
 const ARCHIVOS_BASE = path.join(__dirname, '../public/archivos');
@@ -157,9 +162,25 @@ router.get('/', requireAuth, async (req, res) => {
     const cupoMateriasLleno = res.locals.user?.role === 'student' &&
       joined.length >= MAX_MATERIAS_ALUMNO;
 
+    // «Tus clases de hoy» / «Hoy tenés» (specs/encuesta-etapa1.spec.md, E1-B). Sin horario, vacío.
+    let clasesHoy = [];
+    const conHorario = courses.filter(c => (c.horarioClases || []).length);
+    const escuelaId = res.locals.user?.school;
+    if (conHorario.length && escuelaId) {
+      const grilla = await Horario.findOne({ school: escuelaId }).lean();
+      const ahora = new Date();
+      clasesHoy = horarioMateria.clasesDeHoy({
+        materias: conHorario.map(c => ({ id: c._id, name: c.name, division: c.division?.name || '',
+          docente: c.owner?.name || '', horarioClases: c.horarioClases })),
+        grilla,
+        dia: diaSemana(live.diaEscolar(ahora)),
+        ahoraMin: horarioGrilla.aMinutos(live.hora(ahora)),
+      });
+    }
+
     res.render('dashboard', { courses, pendingSummary, profilePrompt, autoMatricula,
       joinByCode: JOIN_BY_CODE_ACTIVO, cupoMateriasLleno, tomasAsistencia,
-      tomasAsistenciaHTML });
+      tomasAsistenciaHTML, clasesHoy });
   } catch (err) {
     logDeRuta(err, res);
     res.status(500).send('Error del servidor');
@@ -717,8 +738,15 @@ router.get('/:id', requireAuth, async (req, res) => {
     const inglesVista = require('../services/ingles').vista(res.locals.school, course, res.locals.user);
     const inglesDeLaMateria = require('../services/ingles').esIngles(course);
 
+    // Horario de la materia en la portada (specs/encuesta-etapa1.spec.md, E1-B). Sin horario: ''.
+    let horarioTexto = '';
+    if (course.school && (course.horarioClases || []).length) {
+      const grilla = await Horario.findOne({ school: course.school }).lean();
+      horarioTexto = horarioMateria.textoHorario(horarioMateria.tramosDeMateria(course.horarioClases, grilla));
+    }
+
     res.render('course', {
-      course, featuredTeacher, inglesVista, inglesDeLaMateria, joinByCode: JOIN_BY_CODE_ACTIVO, rotacionTaller,
+      course, featuredTeacher, inglesVista, inglesDeLaMateria, joinByCode: JOIN_BY_CODE_ACTIVO, rotacionTaller, horarioTexto,
       manageTeachers, schoolTeachers, personas,
       // Constantes de la solapa "En vivo" (services/liveRoom.js). Son valores fijos, no
       // consultas: la sala se llena sola con su primer poll — ver el comentario en course.ejs.

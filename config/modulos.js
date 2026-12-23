@@ -177,6 +177,19 @@ const MODULOS = [
     alcance:     'escuela+persona',
     preguntaPersonas: '¿Qué docentes de Inglés lo usan?',
   },
+  {
+    // Plantillas interactivas para docentes (specs/encuesta-etapa1.spec.md, E1-C). Antes solo se
+    // prendían con la variable TASK_TEMPLATES_TEACHER_ENABLED, para todas las escuelas a la vez; la
+    // variable sigue valiendo (services/actividadAbierta.js → plantillasParaDocentes).
+    id:          'plantillas_docente',
+    label:       'Plantillas para docentes',
+    icon:        'quiz',
+    localsKey:   'plantillasDocenteEnabled',
+    descripcion: 'En «Nueva tarea», el docente puede usar las plantillas interactivas que aceptó la escuela '
+               + '(opción múltiple, verdadero o falso, unir, completar), que se corrigen solas.',
+    secciones:   [],
+    alcance:     'escuela',
+  },
 ];
 
 const MODULOS_BY_ID = Object.fromEntries(MODULOS.map(m => [m.id, m]));

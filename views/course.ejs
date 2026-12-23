@@ -36,6 +36,10 @@
         <% if (_courseSubtitle) { %>
           <p class="course-section"><%= _courseSubtitle %></p>
         <% } %>
+        <%# Horario de la materia (specs/encuesta-etapa1.spec.md, E1-B): sin horario cargado, no se muestra. %>
+        <% if (locals.horarioTexto) { %>
+          <p class="course-horario"><span class="material-symbols-outlined" aria-hidden="true">schedule</span><%= horarioTexto %></p>
+        <% } %>
 
         <%# Código de clase — solo para el docente, que es quien lo dicta. Al alumno no se le
             muestra: ya está en la materia, y verlo solo le daría algo para reenviar. Con la

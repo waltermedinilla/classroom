@@ -502,6 +502,8 @@ app.use((req, res, next) => {
   for (const m of MODULOS) {
     res.locals[m.localsKey] = moduloActivo(res.locals.school, m.id);
   }
+  // Plantillas para docentes (specs/encuesta-etapa1.spec.md, E1-C): ahora también por escuela.
+  res.locals.taskTemplatesTeacherEnabled = require('./services/actividadAbierta').plantillasParaDocentes(res.locals.school);
   // Ideas con IA es de dos ejes: además, ¿ESTA persona está habilitada? (para la solapa).
   res.locals.ideasParaMi = !!res.locals.user && require('./config/modulos').moduloActivoPara(res.locals.school, res.locals.user, 'ideas');
   // La regla de "¿este contacto está verificado?", para las vistas. Va por res.locals y no con

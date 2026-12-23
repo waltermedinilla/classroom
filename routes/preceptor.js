@@ -23,6 +23,8 @@ const Submission = require('../models/Submission');
 // legajo no lo ve ni antes ni después de derivar (ver services/soeAcceso.js).
 const SoeRequest = require('../models/SoeRequest');
 const soeAcceso  = require('../services/soeAcceso');
+const ActivityView = require('../models/ActivityView');
+const actividadAbierta = require('../services/actividadAbierta');
 const { requireAuth } = require('../middleware/auth');
 const { requirePreceptor, loadPreceptorScope, inScope } = require('../middleware/preceptor');
 // Permisos por solapa configurados en /superadmin/roles (ver middleware/sections.js).
@@ -225,8 +227,13 @@ router.get('/students/:id', async (req, res) => {
     const courseIds = courses.map(c => c._id);
     const activities = await Activity.find({ course: { $in: courseIds } })
       .populate('course', 'name')
-      .select('_id title course dueDate points grades')
+      .select('_id title description attachments course dueDate points grades')
       .sort({ createdAt: -1 });
+
+    // «La abrió» (specs/encuesta-etapa1.spec.md, E1-A): la primera vez que el alumno abrió cada actividad.
+    const aperturas = actividadAbierta.mapaDeAperturas(await ActivityView.find({
+      student: student._id, activity: { $in: activities.map(a => a._id) },
+    }).select('activity firstViewedAt viewCount').lean());
 
     const submissions = await Submission.find({
       student:  student._id,
@@ -253,6 +260,10 @@ router.get('/students/:id', async (req, res) => {
         points:        g ? g.points : null,
         maxPoints:     act.points,
         normalized,
+        apertura:      actividadAbierta.aperturaDe(aperturas, act._id),
+        // «Ver la consigna»: solo lo que ya ve el alumno, sin entregas ni correcciones.
+        consigna:      act.description || '',
+        adjuntos:      (act.attachments || []).map(a => ({ name: a.name, url: a.url, type: a.type })),
       };
     });
 

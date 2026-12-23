@@ -463,6 +463,26 @@ const NOVEDADES = [
       },
     ],
   },
+  {
+    // Plantillas interactivas para docentes, prendidas por escuela (specs/encuesta-etapa1.spec.md, E1-C).
+    // Pedido de la encuesta 2026: «hay muy pocas opciones» en el formato de tareas.
+    id: 'plantillas-docente',
+    desde: '2026-12-23',
+    hasta: null,
+    titulo: 'Tareas que se corrigen solas',
+    para: 'Docentes de escuelas con Plantillas para docentes',
+    roles: ['teacher', 'jefe', 'jefetaller'],
+    modulo: 'plantillas_docente',
+    pantalla: /^\/activities\/new\/?$/,
+    pasos: [
+      {
+        donde: '#templateCard',
+        titulo: 'Usar una plantilla',
+        texto: 'Además de pedir un archivo, ahora podés elegir una **plantilla interactiva**: opción múltiple, '
+             + 'verdadero o falso, unir o completar. El alumno responde en la plataforma y **se corrige sola**.',
+      },
+    ],
+  },
 ];
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
