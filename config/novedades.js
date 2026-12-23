@@ -483,6 +483,24 @@ const NOVEDADES = [
       },
     ],
   },
+  {
+    // Asistencia de cada clase en vivo (specs/encuesta-etapa2.spec.md). Pedido de la encuesta 2026.
+    id: 'asistencia-clases-en-vivo',
+    desde: '2026-12-23',
+    hasta: null,
+    titulo: 'Asistencia de cada clase en vivo',
+    para: 'Preceptores',
+    roles: ['preceptor'],
+    pantalla: /^\/preceptor\/en-vivo\/?$/,
+    pasos: [
+      {
+        donde: '#nvClasesHoy',
+        titulo: 'Quién estuvo en cada clase',
+        texto: 'Acá ves **clase por clase** quién entró, quién llegó tarde y quién no entró, según la sala. '
+             + 'Los docentes **ya no tienen que mandarte capturas**. La asistencia oficial la seguís confirmando vos.',
+      },
+    ],
+  },
 ];
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;

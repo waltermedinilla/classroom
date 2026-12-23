@@ -16,6 +16,10 @@
 
   <main class="main-content">
     <%- include('../partials/preceptor-nav', { activePage: 'envivo' }) %>
+    <%# specs/encuesta-etapa2.spec.md: la asistencia de cada clase, sin capturas del docente. %>
+    <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
+      <a id="nvClasesHoy" href="/preceptor/en-vivo/clases" class="btn btn-outline" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none"><span class="material-symbols-outlined" style="font-size:18px">fact_check</span>Asistencia de las clases de hoy</a>
+    </div>
     <%- include('../partials/live-cards') %>
   </main>
 

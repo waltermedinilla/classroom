@@ -36,6 +36,10 @@ const {
 const { normalizeDni } = require('../services/dni');
 // Salas en vivo: el mismo service que alimenta la sala y el panel de dirección.
 const liveRoom = require('../services/liveRoom');
+const RoomSession  = require('../models/RoomSession');
+const RoomPresence = require('../models/RoomPresence');
+const asistenciaClases = require('../services/asistenciaClases');
+const dia = require('../services/secretariaDia');
 // Solapa "Actividades del día": el calendario por curso.
 const actDia = require('../services/actividadesDelDia');
 const { logAudit } = require('../middleware/audit');
@@ -671,6 +675,67 @@ router.get('/en-vivo/poll', async (req, res) => {
   } catch (err) {
     logDeRuta(err, res);
     res.status(500).json({ error: 'Error del servidor' });
+  }
+});
+
+/* ─── Asistencia de cada clase en vivo (specs/encuesta-etapa2.spec.md) ──────── */
+// SOLO LECTURA: es una ayuda para el preceptor; la asistencia oficial sigue siendo la toma.
+// GET /preceptor/en-vivo/clases?fecha=YYYY-MM-DD&curso=<division>&clase=<RoomSession>
+router.get('/en-vivo/clases', async (req, res) => {
+  if (!res.locals.user.school) return res.render('preceptor/no-scope', { motivo: 'sin-cursos' });
+  try {
+    const ahora = new Date();
+    const fecha = dia.fechaValida(req.query.fecha, ahora);
+    const enAlcance = req.scopeDivisionIds.map(String);
+    const divisiones = await Division.find({ _id: { $in: enAlcance.map(oid) } }).sort({ name: 1 }).select('_id name').lean();
+    const curso = enAlcance.includes(String(req.query.curso || '')) ? String(req.query.curso) : '';
+
+    const sesiones = (await RoomSession.find({
+      school: res.locals.user.school,
+      division: { $in: (curso ? [curso] : enAlcance).map(oid) },
+      openedAt: dia.ventanaDelDia(fecha),
+    }).sort({ openedAt: 1 }).populate({ path: 'course', select: 'name owner students', populate: { path: 'owner', select: 'name' } })
+      .populate('division', 'name').lean())
+      .filter(s => dia.fechaDe(s.openedAt) === fecha && s.course);
+
+    const presencias = sesiones.length
+      ? await RoomPresence.find({ session: { $in: sesiones.map(s => s._id) } })
+        .select('session user userRole firstSeenAt lastPingAt enMateriaAt msPresente').lean()
+      : [];
+    const porSesion = new Map();
+    for (const p of presencias) {
+      const k = String(p.session);
+      if (!porSesion.has(k)) porSesion.set(k, []);
+      porSesion.get(k).push(p);
+    }
+
+    const alumnosIds = [...new Set(sesiones.flatMap(s => (s.course.students || []).map(String)))];
+    const alumnos = alumnosIds.length
+      ? await User.find({ _id: { $in: alumnosIds.map(oid) }, active: { $ne: false } }).select('_id name').lean()
+      : [];
+    const alumnoPorId = new Map(alumnos.map(a => [String(a._id), a]));
+
+    const clases = sesiones.map(s => {
+      const deLaMateria = (s.course.students || []).map(id => alumnoPorId.get(String(id))).filter(Boolean);
+      const r = asistenciaClases.resumenClase({ sesion: s, presencias: porSesion.get(String(s._id)) || [], alumnos: deLaMateria, ahora });
+      return {
+        id: String(s._id), materia: s.course.name, docente: s.course.owner?.name || '—',
+        curso: s.division?.name || '—', divisionId: String(s.division?._id || s.division),
+        desde: liveRoom.hora(s.openedAt), hasta: s.closedAt ? liveRoom.hora(s.closedAt) : '',
+        enVivo: !s.closedAt, ...r, color: asistenciaClases.colorDeAsistencia(r.estuvieron, r.total),
+      };
+    });
+    const elegida = clases.find(c => c.id === String(req.query.clase || '')) || null;
+    if (req.query.clase && !elegida) return res.status(404).send('Clase no encontrada');
+
+    res.render('preceptor/clases-en-vivo', {
+      fecha, hoy: dia.fechaDe(ahora), anterior: dia.diaAnterior(fecha),
+      siguiente: fecha < dia.fechaDe(ahora) ? dia.diaSiguiente(fecha) : null,
+      divisiones, curso, clases, elegida, activePage: 'envivo',
+    });
+  } catch (err) {
+    logDeRuta(err, res);
+    res.status(500).send('Error del servidor');
   }
 });
 

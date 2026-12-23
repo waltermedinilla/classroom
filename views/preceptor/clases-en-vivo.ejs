@@ -1,0 +1,116 @@
+<%# Asistencia de cada clase en vivo, para preceptoría (specs/encuesta-etapa2.spec.md).
+    SOLO LECTURA: es una ayuda; la asistencia oficial sigue siendo la toma del día. %>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Asistencia de las clases en vivo - Preceptoría - Classroom</title>
+  <%- include('../partials/head-iconos') %>
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <%- include('../partials/header') %>
+
+  <main class="main-content">
+    <%- include('../partials/preceptor-nav', { activePage: 'envivo' }) %>
+
+    <style>
+      .cv-barra { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:6px; }
+      .cv-barra h2 { font-size:22px; margin:0; }
+      .cv-sub { color:var(--text-secondary); font-size:14px; margin:0 0 14px; }
+      .cv-filtros { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
+      .cv-filtros select { font-size:14px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-family:inherit; background:var(--surface,#fff); color:inherit; }
+      .cv-dia { display:flex; align-items:center; gap:6px; }
+      .cv-dia b { min-width:120px; text-align:center; font-size:15px; }
+      .cv-nav { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; border:1px solid var(--border); border-radius:50%; color:inherit; text-decoration:none; }
+      .cv-nav.off { opacity:.35; pointer-events:none; }
+      .cv-layout { display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:16px; align-items:start; }
+      .cv-layout > * { min-width:0; }
+      .cv-card { background:var(--surface,#fff); border:1px solid var(--border); border-radius:12px; padding:6px 16px; }
+      .cv-fila { display:flex; align-items:center; gap:12px; padding:12px 4px; border-bottom:1px solid var(--border); color:inherit; text-decoration:none; }
+      .cv-fila:last-child { border-bottom:0; }
+      .cv-fila:hover, .cv-fila:focus-visible, .cv-fila.sel { background:rgba(26,115,232,.06); outline:none; }
+      .cv-hora { font-size:14px; color:var(--text-secondary); min-width:96px; }
+      .cv-mat { flex:1; min-width:0; }
+      .cv-mat b { display:block; font-size:15px; }
+      .cv-mat span { font-size:13px; color:var(--text-secondary); }
+      .chip-cv { display:inline-flex; align-items:center; font-size:12px; font-weight:600; padding:3px 10px; border-radius:999px; white-space:nowrap; }
+      .chip-ok { background:#e6f4ea; color:#137333; } .chip-am { background:#fef7e0; color:#8a5a00; }
+      .chip-ro { background:#fce8e6; color:#b3261e; } .chip-az { background:#e8f0fe; color:#1967d2; } .chip-gr { background:#f1f3f4; color:#5f6368; }
+      [data-theme="dark"] .chip-ok { background:rgba(129,201,149,.15); color:#81c995; } [data-theme="dark"] .chip-am { background:rgba(253,214,99,.15); color:#fdd663; }
+      [data-theme="dark"] .chip-ro { background:rgba(242,139,130,.15); color:#f28b82; } [data-theme="dark"] .chip-az { background:rgba(138,180,248,.15); color:#8ab4f8; }
+      [data-theme="dark"] .chip-gr { background:rgba(255,255,255,.08); color:#bdc1c6; }
+      .cv-det { background:var(--surface,#fff); border:1px solid var(--border); border-radius:12px; padding:16px; position:sticky; top:84px; }
+      .cv-det h3 { font-size:16px; margin:0 0 2px; }
+      .cv-det .cv-sub { margin-bottom:10px; }
+      .cv-al { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); font-size:14px; }
+      .cv-al:last-of-type { border-bottom:0; }
+      .cv-al span:first-child { flex:1; min-width:0; }
+      .cv-min { font-size:12px; color:var(--text-hint); min-width:44px; text-align:right; }
+      .cv-btn { display:inline-flex; align-items:center; gap:6px; margin-top:12px; background:var(--primary,#1a73e8); color:#fff; border-radius:999px; padding:9px 16px; font-size:14px; font-weight:600; text-decoration:none; }
+      .cv-aviso { display:flex; gap:6px; font-size:13px; color:var(--text-secondary); margin-top:10px; }
+      .cv-aviso .material-symbols-outlined { font-size:16px; }
+      .cv-vacio { padding:28px 10px; text-align:center; color:var(--text-secondary); }
+      @media (max-width:860px) { .cv-layout { grid-template-columns:1fr; } .cv-det { position:static; } }
+      @media (max-width:560px) { .cv-fila { flex-wrap:wrap; gap:4px 10px; } .cv-hora { flex-basis:100%; min-width:0; font-size:13px; } .cv-mat { flex-basis:60%; } }
+    </style>
+
+    <div class="cv-barra">
+      <h2>Asistencia de las clases en vivo</h2>
+      <a href="/preceptor/en-vivo" style="font-size:14px">Volver a En vivo</a>
+    </div>
+    <p class="cv-sub">Quién estuvo en cada clase, según la sala. El docente ya no tiene que mandar capturas.</p>
+
+    <% const q = (extra) => { const p = new URLSearchParams(Object.assign({ fecha }, curso ? { curso } : {}, extra || {})); return '?' + p.toString(); }; %>
+    <form class="cv-filtros" method="get" action="/preceptor/en-vivo/clases">
+      <div class="cv-dia">
+        <a class="cv-nav" href="<%= q({ fecha: anterior }) %>" aria-label="Día anterior"><span class="material-symbols-outlined">chevron_left</span></a>
+        <b><%= fecha === hoy ? 'Hoy' : fmt.fechaCorta(new Date(fecha + 'T15:00:00Z')) %></b>
+        <a class="cv-nav<%= siguiente ? '' : ' off' %>" href="<%= siguiente ? q({ fecha: siguiente }) : '#' %>" aria-label="Día siguiente"><span class="material-symbols-outlined">chevron_right</span></a>
+      </div>
+      <input type="hidden" name="fecha" value="<%= fecha %>">
+      <select name="curso" onchange="this.form.submit()" aria-label="Curso">
+        <option value="">Todos mis cursos</option>
+        <% divisiones.forEach(d => { %><option value="<%= d._id %>"<%= String(d._id) === curso ? ' selected' : '' %>><%= d.name %></option><% }) %>
+      </select>
+    </form>
+
+    <div class="cv-layout">
+      <div class="cv-card">
+        <% if (!clases.length) { %>
+          <div class="cv-vacio">No hubo clases en vivo <%= fecha === hoy ? 'hoy' : 'ese día' %> en <%= curso ? 'este curso' : 'tus cursos' %>.</div>
+        <% } %>
+        <% clases.forEach(c => { %>
+          <a class="cv-fila<%= elegida && elegida.id === c.id ? ' sel' : '' %>" href="<%= q({ clase: c.id }) %>#detalleClase">
+            <span class="cv-hora"><%= c.desde %><%= c.hasta ? ' – ' + c.hasta : '' %></span>
+            <span class="cv-mat"><b><%= c.materia %></b><span><%= c.curso %> · <%= c.docente %></span></span>
+            <% if (c.enVivo) { %><span class="chip-cv chip-az">En vivo</span><% } %>
+            <span class="chip-cv chip-<%= c.color %>"><%= c.estuvieron %> de <%= c.total %></span>
+            <span class="material-symbols-outlined" style="color:var(--text-hint)">chevron_right</span>
+          </a>
+        <% }) %>
+      </div>
+
+      <% if (elegida) { %>
+        <aside class="cv-det" id="detalleClase">
+          <h3><%= elegida.materia %> · <%= elegida.curso %></h3>
+          <p class="cv-sub"><%= elegida.docente %> · <%= elegida.desde %><%= elegida.hasta ? ' a ' + elegida.hasta : ' · en vivo' %> · estuvieron <%= elegida.estuvieron %> de <%= elegida.total %></p>
+          <% const COLOR = { toda: 'ok', tarde: 'am', se_fue: 'am', actividad: 'az', no: 'ro' }; %>
+          <% elegida.filas.forEach(f => { %>
+            <div class="cv-al"><span><%= f.nombre %></span><span class="cv-min"><%= f.estado === 'no' ? '' : f.minutos + ' min' %></span><span class="chip-cv chip-<%= COLOR[f.estado] %>"><%= f.texto %></span></div>
+          <% }) %>
+          <% if (elegida.divisionId && fecha === hoy) { %>
+            <a class="cv-btn" href="/preceptor/asistencia/<%= elegida.divisionId %>"><span class="material-symbols-outlined" style="font-size:18px">fact_check</span>Ir a la toma de asistencia</a>
+          <% } %>
+          <p class="cv-aviso"><span class="material-symbols-outlined">info</span>Es una ayuda: la asistencia oficial la sigue confirmando el preceptor.</p>
+        </aside>
+      <% } else if (clases.length) { %>
+        <aside class="cv-det"><p class="cv-sub" style="margin:0">Tocá una clase para ver quién estuvo.</p></aside>
+      <% } %>
+    </div>
+  </main>
+  <%- include('../partials/footer') %>
+</body>
+</html>
